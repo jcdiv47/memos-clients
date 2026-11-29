@@ -1,4 +1,5 @@
 import MemosCore
+import os
 import SwiftUI
 
 /// What's in the search field and what it found. Your own matches come straight from the local
@@ -96,8 +97,10 @@ final class SearchModel {
     // MARK: Results
 
     func ownResults(in session: AccountSession) -> [Memo] {
-        guard let filter = query.filter(), let parsed = try? MemoFilter(filter) else { return [] }
-        return session.memos(MemoQuery(scope: .mine, filter: parsed, order: .newest))
+        PerformanceSignpost.signposter.withIntervalSignpost("Search.local") {
+            guard let filter = query.filter(), let parsed = try? MemoFilter(filter) else { return [] }
+            return session.memos(MemoQuery(scope: .mine, filter: parsed, order: .newest))
+        }
     }
 
     /// Other people's matches: from the server when online, otherwise from what's cached.

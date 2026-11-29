@@ -144,7 +144,7 @@ final class AccountSession {
         ExtensionInbox.drain(into: store)
         dropMissingSpace()
         #if DEBUG
-        startFromEnvironment()
+        await startFromEnvironment()
         #endif
         guard let engine else {
             // Nothing to sync: every photo is already here.
@@ -175,14 +175,43 @@ final class AccountSession {
     }
 
     #if DEBUG
-    private func startFromEnvironment() {
+    private func startFromEnvironment() async {
+        let environment = ProcessInfo.processInfo.environment
+        // For performance tests and profiling: `MEMOS_DEV_SEED_COUNT=200` fills an empty library
+        // with varied Markdown memos and persists them immediately.
+        if let rawCount = environment["MEMOS_DEV_SEED_COUNT"], let count = Int(rawCount), count > 0, store.own.isEmpty {
+            seedMemos(count: count)
+            await store.save()
+        }
         // For checking sync by hand: `MEMOS_DEV_CREATE` writes a memo at launch.
-        if let text = ProcessInfo.processInfo.environment["MEMOS_DEV_CREATE"], !text.isEmpty {
+        if let text = environment["MEMOS_DEV_CREATE"], !text.isEmpty {
             store.create(MemoDraft(content: text, visibility: .private))
         }
         // For screenshots: `MEMOS_DEV_OPEN` holds space-separated memos:// links to open.
-        for link in (ProcessInfo.processInfo.environment["MEMOS_DEV_OPEN"] ?? "").split(separator: " ") {
+        for link in (environment["MEMOS_DEV_OPEN"] ?? "").split(separator: " ") {
             if let url = URL(string: String(link)) { open(url) }
+        }
+    }
+
+    private func seedMemos(count: Int) {
+        let now = Date.now
+        let templates = [
+            "# Architecture Note\n\nRevisiting **Swift Concurrency** and actor isolation for offline-first sync. #ios/perf #engineering\n\n- [x] Profile cold launch\n- [ ] Measure scroll hitches",
+            "> “Good design is as little design as possible.” — Dieter Rams\n\nSee [Commonplace book](https://en.wikipedia.org/wiki/Commonplace_book) #quote #reading",
+            "```swift\nstruct MemoIndex {\n    let count: Int\n    func lookup(_ key: String) -> Int { key.utf8.count % max(count, 1) }\n}\n```\n\nBenchmarking syntax highlighting inside cards. #swift #code",
+            "Inline math $E = mc^2$ and display math:\n\n$$\n\\int_0^\\infty e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}\n$$\n\n#math #notes",
+            "Morning light over the harbor. Kiln is free Thursday evening if anyone wants to glaze. #studio #walks",
+            "## Weekly Checklist\n\n- [ ] Review Space invitations\n- [x] Update protobuf schema\n- [ ] Trim thumbnail cache #work",
+        ]
+        for index in 0..<count {
+            var draft = MemoDraft(
+                content: "\(templates[index % templates.count])\n\nSeed entry #\(index).",
+                visibility: .private
+            )
+            draft.uid = "seed-\(index)"
+            draft.pinned = index < 2
+            draft.createdAt = now.addingTimeInterval(Double(-index * 1_800))
+            _ = store.create(draft)
         }
     }
     #endif

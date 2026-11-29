@@ -1,4 +1,6 @@
 import Foundation
+import MemosAPI
+import os
 import SwiftProtobuf
 
 /// Where one library's local copy lives. A server account's is `<container>/Accounts/<host>-<user>/`;
@@ -221,16 +223,19 @@ public struct AccountSnapshot: Sendable {
 public enum AccountArchive {
     @concurrent
     public static func read(_ location: AccountLocation) async -> AccountSnapshot {
+        let signposter = PerformanceSignpost.signposter
+        let state = signposter.beginInterval("AccountArchive.read", id: signposter.makeSignpostID())
         var snapshot = AccountSnapshot()
         snapshot.own = readMemos(location.ownMemosFile)
         snapshot.others = readMemos(location.otherMemosFile)
         let decoder = JSONDecoder()
-        if let data = try? Data(contentsOf: location.stateFile), let state = try? decoder.decode(SyncState.self, from: data) {
-            snapshot.state = state
+        if let data = try? Data(contentsOf: location.stateFile), let syncState = try? decoder.decode(SyncState.self, from: data) {
+            snapshot.state = syncState
         }
         if let data = try? Data(contentsOf: location.profileFile), let profile = try? decoder.decode(ProfileCache.self, from: data) {
             snapshot.profile = profile
         }
+        signposter.endInterval("AccountArchive.read", state, "own=\(snapshot.own.count) others=\(snapshot.others.count)")
         return snapshot
     }
 
@@ -258,6 +263,9 @@ public enum AccountArchive {
         state: SyncState? = nil,
         profile: ProfileCache? = nil
     ) async throws {
+        let signposter = PerformanceSignpost.signposter
+        let interval = signposter.beginInterval("AccountArchive.write", id: signposter.makeSignpostID())
+        defer { signposter.endInterval("AccountArchive.write", interval) }
         let manager = FileManager.default
         try manager.createDirectory(at: location.directory, withIntermediateDirectories: true)
         if let own {

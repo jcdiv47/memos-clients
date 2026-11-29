@@ -13,6 +13,9 @@
   },
   "testTargets" : [
     {
+      "skippedTests" : [
+        "MemosPerformanceTests"
+      ],
       "target" : {
         "containerPath" : "container:Memos.xcodeproj",
         "identifier" : "BD69C27DE2F6CBE94C2CA75F",

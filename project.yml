@@ -215,3 +215,4 @@ schemes:
         - path: Memos.xctestplan
           defaultPlan: true
         - path: MemosUITests.xctestplan
+        - path: MemosPerformance.xctestplan

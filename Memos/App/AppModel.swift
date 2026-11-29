@@ -1,4 +1,5 @@
 import MemosCore
+import os
 import SwiftUI
 import WidgetKit
 
@@ -49,6 +50,9 @@ final class AppModel {
         guard case .launching = phase else { return }
         if let restoring { return await restoring.value }
         let task = Task {
+            let signposter = PerformanceSignpost.signposter
+            let interval = signposter.beginInterval("App.restore", id: signposter.makeSignpostID())
+            defer { signposter.endInterval("App.restore", interval) }
             #if DEBUG
             await signInFromEnvironment()
             #endif

@@ -33,11 +33,13 @@
 		47AB547A9F0B589A94B28915 /* Typography.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83F41C42D9114818EAA00461 /* Typography.swift */; };
 		4A655B3450C0C900CF65D93A /* AppShortcuts.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = EE1E1E62B6E327BCF834A440 /* AppShortcuts.xcstrings */; };
 		4B16FDD26F47A5A75058C3D9 /* AttachmentViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB3759D750A73D98BCB90428 /* AttachmentViews.swift */; };
+		4BA25460AAC13418585B9263 /* PerformanceMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = F70A3B60F340D179BDD41F88 /* PerformanceMonitor.swift */; };
 		5582731B5D7C97C6C508752C /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6CF346F7F92FFEF898F9EA8 /* AppModel.swift */; };
 		5B610BF9B549A40C98E1E154 /* ActivityPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = C906B04CEC6DD7845429042B /* ActivityPalette.swift */; };
 		5C82C5D2A075F86BE53000D0 /* MemosWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 6EAC2474CB500B2F1F31F0DF /* MemosWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		5EEB77931D702E77E9553DCA /* MemoLinks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 198086EB3121CEBFA1DAB580 /* MemoLinks.swift */; };
 		611BA7EA3AA488D4F013202F /* CodePalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = D12D025D878A6D3C721ADA04 /* CodePalette.swift */; };
+		64753BE78B273E94E9AB5D4E /* MemosPerformanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC41D4A201CFB3F21CDFC4CD /* MemosPerformanceTests.swift */; };
 		649D2DD24DA61F83E2A5960A /* MemosCore in Frameworks */ = {isa = PBXBuildFile; productRef = BD8AC4F19C52EF74FEFB4C86 /* MemosCore */; };
 		684829CCBAB6A41A90308E37 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 1C57EC0B8684933EB7BAA16E /* Localizable.xcstrings */; };
 		68A294B024CDFBF16DEC5A58 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFCC34D1C1A18A3086D7A9AB /* ShareViewController.swift */; };
@@ -184,6 +186,7 @@
 		AFCC34D1C1A18A3086D7A9AB /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		BB21D9176EE830FFCE78417F /* OthersFeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OthersFeed.swift; sourceTree = "<group>"; };
 		BB3759D750A73D98BCB90428 /* AttachmentViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttachmentViews.swift; sourceTree = "<group>"; };
+		BC41D4A201CFB3F21CDFC4CD /* MemosPerformanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemosPerformanceTests.swift; sourceTree = "<group>"; };
 		BCAF7EEDDC30459F75B978C9 /* LibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryView.swift; sourceTree = "<group>"; };
 		C214DDA17B7EE485CAA362C9 /* TimelineScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineScreen.swift; sourceTree = "<group>"; };
 		C556CA611BCC392CD77ACE5A /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
@@ -204,6 +207,7 @@
 		ECDC0C03CD065990BEE30DC5 /* MemosKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MemosKit; path = MemosKit; sourceTree = SOURCE_ROOT; };
 		EE1E1E62B6E327BCF834A440 /* AppShortcuts.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = AppShortcuts.xcstrings; sourceTree = "<group>"; };
 		F6DB6D16D021DD5B144114A9 /* ComposerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerView.swift; sourceTree = "<group>"; };
+		F70A3B60F340D179BDD41F88 /* PerformanceMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerformanceMonitor.swift; sourceTree = "<group>"; };
 		F80C5094785176EA465DBA60 /* MemosWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = MemosWidgets.entitlements; sourceTree = "<group>"; };
 		F83DFB0DFCB1B44910DBC7F6 /* Connectivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Connectivity.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -248,6 +252,7 @@
 				CB21044C55D96E4C444F257F /* HomeScreenActions.swift */,
 				ACC25AF1E889E093F56D60E2 /* MemosApp.swift */,
 				0575A8D73A39A274D8DDF73F /* PeopleDirectory.swift */,
+				F70A3B60F340D179BDD41F88 /* PerformanceMonitor.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -415,6 +420,7 @@
 		BD69C27DE2F6CBE94C2CA75F /* MemosUITests */ = {
 			isa = PBXGroup;
 			children = (
+				BC41D4A201CFB3F21CDFC4CD /* MemosPerformanceTests.swift */,
 				0709406D30DC70E55DAC09C6 /* MemosUITests.swift */,
 			);
 			path = MemosUITests;
@@ -662,6 +668,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				64753BE78B273E94E9AB5D4E /* MemosPerformanceTests.swift in Sources */,
 				C2E194562F56A9D749B41FEA /* MemosUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -715,6 +722,7 @@
 				32F4B02DF7ACB24EA2CA2FE9 /* Motion.swift in Sources */,
 				268FAFC9A80C88B3A6EBDB40 /* OthersFeed.swift in Sources */,
 				E4C2E5BFEE2D1B73B4D23DF9 /* PeopleDirectory.swift in Sources */,
+				4BA25460AAC13418585B9263 /* PerformanceMonitor.swift in Sources */,
 				ADABB0B84742FA80073C7B31 /* PhotoSearchModel.swift in Sources */,
 				9D404C1ACB79FC5181F88539 /* QuickVoiceMemo.swift in Sources */,
 				B8CAFEA5C7E9A8BEF4A9639F /* RouteDestination.swift in Sources */,

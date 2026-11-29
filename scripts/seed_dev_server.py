@@ -1,20 +1,21 @@
 #!/usr/bin/env python3
 """Seed a local Memos server with the people, Spaces and memos from the design mockups.
 
-Usage: scripts/seed_dev_server.py [http://localhost:5230]
+Usage: scripts/seed_dev_server.py [http://localhost:5230] [--count N]
 
 Works with current servers (`memos.api`) and Memos 0.31 (`memos.api.v1`).
 
 Creates `you` (admin, password `memos-dev`) and `mira` (password `memos-dev`), three Spaces,
-and a handful of memos. Safe to run against a fresh data directory only.
+and a handful of memos (plus `--count N` extra varied Markdown memos for load/performance
+profiling). Safe to run against a fresh data directory only.
 """
 
+import argparse
 import json
-import sys
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
-BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:5230"
+BASE = "http://localhost:5230"
 PASSWORD = "memos-dev"
 PACKAGE = "memos.api"
 # Request fields Memos 0.31 named differently.
@@ -61,7 +62,12 @@ def detect_package() -> str:
 
 
 def main() -> None:
-    global PACKAGE
+    global BASE, PACKAGE
+    parser = argparse.ArgumentParser(description="Seed a local Memos server for development or performance testing.")
+    parser.add_argument("base_url", nargs="?", default="http://localhost:5230", help="Server base URL (default: http://localhost:5230)")
+    parser.add_argument("--count", type=int, default=0, help="Extra synthetic Markdown memos to create for performance profiling")
+    args = parser.parse_args()
+    BASE = args.base_url.rstrip("/")
     PACKAGE = detect_package()
     profile = call("InstanceService/GetInstanceProfile", {})
     if profile.get("needsSetup"):
@@ -110,6 +116,29 @@ def main() -> None:
         ("Ideas", "💡", 'tag in ["idea"] && pinned'),
     ]:
         call("UserService/CreateMemoView", {"parent": "users/you", "memoView": {"title": title, "filter": memo_filter, "icon": {"emoji": emoji}}}, you)
+
+    if args.count > 0:
+        templates = [
+            "# Architecture Note\n\nProfiling **Swift Concurrency** and offline sync. #ios/perf #engineering\n\n- [x] Cold launch trace\n- [ ] Scroll hitch trace",
+            "> “Good design is as little design as possible.” — Dieter Rams\n\n[Commonplace book](https://en.wikipedia.org/wiki/Commonplace_book) #quote #reading",
+            "```swift\nstruct MemoIndex {\n    let count: Int\n    func lookup(_ key: String) -> Int { key.utf8.count % max(count, 1) }\n}\n```\n\nSyntax highlighting sample. #swift #code",
+            "Inline math $E = mc^2$ and display math:\n\n$$\n\\int_0^\\infty e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}\n$$\n\n#math #notes",
+            "Kiln is free Thursday evening if anyone wants to glaze. #studio #walks",
+        ]
+        space_keys = ["personal", "studio", "family", None]
+        for idx in range(args.count):
+            token = mira if idx % 6 == 0 else you
+            space = space_keys[idx % len(space_keys)]
+            visibility = "SPACE" if token == mira else "PRIVATE"
+            memo = {
+                "content": f"{templates[idx % len(templates)]}\n\nLoad-test memo #{idx}.",
+                "visibility": visibility,
+                "state": "NORMAL",
+                "createTime": ago(hours=24 + idx),
+            }
+            if space:
+                memo["space"] = spaces[space]
+            created.append(call("MemoService/CreateMemo", {"memo": memo}, token))
 
     print(f"Seeded {len(created)} memos, {len(spaces)} Spaces. Sign in as you / {PASSWORD}.")
 

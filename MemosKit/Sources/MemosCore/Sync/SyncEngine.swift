@@ -1,5 +1,6 @@
 import Connect
 import Foundation
+import MemosAPI
 import Observation
 import SwiftProtobuf
 import os
@@ -108,8 +109,11 @@ public final class SyncEngine {
         }
         let task = Task { [weak self] in
             guard let self else { return }
+            let signposter = PerformanceSignpost.signposter
+            let interval = signposter.beginInterval("Sync.run", id: signposter.makeSignpostID())
             self.isSyncing = true
             defer {
+                signposter.endInterval("Sync.run", interval)
                 self.isSyncing = false
                 self.running = nil
             }
@@ -186,6 +190,9 @@ public final class SyncEngine {
     }
 
     private func pushQueue() async {
+        let signposter = PerformanceSignpost.signposter
+        let interval = signposter.beginInterval("Sync.pushQueue", id: signposter.makeSignpostID())
+        defer { signposter.endInterval("Sync.pushQueue", interval) }
         // A stopped engine lets the upload in flight finish, but starts no more.
         while isOnline, !isStopped, let change = nextChange() {
             store.inFlight = change.id
@@ -450,6 +457,9 @@ public final class SyncEngine {
     // MARK: Download
 
     private func pull(fullCompare: Bool) async throws(APIError) {
+        let signposter = PerformanceSignpost.signposter
+        let interval = signposter.beginInterval("Sync.pull", id: signposter.makeSignpostID(), "fullCompare=\(fullCompare)")
+        defer { signposter.endInterval("Sync.pull", interval) }
         let mine = "creator == \(CELString.quote(me))"
         if fullCompare || store.state.cursor == nil {
             var all: [Memo] = []

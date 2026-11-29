@@ -2,7 +2,10 @@ import CoreGraphics
 import CoreML
 import CryptoKit
 import Foundation
+import os
 import Vision
+
+let photoSearchSignposter = OSSignposter(subsystem: "app.memos", category: "perf")
 
 /// The MobileCLIP sizes Apple publishes as Core ML, each an image encoder and a text encoder
 /// that map into the same 512-dimensional space.
@@ -218,6 +221,8 @@ public actor MobileCLIP {
     private let imageConstraint: MLImageConstraint
 
     init(variant: MobileCLIPVariant, folder: URL) async throws {
+        let interval = photoSearchSignposter.beginInterval("MobileCLIP.load", id: photoSearchSignposter.makeSignpostID(), "\(variant.rawValue, privacy: .public)")
+        defer { photoSearchSignposter.endInterval("MobileCLIP.load", interval) }
         self.variant = variant
         let configuration = MLModelConfiguration()
         configuration.computeUnits = .all
@@ -232,26 +237,30 @@ public actor MobileCLIP {
 
     /// The image's embedding, from its centre square scaled to the encoder's 256 pixels.
     public func embed(_ cgImage: CGImage) throws -> [Float] {
-        let value = try MLFeatureValue(
-            cgImage: cgImage,
-            constraint: imageConstraint,
-            options: [.cropAndScale: VNImageCropAndScaleOption.centerCrop.rawValue]
-        )
-        let name = image.modelDescription.inputDescriptionsByName.keys.first ?? "image"
-        let output = try image.prediction(from: MLDictionaryFeatureProvider(dictionary: [name: value]))
-        return try Self.normalizedEmbedding(output)
+        try photoSearchSignposter.withIntervalSignpost("MobileCLIP.embedImage") {
+            let value = try MLFeatureValue(
+                cgImage: cgImage,
+                constraint: imageConstraint,
+                options: [.cropAndScale: VNImageCropAndScaleOption.centerCrop.rawValue]
+            )
+            let name = image.modelDescription.inputDescriptionsByName.keys.first ?? "image"
+            let output = try image.prediction(from: MLDictionaryFeatureProvider(dictionary: [name: value]))
+            return try Self.normalizedEmbedding(output)
+        }
     }
 
     /// The text's embedding. CLIP learned from English captions, so other languages match poorly.
     public func embed(_ string: String) throws -> [Float] {
-        let tokens = tokenizer.encode(string)
-        let array = try MLMultiArray(shape: [1, NSNumber(value: tokens.count)], dataType: .int32)
-        array.withUnsafeMutableBufferPointer(ofType: Int32.self) { buffer, _ in
-            for (index, token) in tokens.enumerated() { buffer[index] = token }
+        try photoSearchSignposter.withIntervalSignpost("MobileCLIP.embedText") {
+            let tokens = tokenizer.encode(string)
+            let array = try MLMultiArray(shape: [1, NSNumber(value: tokens.count)], dataType: .int32)
+            array.withUnsafeMutableBufferPointer(ofType: Int32.self) { buffer, _ in
+                for (index, token) in tokens.enumerated() { buffer[index] = token }
+            }
+            let name = text.modelDescription.inputDescriptionsByName.keys.first ?? "text"
+            let output = try text.prediction(from: MLDictionaryFeatureProvider(dictionary: [name: MLFeatureValue(multiArray: array)]))
+            return try Self.normalizedEmbedding(output)
         }
-        let name = text.modelDescription.inputDescriptionsByName.keys.first ?? "text"
-        let output = try text.prediction(from: MLDictionaryFeatureProvider(dictionary: [name: MLFeatureValue(multiArray: array)]))
-        return try Self.normalizedEmbedding(output)
     }
 
     private static func normalizedEmbedding(_ output: MLFeatureProvider) throws -> [Float] {
