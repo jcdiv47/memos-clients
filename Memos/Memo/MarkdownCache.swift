@@ -1,4 +1,5 @@
 import MemosCore
+import os
 import SwiftUI
 
 /// Parsed Markdown, kept between renders. A card's body runs again on every scroll and store
@@ -44,7 +45,9 @@ enum MarkdownCache {
     static func document(_ content: String) -> MarkdownDocument {
         let key = content as NSString
         if let hit = documents.object(forKey: key) { return hit.value }
-        let document = MarkdownDocument(parsing: content)
+        let document = PerformanceSignpost.signposter.withIntervalSignpost("Markdown.parse") {
+            MarkdownDocument(parsing: content)
+        }
         documents.setObject(Box(document), forKey: key)
         return document
     }
@@ -54,7 +57,9 @@ enum MarkdownCache {
         // Unit and record separators can't appear in a search word, so the key is unambiguous.
         let key = "\(underlineTags ? 1 : 0)\u{1F}\(highlights.joined(separator: "\u{1F}"))\u{1E}\(text)" as NSString
         if let hit = inlines.object(forKey: key) { return hit.value }
-        let rendered = InlineMarkdown.render(text, highlights: highlights, underlineTags: underlineTags)
+        let rendered = PerformanceSignpost.signposter.withIntervalSignpost("Markdown.inline") {
+            InlineMarkdown.render(text, highlights: highlights, underlineTags: underlineTags)
+        }
         inlines.setObject(Box(rendered), forKey: key)
         return rendered
     }
@@ -66,11 +71,14 @@ enum MarkdownCache {
         // Keyed by the canonical name, so `js` and `javascript` share an entry.
         let key = "\(appearance.dark ? 1 : 0)\(appearance.highContrast ? 1 : 0)\u{1F}\(syntax?.name ?? "")\u{1E}\(code)" as NSString
         if let hit = codeBlocks.object(forKey: key) { return hit.value }
-        var highlighted = AttributedString()
-        for segment in SyntaxHighlighter.segments(of: code, language: syntax?.name) {
-            var piece = AttributedString(segment.text)
-            if let kind = segment.kind { piece.foregroundColor = CodePalette.color(kind, in: appearance) }
-            highlighted.append(piece)
+        let highlighted = PerformanceSignpost.signposter.withIntervalSignpost("Markdown.highlight") {
+            var result = AttributedString()
+            for segment in SyntaxHighlighter.segments(of: code, language: syntax?.name) {
+                var piece = AttributedString(segment.text)
+                if let kind = segment.kind { piece.foregroundColor = CodePalette.color(kind, in: appearance) }
+                result.append(piece)
+            }
+            return result
         }
         codeBlocks.setObject(Box(highlighted), forKey: key)
         return highlighted
@@ -81,7 +89,9 @@ enum MarkdownCache {
     static func math(_ tex: String, fontSize: CGFloat, display: Bool) -> TypesetMath? {
         let key = "\(display ? 1 : 0)\u{1F}\(fontSize)\u{1E}\(tex)" as NSString
         if let hit = typesetMath.object(forKey: key) { return hit.value }
-        let math = MathTypesetter.typeset(tex, fontSize: fontSize, display: display)
+        let math = PerformanceSignpost.signposter.withIntervalSignpost("Markdown.math") {
+            MathTypesetter.typeset(tex, fontSize: fontSize, display: display)
+        }
         typesetMath.setObject(Box(math), forKey: key)
         return math
     }

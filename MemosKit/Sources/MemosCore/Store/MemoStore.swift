@@ -1,5 +1,7 @@
 import Foundation
+import MemosAPI
 import Observation
+import os
 import SwiftProtobuf
 
 /// The local copy of one account: every memo you wrote (archived ones included), the other
@@ -61,6 +63,8 @@ public final class MemoStore {
 
     public func load() async {
         guard !isLoaded else { return }
+        let signposter = PerformanceSignpost.signposter
+        let interval = signposter.beginInterval("MemoStore.load", id: signposter.makeSignpostID())
         let snapshot = await AccountArchive.read(location)
         own = Dictionary(snapshot.own.map { ($0.name, $0) }, uniquingKeysWith: { $1 })
         others = Dictionary(snapshot.others.map { ($0.name, $0) }, uniquingKeysWith: { $1 })
@@ -76,6 +80,9 @@ public final class MemoStore {
         dirty = []
         isLoaded = true
         revision += 1
+        let ownCount = own.count
+        let othersCount = others.count
+        signposter.endInterval("MemoStore.load", interval, "own=\(ownCount) others=\(othersCount)")
     }
 
     /// Writes anything not yet on disk. Call when the app moves to the background.
@@ -109,25 +116,27 @@ public final class MemoStore {
 
     /// Memos for a timeline, search or saved view, in timeline order.
     public func memos(_ query: MemoQuery, now: Date = .now) -> [Memo] {
-        var candidates: [Memo]
-        switch query.scope {
-        case .mine:
-            candidates = own.values.filter { $0.state == query.state }
-        case .everyone:
-            candidates = own.values.filter { $0.state == query.state }
-            if query.state == .normal {
-                candidates += others.values.filter { $0.state == .normal && $0.creator != user }
+        PerformanceSignpost.signposter.withIntervalSignpost("MemoStore.query") {
+            var candidates: [Memo]
+            switch query.scope {
+            case .mine:
+                candidates = own.values.filter { $0.state == query.state }
+            case .everyone:
+                candidates = own.values.filter { $0.state == query.state }
+                if query.state == .normal {
+                    candidates += others.values.filter { $0.state == .normal && $0.creator != user }
+                }
+            case .others:
+                candidates = others.values.filter { $0.state == .normal && $0.creator != user }
             }
-        case .others:
-            candidates = others.values.filter { $0.state == .normal && $0.creator != user }
+            if let space = query.space {
+                candidates.removeAll { $0.spaceName != space }
+            }
+            if let filter = query.filter {
+                candidates.removeAll { (try? filter.matches($0.facts, now: now)) != true }
+            }
+            return candidates.sorted(by: query.order.areInIncreasingOrder)
         }
-        if let space = query.space {
-            candidates.removeAll { $0.spaceName != space }
-        }
-        if let filter = query.filter {
-            candidates.removeAll { (try? filter.matches($0.facts, now: now)) != true }
-        }
-        return candidates.sorted(by: query.order.areInIncreasingOrder)
     }
 
     /// Your memos per Space, for the title menu. The key nil counts every Space.

@@ -1,0 +1,27 @@
+{
+  "configurations" : [
+    {
+      "id" : "3F5E4D3C-2B1A-4908-8765-1234567890AB",
+      "name" : "Default",
+      "options" : {
+
+      }
+    }
+  ],
+  "defaultOptions" : {
+    "testRepetitionMode" : "none"
+  },
+  "testTargets" : [
+    {
+      "selectedTests" : [
+        "MemosPerformanceTests"
+      ],
+      "target" : {
+        "containerPath" : "container:Memos.xcodeproj",
+        "identifier" : "BD69C27DE2F6CBE94C2CA75F",
+        "name" : "MemosUITests"
+      }
+    }
+  ],
+  "version" : 1
+}

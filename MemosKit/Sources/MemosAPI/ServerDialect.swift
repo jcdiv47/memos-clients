@@ -1,5 +1,6 @@
 import Connect
 import Foundation
+import os
 import Synchronization
 
 /// Which API a server speaks. Memos 0.31 serves `memos.api.v1`; later servers dropped the
@@ -81,33 +82,54 @@ struct DialectHTTPClient: HTTPClientInterface {
         onMetrics: @escaping @Sendable (HTTPMetrics) -> Void,
         onResponse: @escaping @Sendable (HTTPResponse) -> Void
     ) -> Cancelable {
-        guard state.current == .v1, let route = V1Route(url: request.url) else {
-            return base.unary(request: request, onMetrics: onMetrics, onResponse: onResponse)
-        }
-        var headers = request.headers
-        // Compressed responses would hide the JSON from the translation.
-        headers["accept-encoding"] = ["identity"]
-        let translated = HTTPRequest(
-            url: route.url,
-            headers: headers,
-            message: request.message.map { V1Translation.request(route.method, $0) },
-            method: request.method,
-            trailers: request.trailers,
-            idempotencyLevel: request.idempotencyLevel
+        let signposter = PerformanceSignpost.signposter
+        let methodPath = request.url.pathComponents.suffix(2).joined(separator: "/")
+        let interval = Mutex<OSSignpostIntervalState?>(
+            signposter.beginInterval("API.rpc", id: signposter.makeSignpostID(), "\(methodPath, privacy: .public)")
         )
-        return base.unary(request: translated, onMetrics: onMetrics) { response in
-            guard response.code == .ok, let message = response.message else {
-                onResponse(response)
-                return
+        let finish: @Sendable (String) -> Void = { status in
+            if let state = interval.withLock({ let s = $0; $0 = nil; return s }) {
+                signposter.endInterval("API.rpc", state, "\(status, privacy: .public)")
             }
-            onResponse(HTTPResponse(
-                code: response.code,
-                headers: response.headers,
-                message: V1Translation.response(route.method, message),
-                trailers: response.trailers,
-                error: response.error,
-                tracingInfo: response.tracingInfo
-            ))
+        }
+        let wrappedOnResponse: @Sendable (HTTPResponse) -> Void = { response in
+            finish("\(response.code)")
+            onResponse(response)
+        }
+
+        let inner: Cancelable
+        if state.current == .v1, let route = V1Route(url: request.url) {
+            var headers = request.headers
+            // Compressed responses would hide the JSON from the translation.
+            headers["accept-encoding"] = ["identity"]
+            let translated = HTTPRequest(
+                url: route.url,
+                headers: headers,
+                message: request.message.map { V1Translation.request(route.method, $0) },
+                method: request.method,
+                trailers: request.trailers,
+                idempotencyLevel: request.idempotencyLevel
+            )
+            inner = base.unary(request: translated, onMetrics: onMetrics) { response in
+                guard response.code == .ok, let message = response.message else {
+                    wrappedOnResponse(response)
+                    return
+                }
+                wrappedOnResponse(HTTPResponse(
+                    code: response.code,
+                    headers: response.headers,
+                    message: V1Translation.response(route.method, message),
+                    trailers: response.trailers,
+                    error: response.error,
+                    tracingInfo: response.tracingInfo
+                ))
+            }
+        } else {
+            inner = base.unary(request: request, onMetrics: onMetrics, onResponse: wrappedOnResponse)
+        }
+        return Cancelable {
+            finish("cancelled")
+            inner.cancel()
         }
     }
 

@@ -37,6 +37,9 @@
          <TestPlanReference
             reference = "container:MemosUITests.xctestplan">
          </TestPlanReference>
+         <TestPlanReference
+            reference = "container:MemosPerformance.xctestplan">
+         </TestPlanReference>
       </TestPlans>
       <MacroExpansion>
          <BuildableReference
