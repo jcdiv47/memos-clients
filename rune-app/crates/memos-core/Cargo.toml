@@ -13,6 +13,7 @@ ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] 
 uuid = { version = "1", features = ["v4", "serde"] }
 fastrand = "2"
 base64 = "0.22"
+unicode-properties = "0.1"
 
 [dev-dependencies]
 tempfile = "3"
