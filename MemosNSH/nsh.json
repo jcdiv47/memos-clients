@@ -7,20 +7,72 @@
   "icon": "assets/icon.png",
   "appearance": "system",
   "theme": "theme.json",
-  "schemes": ["memos"],
+  "schemes": [
+    "memos"
+  ],
   "window": {
     "title": "Memos",
-    "defaultSize": { "width": 1180, "height": 780 },
-    "minSize": { "width": 640, "height": 480 },
-    "titleBar": { "style": "hidden", "height": 52 }
+    "defaultSize": {
+      "width": 1180,
+      "height": 780
+    },
+    "minSize": {
+      "width": 640,
+      "height": 480
+    },
+    "titleBar": {
+      "style": "hidden",
+      "height": 52
+    }
   },
   "tailwind": {
     "ease": {
-      "settle": [0.22, 1, 0.36, 1],
-      "enter": [0, 0, 0.2, 1],
-      "exit": [0.4, 0, 1, 1],
-      "move": [0.4, 0, 0.2, 1]
+      "settle": [
+        0.22,
+        1,
+        0.36,
+        1
+      ],
+      "enter": [
+        0,
+        0,
+        0.2,
+        1
+      ],
+      "exit": [
+        0.4,
+        0,
+        1,
+        1
+      ],
+      "move": [
+        0.4,
+        0,
+        0.2,
+        1
+      ]
     }
   },
-  "android": { "usesCleartextTraffic": true }
+  "android": {
+    "usesCleartextTraffic": true
+  },
+  "ios": {
+    "infoPlist": {
+      "NSAppTransportSecurity": {
+        "NSAllowsArbitraryLoads": true,
+        "NSAllowsLocalNetworking": true
+      },
+      "NSLocalNetworkUsageDescription": "Memos connects to the Memos server on your network.",
+      "ITSAppUsesNonExemptEncryption": false
+    }
+  },
+  "macos": {
+    "infoPlist": {
+      "NSAppTransportSecurity": {
+        "NSAllowsArbitraryLoads": true,
+        "NSAllowsLocalNetworking": true
+      },
+      "LSApplicationCategoryType": "public.app-category.productivity"
+    }
+  }
 }
