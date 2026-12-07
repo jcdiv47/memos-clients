@@ -189,14 +189,12 @@ impl Account {
     pub fn on_device(notify: memos_core::sync::Notify) -> Account {
         let location = AccountLocation::on_device(&data_root());
         let store = Arc::new(Mutex::new(MemoStore::load(location.clone())));
-        Settings::update(|s| s.last = LastSession::OnDevice);
         Account { engine: SyncEngine::start(None, store.clone(), notify), location, store, on_device: true }
     }
 
     pub fn server(client: Arc<Client>, user: &str, notify: memos_core::sync::Notify) -> Account {
         let location = AccountLocation::server(&data_root(), client.server_url(), user);
         let store = Arc::new(Mutex::new(MemoStore::load(location.clone())));
-        Settings::update(|s| s.last = LastSession::Server { server_url: client.server_url().into(), user: user.into() });
         let engine = SyncEngine::start(Some(client), store.clone(), notify);
         engine.sync(false);
         Account { engine, location, store, on_device: false }

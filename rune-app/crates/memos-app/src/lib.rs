@@ -47,6 +47,9 @@ pub struct SignInForm {
     pub token: TextEdit,
     pub use_token: bool,
     pub busy: bool,
+    /// Bumped by every sign-in attempt and by opening a library another way, so an attempt
+    /// that finishes late can tell it's no longer wanted.
+    pub attempt: u64,
     pub error: Option<String>,
 }
 
@@ -85,7 +88,8 @@ pub struct Explore {
 pub enum Thumb {
     Loading,
     Ready(rune::Image),
-    Failed,
+    /// Retried a while later (it may have failed offline).
+    Failed(std::time::Instant),
 }
 
 pub struct State {
@@ -192,7 +196,15 @@ impl State {
 
     fn on_expired(&self) -> impl Fn() + Send + Sync + 'static {
         let handle = self.handle.clone();
-        move || handle.update(|s, _| s.session_expired())
+        // Only the open account's own client can end it: a request still in flight from an
+        // account already signed out must not sign out the one opened since.
+        move || {
+            handle.update(|s, _| {
+                if s.account().and_then(|a| a.client()).is_some_and(|c| c.credentials().is_none()) {
+                    s.session_expired();
+                }
+            })
+        }
     }
 
     /// Owned handles for background work: the store and the client (None on device).
@@ -236,12 +248,27 @@ impl State {
         let server = form.server.text.clone();
         self.sign_in.busy = true;
         self.sign_in.error = None;
+        self.sign_in.attempt += 1;
+        let attempt = self.sign_in.attempt;
         let notify = self.notify();
         let expired = self.on_expired();
         let handle = self.handle.clone();
         std::thread::spawn(move || {
             let result = account::sign_in(&server, how, expired).map(|(client, user)| Account::server(client, &user, notify));
             handle.update(move |s, _| {
+                if s.sign_in.attempt != attempt || matches!(s.session, Session::Open(_)) {
+                    // The person opened another library meanwhile: this one isn't wanted.
+                    if let Ok(account) = result {
+                        account.engine.stop();
+                        let client = account.client().cloned();
+                        std::thread::spawn(move || {
+                            if let Some(c) = client {
+                                c.sign_out();
+                            }
+                        });
+                    }
+                    return;
+                }
                 s.sign_in.busy = false;
                 match result {
                     Ok(account) => {
@@ -257,6 +284,9 @@ impl State {
     }
 
     pub fn use_on_device(&mut self) {
+        // A sign-in still running is abandoned.
+        self.sign_in.attempt += 1;
+        self.sign_in.busy = false;
         let notify = self.notify();
         self.reset_navigation();
         self.open_session(Account::on_device(notify));
@@ -264,8 +294,30 @@ impl State {
 
     pub fn open_session(&mut self, account: Account) {
         let key = account.location.directory.to_string_lossy().to_string();
-        self.space = if account.on_device { None } else { Settings::load().spaces.get(&key).cloned() };
+        let last = match account.client() {
+            Some(c) if !account.on_device => {
+                account::LastSession::Server { server_url: c.server_url().into(), user: account.location.user.clone() }
+            }
+            _ => account::LastSession::OnDevice,
+        };
+        let mut settings = Settings::load();
+        self.space = if account.on_device { None } else { settings.spaces.get(&key).cloned() };
+        settings.last = last;
+        settings.save();
         self.session = Session::Open(account);
+    }
+
+    /// Forgets the selected Space without leaving the current screen (it was deleted, or the
+    /// account left it).
+    fn forget_space(&mut self) {
+        self.space = None;
+        self.composer.visibility = None;
+        if let Some(a) = self.account() {
+            let key = a.location.directory.to_string_lossy().to_string();
+            Settings::update(|st| {
+                st.spaces.remove(&key);
+            });
+        }
     }
 
     // MARK: Spaces
@@ -297,7 +349,7 @@ impl State {
     pub fn space_title(&self) -> String {
         let Some(name) = &self.space else { return "All Spaces".into() };
         self.store()
-            .and_then(|st| st.space(name).map(|sp| format!("{} {}", sp.monogram(), sp.title)))
+            .and_then(|st| st.space(name).map(|sp| sp.label()))
             .unwrap_or_else(|| "Space".into())
     }
 
@@ -370,6 +422,8 @@ impl State {
         self.detail = None;
         self.editor = None;
         self.menu = None;
+        self.submenu = None;
+        self.confirm_delete = None;
         self.limit = PAGE;
         if self.route == Route::Explore && !self.explore.loaded {
             self.load_explore();
@@ -408,6 +462,9 @@ impl State {
     pub fn close_detail(&mut self) {
         self.detail = None;
         self.editor = None;
+        self.menu = None;
+        self.submenu = None;
+        self.confirm_delete = None;
     }
 
     // MARK: Memos
@@ -554,7 +611,6 @@ impl State {
         if content.is_empty() {
             return;
         }
-        self.comment = TextEdit::new("");
         let visibility = self.store().and_then(|s| s.memo(name).map(|m| m.visibility)).unwrap_or_default();
         let handle = self.handle.clone();
         let name = name.to_string();
@@ -564,7 +620,13 @@ impl State {
                 &serde_json::json!({"parent": name, "comment": {"content": content, "visibility": visibility, "state": "NORMAL"}}),
             );
             handle.update(move |s, _| match result {
-                Ok(_) => s.load_comments(&name),
+                Ok(_) => {
+                    // Cleared once the server has it, unless the person started another.
+                    if s.comment.text.trim() == content {
+                        s.comment = TextEdit::new("");
+                    }
+                    s.load_comments(&name);
+                }
                 Err(e) => s.toast = Some(format!("Couldn't post the comment: {e}")),
             });
         });
@@ -607,10 +669,12 @@ impl State {
     /// The picture for an attachment, starting its download the first time it's asked for.
     pub fn thumb(&self, attachment: &Attachment) -> Option<rune::Image> {
         if let Some(t) = self.thumbs.borrow().get(&attachment.name) {
-            return match t {
-                Thumb::Ready(img) => Some(img.clone()),
-                _ => None,
-            };
+            match t {
+                Thumb::Ready(img) => return Some(img.clone()),
+                Thumb::Loading => return None,
+                Thumb::Failed(at) if at.elapsed() < std::time::Duration::from_secs(30) => return None,
+                Thumb::Failed(_) => {}
+            }
         }
         let account = self.account()?;
         self.thumbs.borrow_mut().insert(attachment.name.clone(), Thumb::Loading);
@@ -626,7 +690,7 @@ impl State {
             handle.update(move |s, _| {
                 let thumb = match (bytes, &s.images) {
                     (Some(b), Some(cache)) => Thumb::Ready(cache.load(b)),
-                    _ => Thumb::Failed,
+                    _ => Thumb::Failed(std::time::Instant::now()),
                 };
                 s.thumbs.borrow_mut().insert(attachment.name.clone(), thumb);
             });
@@ -730,7 +794,7 @@ fn poll(s: &mut State, _: f64, _: &mut Tx) -> bool {
     if let Some(space) = s.space.clone() {
         let gone = s.store().is_some_and(|st| st.profile.user.is_some() && st.state.last_sync_at.is_some() && st.space(&space).is_none());
         if gone {
-            s.select_space(None);
+            s.forget_space();
         }
     }
     if revision != s.seen_revision || status != s.seen_status {
@@ -751,6 +815,7 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     if ev.is_command('f') {
+        s.close_detail();
         if s.route != Route::Memos && s.route != Route::Archive {
             s.go(Route::Memos);
         }

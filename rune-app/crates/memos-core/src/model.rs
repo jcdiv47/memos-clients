@@ -387,6 +387,14 @@ pub struct Space {
 }
 
 impl Space {
+    /// How the Space is named in lists: its emoji, if it has one, then its title.
+    pub fn label(&self) -> String {
+        match self.icon.emoji.as_deref().filter(|e| !e.is_empty()) {
+            Some(emoji) => format!("{emoji} {}", self.title),
+            None => self.title.clone(),
+        }
+    }
+
     /// The emoji icon, else the title's first letter.
     pub fn monogram(&self) -> String {
         if let Some(e) = self.icon.emoji.as_deref().filter(|e| !e.is_empty()) {

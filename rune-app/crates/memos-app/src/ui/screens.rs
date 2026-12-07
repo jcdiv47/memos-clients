@@ -62,7 +62,11 @@ pub fn explore(s: &State, ctx: &Ctx, layer: &mut Vec<El>) -> El {
         content = content.child(
             Button::new("Load older")
                 .variant(ButtonVariant::Ghost)
-                .on_press(|s: &mut State| s.load_explore())
+                .on_press(|s: &mut State| {
+                    // Show the next page as it arrives, not behind another "Show more".
+                    s.limit += 50;
+                    s.load_explore();
+                })
                 .build(&ctx.k)
                 .key("explore-more"),
         );
@@ -125,12 +129,12 @@ fn list(s: &State, ctx: &Ctx, query: &MemoQuery, layer: &mut Vec<El>, empty_titl
         );
     }
     drop(store);
-    out = out.child(delete_dialog(s, ctx, layer));
     out
 }
 
-fn delete_dialog(s: &State, ctx: &Ctx, layer: &mut Vec<El>) -> El {
-    let Some(name) = s.confirm_delete.clone() else { return col() };
+/// "Delete this memo?", mounted once for the whole window so it works from any screen.
+pub fn delete_dialog(s: &State, ctx: &Ctx, layer: &mut Vec<El>) {
+    let Some(name) = s.confirm_delete.clone() else { return };
     let n = name.clone();
     let actions = row()
         .gap(space::M)
@@ -146,20 +150,18 @@ fn delete_dialog(s: &State, ctx: &Ctx, layer: &mut Vec<El>) -> El {
         .footer(actions)
         .on_close(|s: &mut State| s.confirm_delete = None)
         .build(&ctx.k, layer);
-    col()
 }
 
 fn search_field(s: &State, ctx: &Ctx) -> El {
-    TextInput::new(&s.search)
+    let field = TextInput::new(&s.search)
         .width(None)
         .placeholder("Search memos")
         .label("Search")
         .leading_icon(&icons::SEARCH)
-        .clear_button()
         .on_edit(|s: &mut State| &mut s.search)
-        .on_change(|s: &mut State, _| s.limit = PAGE)
-        .build(&ctx.k)
-        .key("search")
+        .on_change(|s: &mut State, _| s.limit = PAGE);
+    let field = if s.search.text.is_empty() { field } else { field.clear_button() };
+    field.build(&ctx.k).key("search")
 }
 
 fn search_and_filters(s: &State, ctx: &Ctx) -> El {
@@ -188,6 +190,7 @@ fn composer(s: &State, ctx: &Ctx, layer: &mut Vec<El>) -> El {
         .label("New memo")
         .plain()
         .auto_grow(2, 14)
+        .return_inserts_newline(true)
         .spellcheck(true)
         .on_edit(|s: &mut State| &mut s.composer.edit)
         .on_key(composer_key)

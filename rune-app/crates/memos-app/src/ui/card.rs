@@ -63,7 +63,7 @@ pub fn memo_card(s: &State, ctx: &Ctx, store: &MemoStore, memo: &Memo, opts: Car
     // Body.
     let (source, cut) = if opts.full { (memo.content.clone(), false) } else { preview(&memo.content) };
     if !source.trim().is_empty() {
-        let mut md = Markdown::new(source.clone()).wrap_anywhere(true);
+        let mut md = Markdown::new(source.clone()).wrap_anywhere(true).on_link_tx(open_link);
         if mine && !memo.is_archived() {
             let n = name.clone();
             let src = source.clone();
@@ -89,7 +89,7 @@ pub fn memo_card(s: &State, ctx: &Ctx, store: &MemoStore, memo: &Memo, opts: Car
     let backlinks = memo.referenced_by();
     if opts.full && (!refs.is_empty() || !backlinks.is_empty()) {
         let mut links = col().w_full().gap(space::XS);
-        for (label, list) in [("Links to", &refs), ("Referenced by", &backlinks)] {
+        for (label, kind, list) in [("Links to", "to", &refs), ("Referenced by", "from", &backlinks)] {
             if list.is_empty() {
                 continue;
             }
@@ -103,7 +103,7 @@ pub fn memo_card(s: &State, ctx: &Ctx, store: &MemoStore, memo: &Memo, opts: Car
                 let t = target.clone();
                 links = links.child(
                     row()
-                        .key(format!("{key}-link-{}", last_segment(target)))
+                        .key(format!("{key}-link-{kind}-{}", last_segment(target)))
                         .w_full()
                         .gap(space::S)
                         .py(space::XS)
@@ -169,7 +169,7 @@ fn header(s: &State, ctx: &Ctx, store: &MemoStore, memo: &Memo, mine: bool, full
     }
     // The Space a memo is in, unless the timeline already shows only that Space.
     if let Some(space_name) = memo.space_name().filter(|sp| s.space.as_deref() != Some(*sp)) {
-        let title = store.space(space_name).map(|sp| format!("{} {}", sp.monogram(), sp.title)).unwrap_or_else(|| "Space".into());
+        let title = store.space(space_name).map(|sp| sp.label()).unwrap_or_else(|| "Space".into());
         let target = space_name.to_string();
         h = h.child(
             text(title)
@@ -246,7 +246,9 @@ fn actions_menu(s: &State, ctx: &Ctx, store: &MemoStore, memo: &Memo, layer: &mu
                 MenuItem::new(format!("Visibility: {}", visibility.label()))
                     .key(format!("{key}-visibility"))
                     .submenu(entries, open && s.submenu.as_deref() == Some("visibility"))
-                    .on_submenu(|s: &mut State, open| s.submenu = open.then(|| "visibility".into())),
+                    .on_submenu(|s: &mut State, open| s.submenu = open.then(|| "visibility".into()))
+                    // A tap or click opens it too; hover alone does nothing on touch screens.
+                    .on_select(|s: &mut State| s.submenu = Some("visibility".into())),
             );
             if !store.profile.spaces.is_empty() {
                 let current = memo.space_name().map(str::to_string);
@@ -259,7 +261,7 @@ fn actions_menu(s: &State, ctx: &Ctx, store: &MemoStore, memo: &Memo, layer: &mu
                 for sp in &store.profile.spaces {
                     let (n, target) = (n.clone(), sp.name.clone());
                     entries.push(rune_kit::MenuEntry::Item(Box::new(
-                        MenuItem::new(format!("{} {}", sp.monogram(), sp.title))
+                        MenuItem::new(sp.label())
                             .checked(current.as_deref() == Some(sp.name.as_str()))
                             .on_select(move |s: &mut State| s.move_to_space(&n, Some(target.clone()))),
                     )));
@@ -269,7 +271,8 @@ fn actions_menu(s: &State, ctx: &Ctx, store: &MemoStore, memo: &Memo, layer: &mu
                         .icon(&icons::SPACE)
                         .key(format!("{key}-space"))
                         .submenu(entries, open && s.submenu.as_deref() == Some("space"))
-                        .on_submenu(|s: &mut State, open| s.submenu = open.then(|| "space".into())),
+                        .on_submenu(|s: &mut State, open| s.submenu = open.then(|| "space".into()))
+                        .on_select(|s: &mut State| s.submenu = Some("space".into())),
                 );
             }
         }
@@ -420,4 +423,19 @@ fn notice(ctx: &Ctx, icon: &'static rune::Icon, message: &str, primary: Option<(
                 .child(text(message.to_string()).font(ty::FOOTNOTE).color(p.ink).wrap().shrink()),
         )
         .child(actions)
+}
+
+/// Opens a link pressed in a memo: `memos://memos/<id>` and the web's `/m/<id>` open that memo,
+/// `#tag` links open the tag, anything else goes to the system.
+pub fn open_link(s: &mut State, url: &str, tx: &mut rune::Tx) {
+    let url = url.trim();
+    if let Some(name) = url.strip_prefix("memos://").filter(|n| n.starts_with("memos/")) {
+        s.open_detail(name);
+    } else if let Some(uid) = url.strip_prefix("/m/") {
+        s.open_detail(&format!("memos/{uid}"));
+    } else if let Some(tag) = url.strip_prefix('#').filter(|t| !t.is_empty()) {
+        s.open_tag(tag);
+    } else if let Err(e) = tx.open_url(url) {
+        s.toast = Some(format!("Couldn't open the link: {e}"));
+    }
 }

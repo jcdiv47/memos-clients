@@ -27,7 +27,12 @@ pub struct Ctx {
 }
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
-    let dark = cx.system_dark();
+    // The appearance picked in Settings wins over the system's.
+    let dark = match s.appearance.as_str() {
+        "light" => false,
+        "dark" => true,
+        _ => cx.system_dark(),
+    };
     let p = Palette::new(dark);
     let k = p.kit();
     let (width, _) = cx.window_size();
@@ -44,6 +49,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             }
         }
     };
+    if matches!(s.session, Session::Open(_)) {
+        screens::delete_dialog(s, &ctx, &mut layer);
+    }
     if let Some(message) = &s.toast {
         layer.push(widgets::toast(&ctx, message));
     }
@@ -140,12 +148,20 @@ fn wide(s: &State, ctx: &Ctx, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
                 .key("back"),
         );
     }
-    SplitView::new(main)
+    let split = SplitView::new(main)
         .sidebar(&s.sidebar, |s: &mut State| &mut s.sidebar, sidebar(s, ctx))
         .toolbar(toolbar)
         .titlebar_inset(cx.titlebar_inset())
         .reduced_motion(cx.is_reduced_motion())
-        .build(&ctx.k)
+        .build(&ctx.k);
+    // iPad: keep the toolbar clear of the status bar and the sidebar's foot clear of the home
+    // indicator. (Zero on macOS.)
+    let [top, right, bottom, left] = ctx.safe;
+    let bottom = bottom.max(ctx.keyboard);
+    if top + right + bottom + left == 0.0 {
+        return split;
+    }
+    col().key("safe-area").w_full().h_full().fill(ctx.p.paper).pt(top).pr(right).pb(bottom).pl(left).child(split)
 }
 
 fn sidebar(s: &State, ctx: &Ctx) -> El {
@@ -202,7 +218,7 @@ fn sidebar(s: &State, ctx: &Ctx) -> El {
                 .key(key)
         };
         let mut rows = vec![space_row(None, "∗ All Spaces".into())];
-        rows.extend(spaces.iter().map(|sp| space_row(Some(sp.name.clone()), format!("{} {}", sp.monogram(), sp.title))));
+        rows.extend(spaces.iter().map(|sp| space_row(Some(sp.name.clone()), sp.label())));
         sb = sb.section(SidebarSection::new("Spaces").key("spaces-section").rows(rows));
     }
     if !tags.is_empty() {
@@ -294,7 +310,7 @@ fn space_switcher(s: &State, ctx: &Ctx, heading: El, layer: &mut Vec<El>) -> El 
         .item(item(None, "∗ All Spaces".into()))
         .separator();
     for sp in spaces {
-        menu = menu.item(item(Some(sp.name.clone()), format!("{} {}", sp.monogram(), sp.title)));
+        menu = menu.item(item(Some(sp.name.clone()), sp.label()));
     }
     menu.build(&ctx.k, layer)
 }

@@ -32,10 +32,11 @@ pub fn view(s: &State, ctx: &Ctx, _layer: &mut Vec<El>) -> El {
     // Account.
     content = content.child(section_title(ctx, "Account"));
     let user = store.profile.user.clone().unwrap_or_default();
-    let mut rows = vec![line(ctx, "Name", user.display_label().to_string())];
+    let mut rows = vec![];
     if on_device {
         rows.push(line(ctx, "Library", "On this device"));
     } else {
+        rows.push(line(ctx, "Name", user.display_label().to_string()));
         if let Some(c) = s.account().and_then(|a| a.client()) {
             rows.push(line(ctx, "Server", c.server_url().to_string()));
             rows.push(line(ctx, "API", match c.dialect() {

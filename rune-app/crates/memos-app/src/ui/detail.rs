@@ -34,6 +34,7 @@ fn editor_card(s: &State, ctx: &Ctx) -> El {
         .label("Edit memo")
         .plain()
         .auto_grow(6, 40)
+        .return_inserts_newline(true)
         .spellcheck(true)
         .on_edit(|s: &mut State| &mut s.editor.as_mut().expect("editing").edit)
         .on_key(editor_key)
@@ -95,7 +96,13 @@ fn comments(s: &State, ctx: &Ctx, name: &str) -> El {
                                 .child(text(author).font(ty::FOOTNOTE).color(p.ink))
                                 .child(text(relative_time(c.created_at())).font(ty::CAPTION).color(p.ink3)),
                         )
-                        .child(rune_kit::Markdown::new(c.content.clone()).tasks_read_only().build(&ctx.k).w_full()),
+                        .child(
+                            rune_kit::Markdown::new(c.content.clone())
+                                .tasks_read_only()
+                                .on_link_tx(super::card::open_link)
+                                .build(&ctx.k)
+                                .w_full(),
+                        ),
                 );
             }
         }
@@ -107,6 +114,7 @@ fn comments(s: &State, ctx: &Ctx, name: &str) -> El {
         .placeholder("Add a comment…")
         .label("Comment")
         .auto_grow(1, 8)
+        .return_inserts_newline(true)
         .on_edit(|s: &mut State| &mut s.comment)
         .on_key(move |s: &mut State, ev: &KeyEvent, _| {
             if matches!(ev.key, rune::Key::Enter) && (ev.mods.cmd || ev.mods.ctrl) {
