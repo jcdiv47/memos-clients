@@ -11,6 +11,7 @@ struct LibraryView: View {
     @Environment(AccountSession.self) private var session
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .subheadline) private var symbolScale = SymbolScale.base
+    @State private var scrollBar = BottomBarScrollTracker()
 
     private var stats: LibraryStats { LibraryStats(memos: Array(session.store.own.values)) }
 
@@ -61,8 +62,15 @@ struct LibraryView: View {
             .readableWidth()
         }
         .background(.paper)
-        .safeAreaInset(edge: .bottom) {
-            CaptureBar(source: SheetSource.libraryCaptureField, zoom: zoom, onSearch: openSearch)
+        .contentMargins(.bottom, FloatingBar.height + Spacing.xl, for: .scrollContent)
+        .trackBottomBarScroll(scrollBar)
+        .overlay(alignment: .bottom) {
+            CaptureBar(
+                source: SheetSource.libraryCaptureField,
+                zoom: zoom,
+                isMinimized: scrollBar.isMinimized,
+                onSearch: openSearch
+            )
         }
         .navigationTitle("Library")
         .toolbarTitleDisplayMode(.inlineLarge)

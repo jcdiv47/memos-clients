@@ -251,11 +251,20 @@ final class AccountSession {
 
     // MARK: Capture
 
-    /// Opens the composer as the capture field would: in the current Space, with the visibility
+    /// Opens the composer as the capture button would: in the current Space, with the visibility
     /// rules applied.
     /// `source` is the control the composer grows out of; see ``SheetSource``.
-    func capture(text: String = "", record: Bool = false, origin: CaptureOrigin? = nil, from source: String? = nil) {
-        composer = ComposerRequest(mode: .new(origin: origin ?? .timeline(space: selectedSpace), text: text, record: record), source: source)
+    func capture(
+        text: String = "",
+        record: Bool = false,
+        initialAction: ComposerInitialAction? = nil,
+        origin: CaptureOrigin? = nil,
+        from source: String? = nil
+    ) {
+        composer = ComposerRequest(
+            mode: .new(origin: origin ?? .timeline(space: selectedSpace), text: text, record: record, initialAction: initialAction),
+            source: source
+        )
     }
 
     /// `source` is the card or menu the composer grows out of.
@@ -353,12 +362,21 @@ enum Route: Hashable {
     case filtered(title: String, tokens: [SearchToken])
 }
 
+/// An immediate capture action launched when opening the composer from a shortcut menu.
+enum ComposerInitialAction: Equatable {
+    case task
+    case photoLibrary
+    case camera
+    case scanDocument
+    case location
+}
+
 /// What the composer opens for.
 struct ComposerRequest: Identifiable {
     enum Mode {
         /// A new memo. `record` starts a voice memo right away; `voiceMemo` takes over a
-        /// recording that the capture field already stopped.
-        case new(origin: CaptureOrigin, text: String, record: Bool, voiceMemo: Bool = false)
+        /// recording that the capture bar already stopped.
+        case new(origin: CaptureOrigin, text: String, record: Bool, voiceMemo: Bool = false, initialAction: ComposerInitialAction? = nil)
         case edit(String)
     }
 
