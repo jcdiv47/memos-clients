@@ -1,6 +1,10 @@
 import SwiftMath
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 
 /// TeX typeset by SwiftMath, cropped to the ink and drawn in black so it takes the text's
 /// colour as a template image.
@@ -36,14 +40,13 @@ enum MathTypesetter {
         // Room above and below for SwiftMath's centring of very short formulas, cropped off below.
         let inset = size / 4
         var math = MathImage(latex: tex, fontSize: size, textColor: .black, labelMode: display ? .display : .text, textAlignment: .left)
-        math.contentInsets = UIEdgeInsets(top: inset, left: 1, bottom: inset, right: 1)
+        math.contentInsets = MTEdgeInsets(top: inset, left: 1, bottom: inset, right: 1)
         let (error, rendered, layout) = math.asImage()
-        guard error == nil, let rendered, let layout, let full = rendered.cgImage, rendered.size.width > 2 else { return nil }
+        guard error == nil, let rendered, let layout, let (full, scale) = bitmap(rendered), rendered.size.width > 2 else { return nil }
 
         // Where SwiftMath put the baseline, measured from the bottom (MathImage.layoutImage).
         let height = layout.ascent + layout.descent
         let baseline = (rendered.size.height - 2 * inset - max(height, size / 2)) / 2 + layout.descent + inset
-        let scale = rendered.scale
         let top = ((rendered.size.height - baseline - layout.ascent) * scale).rounded(.down)
         let bottom = ((rendered.size.height - baseline + layout.descent) * scale).rounded(.up)
         let crop = CGRect(x: 0, y: max(0, top), width: CGFloat(full.width), height: min(CGFloat(full.height), bottom) - max(0, top))
@@ -52,6 +55,19 @@ enum MathTypesetter {
         else { return nil }
         let descent = (bottom - ((rendered.size.height - baseline) * scale)) / scale
         return TypesetMath(image: image, scale: scale, descent: descent, tex: tex)
+    }
+
+    /// The rendered formula's pixels and how many there are to a point. AppKit draws an `NSImage`
+    /// lazily, so the Mac renders it at the main screen's scale here.
+    private static func bitmap(_ image: MTImage) -> (CGImage, CGFloat)? {
+        #if canImport(UIKit)
+        return image.cgImage.map { ($0, image.scale) }
+        #else
+        let scale = NSScreen.main?.backingScaleFactor ?? 2
+        var rect = CGRect(origin: .zero, size: image.size)
+        let cgImage = image.cgImage(forProposedRect: &rect, context: nil, hints: [.ctm: AffineTransform(scale: scale)])
+        return cgImage.map { ($0, CGFloat($0.width) / max(image.size.width, 1)) }
+        #endif
     }
 
     /// Outside `\text{…}`, SwiftMath drops any character it has no atom for without an error,

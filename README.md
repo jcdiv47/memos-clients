@@ -72,6 +72,31 @@ Choose **Use on this iPhone** on the first screen to use Memos as a standalone l
 
 ---
 
+## macOS App
+
+`MemosMac` is a native Mac client built from the same `MemosKit` package and most of the same SwiftUI screens, with a Mac shell designed around room to read and fast, keyboard-first capture.
+
+- **More room:** a collapsible sidebar (Memos, Inbox, Spaces, Library pages, saved views) and the timeline in a wide reading column. The memo reader (comments, reactions, the full memo) opens as an inspector only when you ask for it.
+- **Capture in place:** the composer sits at the top of the timeline as one line until you use it. ⌘N focuses it, ⌘↩ saves and keeps the cursor there for the next memo, Escape leaves it with the draft kept. Paste or drop images and files to attach them; Tab accepts a tag or date suggestion.
+- **Capture from anywhere:** ⌃⌥⌘N in any app (or the menu bar item) opens a floating Quick Capture panel with its own draft. Saving returns you to the app you were in.
+- **Keyboard:** ↑/↓ move between memos, Return edits in place, Space toggles the reader, Escape steps back.
+
+| Shortcut | Action |
+| --- | --- |
+| ⌘N / ⌥⌘N / ⌃⌥⌘N | New memo / new voice memo / Quick Capture (global) |
+| ⌘F | Search |
+| ⌘E, ⇧⌘P, ⌃⌘A | Edit, pin, archive the selected memo |
+| ⌥⌘0, ⌥⌘O | Toggle the reader, open the memo in its own window |
+| ⌥⌘C, ⇧⌥⌘C | Copy text, copy link |
+| ⌘0, ⌘1–⌘9, ⌥⌘1–⌥⌘5 | Memos, Spaces, Library pages |
+| ⇧⌘I, ⌘R | Inbox, sync now |
+| ⌘B ⌘I ⌘K ⇧⌘X ⇧⌘C | Bold, italic, link, strikethrough, code |
+| ⇧⌘7 ⇧⌘8 ⇧⌘9, ⌃⌘1–3 | Numbered, bulleted, task list; headings |
+
+Build with the `MemosMac` scheme (`xcodegen generate` first). Shared screens compile for both platforms; iOS-only modifiers have Mac stand-ins in [`MemosMac/Support/IOSModifierShims.swift`](MemosMac/Support/IOSModifierShims.swift), and platform types go through [`Memos/Design/Platform.swift`](Memos/Design/Platform.swift).
+
+---
+
 ## Getting Started
 
 ### Prerequisites
@@ -169,6 +194,7 @@ TEST_RUNNER_MEMOS_TEST_SERVER=http://localhost:5230 xcodebuild test \
 
 | Path | Description |
 | --- | --- |
+| [`MemosMac/`](MemosMac/) | macOS app shell: window, sidebar, inline composer and NSTextView editor, reader inspector, menu commands, Quick Capture panel and menu bar item |
 | [`Memos/`](Memos/) | SwiftUI app: timeline, composer, memo detail, search, Library, Inbox, Settings, App Intents, Spotlight indexing, and iPad split view |
 | [`Memos/Design/`](Memos/Design/) | Design system tokens (spacing, radius, typography, color palettes, surfaces, motion springs, and shared components) documented in [`design/DESIGN_SYSTEM.md`](design/DESIGN_SYSTEM.md) |
 | [`MemosKit/Sources/MemosAPI/`](MemosKit/Sources/MemosAPI/) | Generated Connect-Swift client, `MemosClient`, Keychain token/cookie session handling, and `ServerDialect.swift` for 0.31 compatibility |

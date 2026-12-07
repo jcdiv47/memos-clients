@@ -159,7 +159,11 @@ struct WideButtonLabel: View {
 @MainActor
 enum ThisDevice {
     static var icon: Lucide {
+        #if os(macOS)
+        .laptop
+        #else
         UIDevice.current.userInterfaceIdiom == .pad ? .tablet : .smartphone
+        #endif
     }
 }
 

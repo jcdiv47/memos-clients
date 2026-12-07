@@ -71,11 +71,16 @@ struct ZoomTransition: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
+        #if os(iOS)
         if let sourceID, !reduceMotion {
             content.navigationTransition(.zoom(sourceID: sourceID, in: namespace))
         } else {
             content.navigationTransition(.automatic)
         }
+        #else
+        // A Mac sheet drops from the window's title bar; there's nothing to grow out of.
+        content
+        #endif
     }
 }
 
@@ -83,11 +88,15 @@ extension View {
     /// Marks the view as what a zoom grows out of, where there's a namespace to zoom in.
     @ViewBuilder
     func matchedTransitionSource(id: String, in namespace: Namespace.ID?) -> some View {
+        #if os(iOS)
         if let namespace {
             matchedTransitionSource(id: id, in: namespace)
         } else {
             self
         }
+        #else
+        self
+        #endif
     }
 
     /// Sheets grow out of the control that opened them, never from the middle of the screen: pair

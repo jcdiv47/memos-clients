@@ -27,10 +27,13 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                // A sheet you only read closes with a plain X at the trailing edge.
+                // A sheet you only read closes with a plain X at the trailing edge. On the Mac it's
+                // a sidebar page or a Settings window, which close themselves.
+                #if os(iOS)
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(role: .close) { dismiss() }
                 }
+                #endif
             }
         }
     }
@@ -389,7 +392,7 @@ private struct AccessTokensView: View {
                     Text(created)
                         .font(.memoCode)
                         .textSelection(.enabled)
-                    Button("Copy", icon: .copy) { UIPasteboard.general.string = created }
+                    Button("Copy", icon: .copy) { Pasteboard.copy(created) }
                 } footer: {
                     Text("Copy it now. It won’t be shown again.")
                 }

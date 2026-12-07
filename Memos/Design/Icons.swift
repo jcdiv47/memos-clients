@@ -1,6 +1,8 @@
 import MemosCore
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#endif
 
 // The app's icons are Lucide's, built into custom symbols by `scripts/lucide-symbols.py`. These
 // mirror SwiftUI's `systemImage:` initialisers, so an icon scales with its font, sits on the text
@@ -15,11 +17,13 @@ extension Image {
     }
 }
 
+#if canImport(UIKit)
 extension UIImage {
     convenience init?(icon: MemosCore.Lucide) {
         self.init(named: icon.assetName)
     }
 }
+#endif
 
 extension Label where Title == Text, Icon == Image {
     init(_ titleKey: LocalizedStringKey, icon: MemosCore.Lucide) {

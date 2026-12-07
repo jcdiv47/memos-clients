@@ -53,7 +53,7 @@ final class ComposerModel {
     @ObservationIgnored let editor = EditorProxy()
     @ObservationIgnored private let drafts: DraftStore
     @ObservationIgnored private let draftKey: DraftKey
-    @ObservationIgnored private let store: MemoStore
+    @ObservationIgnored let store: MemoStore
     /// Your tags, most used first, for completion. Counted the first time a tag is typed rather
     /// than while the sheet is opening.
     @ObservationIgnored private lazy var tags: [String] = store.tagCounts().map(\.tag)
@@ -75,7 +75,7 @@ final class ComposerModel {
         store = session.store
         switch request.mode {
         case .new(let origin, let text, _, _, _):
-            draftKey = .newMemo
+            draftKey = request.newMemoDraft
             let initial = VisibilityRules.initial(defaultVisibility: session.defaultVisibility, origin: origin)
             visibility = initial.visibility
             suggestion = initial.suggestion
@@ -83,7 +83,7 @@ final class ComposerModel {
             case .timeline(let space), .view(let space, _): self.space = space
             case .shareSheet, .silent: space = nil
             }
-            if let draft = drafts.draft(for: .newMemo) {
+            if let draft = drafts.draft(for: draftKey) {
                 restore(draft, session: session)
                 // Shared or linked text joins the draft rather than replacing it.
                 self.text = Self.joining(text, to: self.text)
@@ -249,6 +249,7 @@ final class ComposerModel {
         }
     }
 
+    #if os(iOS)
     func addCameraPhoto(_ image: UIImage, store: MemoStore) async {
         preparing += 1
         defer { preparing -= 1 }
@@ -258,6 +259,8 @@ final class ComposerModel {
         }
         stage(data: data, filename: "IMG_\(Self.stamp).jpg", type: .jpeg, store: store)
     }
+
+    #endif
 
     /// Images pasted into the editor, in their own format where it has one, so a pasted PNG or
     /// GIF isn't re-encoded.
@@ -276,6 +279,7 @@ final class ComposerModel {
         }
     }
 
+    #if os(iOS)
     /// The scanned pages, as one PDF.
     func addScan(_ pages: [UIImage], store: MemoStore) async {
         guard !pages.isEmpty else { return }
@@ -284,6 +288,7 @@ final class ComposerModel {
         let data = await CapturedMedia.pdf(pages)
         stage(data: data, filename: "Scan_\(Self.stamp).pdf", type: .pdf, store: store)
     }
+    #endif
 
     func addFiles(_ urls: [URL], store: MemoStore) {
         for url in urls {

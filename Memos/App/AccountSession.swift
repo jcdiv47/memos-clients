@@ -238,9 +238,11 @@ final class AccountSession {
     }
 
     func didEnterBackground() async {
+        #if os(iOS)
         // Ask for time to finish writing the local copy and the queue before suspension.
         let task = UIApplication.shared.beginBackgroundTask(withName: "Save memos")
         defer { UIApplication.shared.endBackgroundTask(task) }
+        #endif
         drafts.flush()
         await store.save()
         // Closed while saving: the next library owns Spotlight now.
@@ -382,6 +384,8 @@ struct ComposerRequest: Identifiable {
 
     let id = UUID()
     var mode: Mode
+    /// Where a new memo's unsaved work is kept. The Mac's Quick Capture keeps its own.
+    var newMemoDraft: DraftKey = .newMemo
     /// The control the sheet grows out of and shrinks back into, or nil to rise from the bottom.
     var source: String?
 }

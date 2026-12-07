@@ -203,7 +203,7 @@ struct MemoContentView: View {
         .background(.paper2, in: .rect(cornerRadius: Radius.inner))
     }
 
-    private func headingStyle(_ level: Int) -> UIFont.TextStyle {
+    private func headingStyle(_ level: Int) -> PlatformFont.TextStyle {
         switch level {
         case 1: .title3
         case 2: .headline
@@ -212,9 +212,14 @@ struct MemoContentView: View {
     }
 
     /// The text style's size at the current Dynamic Type setting, for typesetting math to match.
-    private func pointSize(_ style: UIFont.TextStyle) -> CGFloat {
+    private func pointSize(_ style: PlatformFont.TextStyle) -> CGFloat {
+        #if canImport(UIKit)
         let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(dynamicTypeSize))
         return UIFont.preferredFont(forTextStyle: style, compatibleWith: traits).pointSize
+        #else
+        // The Mac has no Dynamic Type; its text styles are fixed sizes.
+        return NSFont.preferredFont(forTextStyle: style).pointSize
+        #endif
     }
 
     /// Only the strike through a task's text, laid out exactly like the text so it can be drawn
@@ -233,7 +238,7 @@ struct MemoContentView: View {
 
     /// A block's inline Markdown, with each `$math$` run typeset in place. `style` is the text
     /// style of the font the block is set in, so formulas match its size.
-    private func inline(_ text: String, style: UIFont.TextStyle = .body) -> Text {
+    private func inline(_ text: String, style: PlatformFont.TextStyle = .body) -> Text {
         let attributed = MarkdownCache.inline(text, highlights: highlights, underlineTags: contrast == .increased)
         let runs = attributed.runs[InlineMathAttribute.self, AttributeScopes.FoundationAttributes.LinkAttribute.self]
         guard runs.contains(where: { $0.0 != nil && $0.1 == nil }) else { return Text(attributed) }

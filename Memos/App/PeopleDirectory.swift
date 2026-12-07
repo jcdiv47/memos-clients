@@ -14,7 +14,7 @@ final class PeopleDirectory {
     @ObservationIgnored private var requested: Set<String> = []
     @ObservationIgnored private var pending: Set<String> = []
     @ObservationIgnored private var fetchTask: Task<Void, Never>?
-    @ObservationIgnored private let avatars = NSCache<NSString, UIImage>()
+    @ObservationIgnored private let avatars = NSCache<NSString, PlatformImage>()
 
     init(client: MemosClient?, store: MemoStore) {
         self.client = client
@@ -84,11 +84,11 @@ final class PeopleDirectory {
         return "\(url.absoluteString)#\(self.user(user)?.updateTime.seconds ?? 0)"
     }
 
-    func cachedAvatar(for user: String) -> UIImage? {
+    func cachedAvatar(for user: String) -> PlatformImage? {
         avatarKey(for: user).flatMap { avatars.object(forKey: $0 as NSString) }
     }
 
-    func avatar(for user: String) async -> UIImage? {
+    func avatar(for user: String) async -> PlatformImage? {
         guard let url = avatarURL(for: user), let key = avatarKey(for: user) as NSString? else { return nil }
         if let cached = avatars.object(forKey: key) { return cached }
         var request = URLRequest(url: url)
@@ -105,7 +105,7 @@ final class PeopleDirectory {
     }
 
     @concurrent
-    private static func decode(_ data: Data) async -> UIImage? {
+    private static func decode(_ data: Data) async -> PlatformImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -113,7 +113,7 @@ final class PeopleDirectory {
             kCGImageSourceThumbnailMaxPixelSize: 192,
         ]
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        return UIImage(cgImage: image)
+        return PlatformImage(cgImage: image)
     }
 }
 
@@ -123,7 +123,7 @@ struct UserAvatar: View {
     var size: CGFloat = 28
 
     @Environment(AccountSession.self) private var session
-    @State private var image: UIImage?
+    @State private var image: PlatformImage?
     /// Grows with the name beside it, so a large name doesn't dwarf its avatar.
     @ScaledMetric(relativeTo: .subheadline) private var scale = SymbolScale.base
 
@@ -132,7 +132,7 @@ struct UserAvatar: View {
         let size = Metrics.scaled(self.size, by: scale)
         Group {
             if let image = image ?? people.cachedAvatar(for: user) {
-                Image(uiImage: image)
+                Image(platformImage: image)
                     .resizable()
                     .scaledToFill()
                     .frame(width: size, height: size)

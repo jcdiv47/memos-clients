@@ -4,6 +4,7 @@ options:
   bundleIdPrefix: dev.jcdiv47
   deploymentTarget:
     iOS: "26.0"
+    macOS: "26.0"
   createIntermediateGroups: true
   generateEmptyDirectories: true
   # English is the source language; string catalogs (*.xcstrings) carry Simplified Chinese.
@@ -106,6 +107,76 @@ targets:
         com.apple.security.application-groups: [$(MEMOS_APP_GROUP), $(MOBILECLIP_APP_GROUP)]
         keychain-access-groups: [$(AppIdentifierPrefix)$(MEMOS_BUNDLE_PREFIX).shared]
 
+  # The native macOS app. Shares MemosKit and the platform-neutral parts of `Memos/` (models,
+  # design tokens, memo rendering); the window, sidebar, menus and capture are its own.
+  MemosMac:
+    type: application
+    platform: macOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: MemosMac
+      - path: Memos
+        # The iPhone and iPad shell: the app entry, the timeline with its floating bars, the
+        # sheet composer and Home Screen actions. The Mac has its own in `MemosMac/`.
+        excludes:
+          - "App/MemosApp.swift"
+          - "App/HomeScreenActions.swift"
+          - "Compose/CameraCapture.swift"
+          - "Compose/ComposerView.swift"
+          - "Compose/QuickVoiceMemo.swift"
+          - "Timeline/TimelineScreen.swift"
+          - "Timeline/CaptureField.swift"
+          - "Timeline/SplitRootView.swift"
+          - "Library/LibraryView.swift"
+          - "Info.plist"
+          - "Memos.entitlements"
+    dependencies:
+      - package: MemosKit
+        product: MemosCore
+      - package: MemosKit
+        product: PhotoSearch
+      - package: SwiftMath
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(MEMOS_BUNDLE_PREFIX).mac
+        PRODUCT_NAME: Memos
+        TARGETED_DEVICE_FAMILY: ""
+        ASSETCATALOG_COMPILER_APPICON_NAME: MacAppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: MemosBlue
+        INFOPLIST_FILE: MemosMac/Info.plist
+        CODE_SIGN_ENTITLEMENTS: MemosMac/MemosMac.entitlements
+        ENABLE_HARDENED_RUNTIME: YES
+        COMBINE_HIDPI_IMAGES: YES
+    info:
+      path: MemosMac/Info.plist
+      properties:
+        CFBundleDisplayName: Memos
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.productivity
+        # Self-hosted instances are often plain HTTP on a home network.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+          NSAllowsLocalNetworking: true
+        ITSAppUsesNonExemptEncryption: false
+        # No MobileCLIPAppGroup: the Mac app isn't in that group, so the photo search model goes
+        # in its own Application Support.
+        CFBundleURLTypes:
+          - CFBundleURLName: $(MEMOS_BUNDLE_PREFIX).mac
+            CFBundleURLSchemes: [memos]
+        NSMicrophoneUsageDescription: Memos records voice memos and transcribes them.
+        NSSpeechRecognitionUsageDescription: Memos transcribes voice memos on this Mac when your server can’t.
+        NSLocationUsageDescription: Memos adds the place you’re at to a memo when you ask it to.
+        NSUserActivityTypes: [CreateMemoIntent, SearchMemosIntent]
+    entitlements:
+      path: MemosMac/MemosMac.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.files.user-selected.read-write: true
+        com.apple.security.device.audio-input: true
+        com.apple.security.personal-information.location: true
+
   MemosWidgets:
     type: app-extension
     platform: iOS
@@ -203,6 +274,12 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
 
 schemes:
+  MemosMac:
+    build:
+      targets:
+        MemosMac: all
+    run:
+      config: Debug
   Memos:
     build:
       targets:

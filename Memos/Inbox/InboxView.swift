@@ -56,10 +56,13 @@ struct InboxView: View {
             .navigationTitle("Inbox")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                // A sheet you only read closes with a plain X at the trailing edge.
+                // A sheet you only read closes with a plain X at the trailing edge. On the Mac it's
+                // a sidebar page or a Settings window, which close themselves.
+                #if os(iOS)
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(role: .close) { dismiss() }
                 }
+                #endif
             }
             .refreshable { await load() }
             .task { await load() }

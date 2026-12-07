@@ -61,12 +61,16 @@ public struct ComposerDraft: Codable, Equatable, Sendable {
 /// Which draft: the one new memo in progress, or an edit of a given memo.
 public enum DraftKey: Hashable, Sendable {
     case newMemo
+    /// A new memo from the Mac's Quick Capture panel, kept apart from the timeline's composer so
+    /// the two can be open at once.
+    case quickCapture
     /// The memo's resource name.
     case edit(String)
 
     var filename: String {
         switch self {
         case .newMemo: "new.json"
+        case .quickCapture: "quick-capture.json"
         case .edit(let name): "edit-\(ResourceName.lastSegment(name).filter { $0.isLetter || $0.isNumber || "-_".contains($0) }).json"
         }
     }

@@ -91,14 +91,14 @@ struct AttachmentImage: View {
     var thumbnail = true
 
     @Environment(AccountSession.self) private var session
-    @State private var image: UIImage?
+    @State private var image: PlatformImage?
     @State private var failed = false
 
     var body: some View {
         ZStack {
             Rectangle().fill(.well)
             if let image = image ?? session.files.cachedImage(attachment, thumbnail: thumbnail) {
-                Image(uiImage: image)
+                Image(platformImage: image)
                     .resizable()
                     .scaledToFill()
                     .transition(.opacity)
@@ -222,7 +222,9 @@ final class AudioPlayback: NSObject, AVAudioPlayerDelegate {
             player = created
             duration = created.duration
         }
+        #if os(iOS)
         try? AVAudioSession.sharedInstance().setCategory(.playback)
+        #endif
         player?.play()
         withAnimation(.memosSpring) { isPlaying = true }
         ticker?.cancel()

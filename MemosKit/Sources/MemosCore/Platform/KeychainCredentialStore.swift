@@ -15,8 +15,8 @@ public final class KeychainCredentialStore: CredentialStore {
     }
 
     public func load() -> Credentials? {
-        for group in groups {
-            var query = baseQuery(group: group)
+        for (group, dataProtection) in variants {
+            var query = baseQuery(group: group, dataProtection: dataProtection)
             query[kSecReturnData as String] = true
             query[kSecMatchLimit as String] = kSecMatchLimitOne
             var result: CFTypeRef?
@@ -30,12 +30,12 @@ public final class KeychainCredentialStore: CredentialStore {
     }
 
     public func save(_ credentials: Credentials?) {
-        for group in groups {
-            SecItemDelete(baseQuery(group: group) as CFDictionary)
+        for (group, dataProtection) in variants {
+            SecItemDelete(baseQuery(group: group, dataProtection: dataProtection) as CFDictionary)
         }
         guard let credentials, let data = try? JSONEncoder().encode(credentials) else { return }
-        for group in groups {
-            var item = baseQuery(group: group)
+        for (group, dataProtection) in variants {
+            var item = baseQuery(group: group, dataProtection: dataProtection)
             item[kSecValueData as String] = data
             item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
             if SecItemAdd(item as CFDictionary, nil) == errSecSuccess { return }
@@ -46,13 +46,24 @@ public final class KeychainCredentialStore: CredentialStore {
         accessGroup.map { [$0, nil] } ?? [nil]
     }
 
-    private func baseQuery(group: String?) -> [String: Any] {
+    /// Each place to try, in order. On the Mac the data protection keychain needs a signed app
+    /// with a team; an ad-hoc signed development build falls back to the login keychain.
+    private var variants: [(group: String?, dataProtection: Bool)] {
+        let protected = groups.map { ($0, true) }
+        #if os(macOS)
+        return protected + [(nil, false)]
+        #else
+        return protected
+        #endif
+    }
+
+    private func baseQuery(group: String?, dataProtection: Bool = true) -> [String: Any] {
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: Self.account,
-            kSecUseDataProtectionKeychain as String: true,
         ]
+        if dataProtection { query[kSecUseDataProtectionKeychain as String] = true }
         if let group { query[kSecAttrAccessGroup as String] = group }
         return query
     }
@@ -71,17 +82,37 @@ public enum SharedContainer {
     }
 
     /// The app group container, or Application Support when the group isn't entitled.
-    public static var directory: URL {
-        if let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) {
+    public static var directory: URL { resolvedDirectory }
+
+    private static let resolvedDirectory: URL = {
+        let files = FileManager.default
+        if let group = files.containerURL(forSecurityApplicationGroupIdentifier: appGroup) {
+            #if os(macOS)
+            // On the Mac the call returns a path whether or not the app is entitled to the group,
+            // and a sandboxed app that isn't can't write there: every save would fail quietly.
+            if (try? files.createDirectory(at: group, withIntermediateDirectories: true)) != nil,
+               files.isWritableFile(atPath: group.path) {
+                return group
+            }
+            #else
             return group
+            #endif
         }
         let support = URL.applicationSupportDirectory
-        try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+        try? files.createDirectory(at: support, withIntermediateDirectories: true)
         return support
+    }()
+
+    /// Settings shared with the extensions: which account is signed in. The app's own defaults
+    /// when the group container isn't available, as for an unentitled Mac build, whose writes to
+    /// the group's suite wouldn't last.
+    public static var defaults: UserDefaults {
+        guard usesAppGroup else { return .standard }
+        return UserDefaults(suiteName: appGroup) ?? .standard
     }
 
-    /// Settings shared with the extensions: which account is signed in.
-    public static var defaults: UserDefaults {
-        UserDefaults(suiteName: appGroup) ?? .standard
+    /// Whether ``directory`` is the shared app group container.
+    private static var usesAppGroup: Bool {
+        resolvedDirectory != URL.applicationSupportDirectory
     }
 }

@@ -1,5 +1,6 @@
 import MemosCore
 import SwiftUI
+#if os(iOS)
 import UIKit
 
 /// The composer's editor. A `UITextView` rather than `TextEditor`, because formatting, list
@@ -154,6 +155,8 @@ struct MemoTextView: UIViewRepresentable {
     }
 }
 
+#endif
+
 /// Where the editor's colours and indents go, worked out from the text alone.
 struct EditorStyling: Equatable {
     struct Indent: Equatable {
@@ -167,7 +170,7 @@ struct EditorStyling: Equatable {
     var syntax: [NSRange] = []
     var indents: [Indent] = []
 
-    init(text: String, font: UIFont) {
+    init(text: String, font: PlatformFont) {
         let string = text as NSString
         let whole = NSRange(location: 0, length: string.length)
         tags = TagScanner.matches(in: text, excluding: TagScanner.literalSpans(in: text)).map { NSRange($0.range, in: text) }
@@ -228,6 +231,7 @@ struct EditorStyling: Equatable {
     private static let link = try! NSRegularExpression(pattern: #"\[[^\]\n]+\](\([^)\n]+\))"#)
 }
 
+#if os(iOS)
 final class EditorTextView: UITextView {
     var onFormat: ((MarkdownFormat) -> Void)?
     /// Images pasted into the text, which become attachments rather than text.
@@ -338,6 +342,8 @@ final class EditorProxy {
         return true
     }
 }
+
+#endif
 
 extension MarkdownFormat {
     var title: String {

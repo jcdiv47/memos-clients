@@ -5,6 +5,7 @@
 public enum Lucide: String, CaseIterable, Sendable {
     case archive
     case archiveRestore = "archive-restore"
+    case appWindow = "app-window"
     case arrowUpRight = "arrow-up-right"
     case audioLines = "audio-lines"
     case bell
@@ -48,10 +49,14 @@ public enum Lucide: String, CaseIterable, Sendable {
     case images
     case italic
     case key
+    case keyboard
+    case laptop
     case layers
     case library
     case link
     case list
+    case panelRight = "panel-right"
+    case refreshCw = "refresh-cw"
     case listChecks = "list-checks"
     case listOrdered = "list-ordered"
     case locateFixed = "locate-fixed"

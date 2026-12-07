@@ -29,7 +29,9 @@ struct SignInView: View {
             }
             // The navigation container's own view is the system background, black in dark mode,
             // and shows wherever a screen is shortened for the keyboard mid-transition.
+            #if os(iOS)
             .background(NavigationBackdrop().frame(width: 0, height: 0).accessibilityHidden(true))
+            #endif
             .navigationDestination(for: SignInRoute.self) { route in
                 switch route {
                 case .password: PasswordForm()
@@ -383,9 +385,16 @@ extension View {
     /// transition, over bare window, and the form resizes for it mid-flight. `viewDidAppear` fires
     /// only after the push finishes; `viewWillDisappear` before the pop starts moving.
     func focusAfterPush(_ focus: @escaping () -> Void) -> some View {
+        #if os(iOS)
         background(DidAppear(action: focus).frame(width: 0, height: 0).accessibilityHidden(true))
+        #else
+        // No keyboard to ride along with the push.
+        onAppear(perform: focus)
+        #endif
     }
 }
+
+#if os(iOS)
 
 /// Paints the screen's hosting view and the navigation controller around it in Paper.
 private struct NavigationBackdrop: UIViewControllerRepresentable {
@@ -441,6 +450,8 @@ private struct DidAppear: UIViewControllerRepresentable {
         }
     }
 }
+
+#endif
 
 // MARK: Username and password
 
@@ -894,9 +905,13 @@ enum WebAuthentication {
 
     final class PresentationAnchor: NSObject, ASWebAuthenticationPresentationContextProviding {
         func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+            #if os(macOS)
+            return NSApp.keyWindow ?? NSApp.windows.first ?? ASPresentationAnchor()
+            #else
             let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
             return scene?.keyWindow ?? ASPresentationAnchor(windowScene: scene!)
+            #endif
         }
     }
 }

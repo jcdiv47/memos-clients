@@ -50,9 +50,11 @@ final class VoiceRecorder {
         let speechAllowed = await Self.requestSpeechAuthorization()
 
         do {
+            #if os(iOS)
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.record)
             try session.setActive(true)
+            #endif
 
             let input = engine.inputNode
             let format = input.outputFormat(forBus: 0)
@@ -105,7 +107,9 @@ final class VoiceRecorder {
         engine.stop()
         recognition?.endAudio()
         file = nil
+        #if os(iOS)
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        #endif
         let duration = startedAt.map { Date.now.timeIntervalSince($0) } ?? 0
         phase = .transcribing
 
@@ -140,7 +144,9 @@ final class VoiceRecorder {
         endRecognition()
         file = nil
         if let fileURL { try? FileManager.default.removeItem(at: fileURL) }
+        #if os(iOS)
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        #endif
         phase = .idle
     }
 

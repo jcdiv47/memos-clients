@@ -14,7 +14,12 @@ struct RouteDestination: View {
         case .sharedMemo(let token):
             SharedMemoView(token: token)
         case .library:
+            #if os(iOS)
             LibraryView(zoom: zoom)
+            #else
+            // The Mac's sidebar lists the Library's pages itself.
+            ActivityView()
+            #endif
         case .activity:
             ActivityView()
         case .attachments:

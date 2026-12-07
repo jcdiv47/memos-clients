@@ -894,7 +894,7 @@ private struct ShareLinkSheet: View {
                 .textSelection(.enabled)
             HStack {
                 Button("Copy", icon: .copy) {
-                    UIPasteboard.general.url = url
+                    Pasteboard.copy(url)
                     dismiss()
                 }
                 .buttonStyle(.glass)

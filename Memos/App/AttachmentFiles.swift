@@ -13,7 +13,7 @@ final class AttachmentFiles {
     /// Nil for the on-device library.
     private let client: MemosClient?
     private let store: MemoStore
-    @ObservationIgnored private let images = NSCache<NSString, UIImage>()
+    @ObservationIgnored private let images = NSCache<NSString, PlatformImage>()
     @ObservationIgnored private var prefetchTask: Task<Void, Never>?
 
     static let fullSizeLimit: Int64 = 500 * 1024 * 1024
@@ -55,13 +55,13 @@ final class AttachmentFiles {
 
     // MARK: Images
 
-    func cachedImage(_ attachment: Attachment, thumbnail: Bool) -> UIImage? {
+    func cachedImage(_ attachment: Attachment, thumbnail: Bool) -> PlatformImage? {
         images.object(forKey: key(attachment, thumbnail: thumbnail))
     }
 
     /// The image for `attachment`: the staged file while it waits to upload, otherwise the cached
     /// or downloaded thumbnail or full-size file.
-    func image(_ attachment: Attachment, thumbnail: Bool = true) async -> UIImage? {
+    func image(_ attachment: Attachment, thumbnail: Bool = true) async -> PlatformImage? {
         if let cached = cachedImage(attachment, thumbnail: thumbnail) { return cached }
         guard let url = try? await file(attachment, thumbnail: thumbnail),
               let image = await Self.decode(url, maxPixelSize: thumbnail ? 900 : 3000)
@@ -75,7 +75,7 @@ final class AttachmentFiles {
     }
 
     @concurrent
-    private static func decode(_ url: URL, maxPixelSize: Int) async -> UIImage? {
+    private static func decode(_ url: URL, maxPixelSize: Int) async -> PlatformImage? {
         PerformanceSignpost.signposter.withIntervalSignpost("Attachment.decode", "maxPx=\(maxPixelSize)") {
             guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
             let options: [CFString: Any] = [
@@ -84,7 +84,7 @@ final class AttachmentFiles {
                 kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
             ]
             guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-            return UIImage(cgImage: image)
+            return PlatformImage(cgImage: image)
         }
     }
 
