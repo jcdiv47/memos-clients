@@ -1,9 +1,10 @@
 import MemosCore
 import SwiftUI
 
-/// Home. One glass row at the top (the “…” menu for Inbox and Settings, the title with its Space
-/// menu, the filter and Library) and one at the bottom (the capture field and Search). Memos pass
-/// under both.
+/// Home. One clean row at the top (the “…” menu for Inbox and Settings, and the title with its
+/// Space menu) and compact floating glass clusters at the bottom (Library, Filter and Search on
+/// the leading side; Dictate and Compose on the trailing side). Memos flow crisp all the way to
+/// the bottom edge, and scrolling down minimizes the bar to Compose alone.
 struct TimelineScreen: View {
     /// False when an enclosing split view presents the composer, Inbox and Settings itself.
     var presentsSheets = true
@@ -64,7 +65,9 @@ private struct TimelineRoot: View {
     let zoom: Namespace.ID
 
     @Environment(AccountSession.self) private var session
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var feed = OthersFeed()
+    @State private var scrollBar = BottomBarScrollTracker()
     @State private var isSearching = false
     /// Drives `.searchable`'s presentation separately from ``isSearching`` so the search modifier
     /// is only attached while searching (keeping `UINavigationController`'s bottom toolbar unused
@@ -114,8 +117,15 @@ private struct TimelineRoot: View {
                     }
             } else {
                 timeline
-                    .safeAreaInset(edge: .bottom) {
-                        CaptureBar(zoom: zoom) { isSearching = true }
+                    .overlay(alignment: .bottom) {
+                        CaptureBar(
+                            zoom: zoom,
+                            showsLibrary: sizeClass != .regular,
+                            showsFilter: true,
+                            isMinimized: scrollBar.isMinimized,
+                            onSearch: { isSearching = true },
+                            onLibrary: { session.path.append(.library) }
+                        )
                     }
             }
         }
@@ -134,6 +144,7 @@ private struct TimelineRoot: View {
             } else {
                 isSearchBarPresented = false
                 search.end()
+                scrollBar.expand()
             }
         }
         .onChange(of: isSearchBarPresented) { wasPresented, presented in
@@ -196,6 +207,10 @@ private struct TimelineRoot: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        // Clears the floating bottom bar so the last memo can scroll completely above it while
+        // keeping the full screen crisp down to the bottom edge.
+        .contentMargins(.bottom, FloatingBar.height + Spacing.xl, for: .scrollContent)
+        .trackBottomBarScroll(scrollBar)
         .animation(.memosSpring, value: memos.map(\.name))
         // VoiceOver: a rotor that jumps between the tags on the timeline.
         .accessibilityRotor("Tags") {
@@ -224,6 +239,7 @@ private struct TimelineRoot: View {
     }
 
     private func resetFeed() {
+        scrollBar.expand()
         feed.reset(to: .init(space: session.selectedSpace, filter: session.quickFilter?.filterClause))
     }
 
@@ -259,16 +275,6 @@ private struct TimelineRoot: View {
         }
         // Inbox and Settings grow out of the button, and shrink back into it.
         .matchedTransitionSource(id: SheetSource.accountMenu, in: zoom)
-        ToolbarItemGroup(placement: .topBarTrailing) {
-            FilterMenu()
-            Button {
-                session.path.append(.library)
-            } label: {
-                Image(icon: .library)
-                    .foregroundStyle(.ink)
-            }
-            .accessibilityLabel("Library")
-        }
     }
 
     private func createSpace() {
@@ -498,44 +504,5 @@ private struct AccountMenu: View {
         }
         .accessibilityLabel("Account")
         .accessibilityValue(unread > 0 ? Text("\(unread) unread") : Text(verbatim: ""))
-    }
-}
-
-/// The filter button in the title row: quick filters for the timeline, and saved views.
-private struct FilterMenu: View {
-    @Environment(AccountSession.self) private var session
-
-    var body: some View {
-        Menu {
-            Section {
-                ForEach(SearchToken.commonFilters, id: \.self) { token in
-                    Button {
-                        withAnimation(.memosSpring) { session.quickFilter = session.quickFilter == token ? nil : token }
-                    } label: {
-                        Label(token.label, icon: session.quickFilter == token ? .check : token.icon)
-                    }
-                }
-            }
-            if !session.store.profile.views.isEmpty {
-                Section("Saved views") {
-                    ForEach(session.store.profile.views, id: \.name) { view in
-                        Button {
-                            session.path.append(.view(view.name))
-                        } label: {
-                            Text(verbatim: "\(view.emoji.map { "\($0) " } ?? "")\(view.displayTitle)")
-                        }
-                    }
-                }
-            }
-            if session.quickFilter != nil {
-                Button("Clear Filter", icon: .x, role: .destructive) { withAnimation(.memosSpring) { session.quickFilter = nil } }
-            }
-        } label: {
-            // Ink at rest; Memos Blue once a filter is on, since that's a selection.
-            Image(icon: session.quickFilter == nil ? .funnel : .funnelFill)
-                .foregroundStyle(session.quickFilter == nil ? Color.ink : Color.memosBlue)
-                .contentTransition(.symbolEffect(.replace))
-        }
-        .accessibilityLabel("Filter")
     }
 }

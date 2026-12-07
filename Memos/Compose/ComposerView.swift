@@ -31,7 +31,7 @@ struct ComposerView: View {
         // The keyboard pushes a medium sheet to full height, so a composer that opens typing
         // starts there instead of retargeting mid-presentation. Voice capture has no keyboard.
         var opensRecording = false
-        if case .new(_, _, let record, let voiceMemo) = request.mode { opensRecording = record || voiceMemo }
+        if case .new(_, _, let record, let voiceMemo, _) = request.mode { opensRecording = record || voiceMemo }
         _detent = State(initialValue: opensRecording ? .medium : .large)
     }
 
@@ -257,17 +257,39 @@ struct ComposerView: View {
         // The task runs again when the camera's full-screen cover goes away; that's no new start.
         guard !hasBegun else { return }
         hasBegun = true
-        guard case .new(_, _, let record, let voiceMemo) = request.mode else {
+        guard case .new(_, _, let record, let voiceMemo, let initialAction) = request.mode else {
             editorFocused = true
             return
         }
         if voiceMemo {
-            // The capture field stopped a recording; its transcript streams in here.
+            // The capture bar stopped a recording; its transcript streams in here.
             await waitForTranscript(model)
         } else if record {
             await session.voice.start()
+        } else if let initialAction {
+            await perform(initialAction, on: model)
         } else {
             editorFocused = true
+        }
+    }
+
+    private func perform(_ action: ComposerInitialAction, on model: ComposerModel) async {
+        switch action {
+        case .task:
+            if !model.text.isEmpty && !model.text.hasSuffix("\n") {
+                model.replaceText(model.text + "\n")
+            }
+            model.format(.taskList)
+            editorFocused = true
+        case .photoLibrary:
+            isPickingPhotos = true
+        case .camera:
+            if CameraPicker.isAvailable { isTakingPhoto = true } else { editorFocused = true }
+        case .scanDocument:
+            if DocumentScanner.isSupported { isScanning = true } else { editorFocused = true }
+        case .location:
+            editorFocused = true
+            await model.addCurrentLocation()
         }
     }
 

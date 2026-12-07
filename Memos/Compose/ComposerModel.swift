@@ -74,7 +74,7 @@ final class ComposerModel {
         drafts = session.drafts
         store = session.store
         switch request.mode {
-        case .new(let origin, let text, _, _):
+        case .new(let origin, let text, _, _, _):
             draftKey = .newMemo
             let initial = VisibilityRules.initial(defaultVisibility: session.defaultVisibility, origin: origin)
             visibility = initial.visibility
