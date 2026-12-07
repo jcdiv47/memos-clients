@@ -245,6 +245,23 @@ impl MemoStore {
         out
     }
 
+    /// Your memos per Space; the `None` key counts every memo, in a Space or not.
+    pub fn space_counts(&self) -> HashMap<Option<String>, usize> {
+        let mut counts: HashMap<Option<String>, usize> = HashMap::from([(None, 0)]);
+        for m in self.own.values().filter(|m| m.state == MemoState::Normal) {
+            *counts.entry(None).or_default() += 1;
+            if let Some(space) = m.space_name() {
+                *counts.entry(Some(space.to_string())).or_default() += 1;
+            }
+        }
+        counts
+    }
+
+    /// The Space named `name`, if this account is a member.
+    pub fn space(&self, name: &str) -> Option<&Space> {
+        self.profile.spaces.iter().find(|s| s.name == name)
+    }
+
     /// How many of your memos carry each tag, most-used first.
     pub fn tag_counts(&self) -> Vec<(String, usize)> {
         let mut counts: HashMap<String, usize> = HashMap::new();
@@ -773,6 +790,24 @@ mod tests {
         assert_eq!(s.own["memos/t"].referenced_by(), vec![name.clone()]);
         s.delete(&name);
         assert!(s.own["memos/t"].referenced_by().is_empty());
+    }
+
+    #[test]
+    fn spaces_filter_and_count() {
+        let (_d, mut s) = store();
+        s.create(MemoDraft { content: "in a space".into(), space: Some("spaces/home".into()), visibility: Visibility::Space, ..Default::default() });
+        s.create(MemoDraft { content: "nowhere".into(), ..Default::default() });
+        let q = MemoQuery { space: Some("spaces/home".into()), ..MemoQuery::new(Scope::Mine) };
+        assert_eq!(s.memos(&q).len(), 1);
+        assert_eq!(s.memos(&MemoQuery::new(Scope::Mine)).len(), 2);
+        let counts = s.space_counts();
+        assert_eq!(counts[&None], 2);
+        assert_eq!(counts[&Some("spaces/home".to_string())], 1);
+        // Leaving a Space drops Space visibility to Private.
+        let name = s.memos(&q)[0].name.clone();
+        s.set_audience(&name, Visibility::Space, None);
+        assert_eq!(s.own[&name].visibility, Visibility::Private);
+        assert_eq!(s.own[&name].space, None);
     }
 
     #[test]

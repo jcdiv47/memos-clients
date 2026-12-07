@@ -99,6 +99,10 @@ pub struct State {
 
     pub route: Route,
     pub tag: Option<String>,
+    /// The Space the timeline shows and new memos go into; `None` is All Spaces.
+    pub space: Option<String>,
+    /// The open submenu of the open menu (`"visibility"`, `"space"`).
+    pub submenu: Option<String>,
     pub detail: Option<String>,
     pub sidebar: PaneState,
     pub search: TextEdit,
@@ -137,6 +141,8 @@ impl State {
             seen_status: SyncStatus::default(),
             route: Route::Memos,
             tag: None,
+            space: None,
+            submenu: None,
             detail: None,
             sidebar: PaneState::new(240.0).range(200.0, 360.0),
             search: TextEdit::new(""),
@@ -209,10 +215,10 @@ impl State {
             let account = Account::restore(notify, expired);
             handle.update(move |s, tx| {
                 tx.instant();
-                s.session = match account {
-                    Some(a) => Session::Open(a),
-                    None => Session::SignedOut,
-                };
+                match account {
+                    Some(a) => s.open_session(a),
+                    None => s.session = Session::SignedOut,
+                }
             });
         });
     }
@@ -242,7 +248,7 @@ impl State {
                         s.sign_in.password = TextEdit::new("");
                         s.sign_in.token = TextEdit::new("");
                         s.reset_navigation();
-                        s.session = Session::Open(account);
+                        s.open_session(account);
                     }
                     Err(e) => s.sign_in.error = Some(e),
                 }
@@ -253,7 +259,66 @@ impl State {
     pub fn use_on_device(&mut self) {
         let notify = self.notify();
         self.reset_navigation();
-        self.session = Session::Open(Account::on_device(notify));
+        self.open_session(Account::on_device(notify));
+    }
+
+    pub fn open_session(&mut self, account: Account) {
+        let key = account.location.directory.to_string_lossy().to_string();
+        self.space = if account.on_device { None } else { Settings::load().spaces.get(&key).cloned() };
+        self.session = Session::Open(account);
+    }
+
+    // MARK: Spaces
+
+    /// Shows `space` (or every Space) on the timeline and writes new memos into it.
+    pub fn select_space(&mut self, space: Option<String>) {
+        self.menu = None;
+        self.submenu = None;
+        if self.space != space {
+            self.space = space.clone();
+            self.composer.visibility = None;
+            self.limit = PAGE;
+        }
+        self.go(Route::Memos);
+        if let Some(a) = self.account() {
+            let key = a.location.directory.to_string_lossy().to_string();
+            Settings::update(|st| match space {
+                Some(sp) => {
+                    st.spaces.insert(key, sp);
+                }
+                None => {
+                    st.spaces.remove(&key);
+                }
+            });
+        }
+    }
+
+    /// The selected Space's emoji-or-letter and title, or "All Spaces".
+    pub fn space_title(&self) -> String {
+        let Some(name) = &self.space else { return "All Spaces".into() };
+        self.store()
+            .and_then(|st| st.space(name).map(|sp| format!("{} {}", sp.monogram(), sp.title)))
+            .unwrap_or_else(|| "Space".into())
+    }
+
+    /// Moves a memo into a Space (narrowing who can read it) or out of every Space.
+    pub fn move_to_space(&mut self, name: &str, space: Option<String>) {
+        self.menu = None;
+        self.submenu = None;
+        let name = name.to_string();
+        self.edit(|st| {
+            let Some(current) = st.own.get(&name).map(|m| m.visibility) else { return };
+            let visibility = if space.is_some() { current.after_adding_space() } else { current.after_removing_space() };
+            st.set_audience(&name, visibility, space);
+        });
+    }
+
+    pub fn set_visibility(&mut self, name: &str, visibility: Visibility) {
+        self.menu = None;
+        self.submenu = None;
+        let space = self.store().and_then(|st| st.own.get(name).and_then(|m| m.space.clone()));
+        let name = name.to_string();
+        self.edit(|st| st.set_audience(&name, visibility, space));
     }
 
     /// Signs out of the server (forgetting its local copy) or closes the on-device library.
@@ -286,9 +351,11 @@ impl State {
     fn reset_navigation(&mut self) {
         self.route = Route::Memos;
         self.tag = None;
+        self.space = None;
         self.detail = None;
         self.editor = None;
         self.menu = None;
+        self.submenu = None;
         self.limit = PAGE;
         self.explore = Explore::default();
         self.comments.clear();
@@ -350,22 +417,33 @@ impl State {
         if content.is_empty() && self.composer.attachments.is_empty() {
             return;
         }
-        let visibility = self.composer.visibility.unwrap_or_else(|| self.default_visibility());
+        let visibility = self.composer_visibility();
         let attachments = std::mem::take(&mut self.composer.attachments);
         let tag = self.tag.clone();
+        let space = self.space.clone();
         self.edit(|store| {
             // Writing while a tag is open files the memo under it.
             let content = match tag {
                 Some(tag) if !content.contains(&format!("#{tag}")) => format!("{content}\n\n#{tag}"),
                 _ => content,
             };
-            store.create(MemoDraft { content, visibility, attachments, ..Default::default() });
+            store.create(MemoDraft { content, visibility, attachments, space, ..Default::default() });
         });
         self.composer.edit = TextEdit::new("");
     }
 
     pub fn default_visibility(&self) -> Visibility {
         self.store().map(|s| s.profile.default_visibility()).unwrap_or_default()
+    }
+
+    /// What the composer will save as: the pick, or the account default narrowed by the Space.
+    pub fn composer_visibility(&self) -> Visibility {
+        let in_space = self.space.is_some();
+        match self.composer.visibility {
+            Some(v) if in_space => v,
+            Some(v) => v.after_removing_space(),
+            None => Visibility::initial(self.default_visibility(), in_space),
+        }
     }
 
     pub fn start_editing(&mut self, name: &str) {
@@ -648,6 +726,12 @@ fn poll(s: &mut State, _: f64, _: &mut Tx) -> bool {
     if status.session_expired {
         s.session_expired();
         return true;
+    }
+    if let Some(space) = s.space.clone() {
+        let gone = s.store().is_some_and(|st| st.profile.user.is_some() && st.state.last_sync_at.is_some() && st.space(&space).is_none());
+        if gone {
+            s.select_space(None);
+        }
     }
     if revision != s.seen_revision || status != s.seen_status {
         s.seen_revision = revision;

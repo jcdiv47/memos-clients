@@ -17,6 +17,7 @@ pub fn memos(s: &State, ctx: &Ctx, layer: &mut Vec<El>) -> El {
         text: s.search.text.clone(),
         tag: s.tag.clone(),
         flags: s.flags.clone(),
+        space: s.space.clone(),
         ..Default::default()
     };
     let mut content = col().w_full().gap(space::L);
@@ -30,7 +31,11 @@ pub fn memos(s: &State, ctx: &Ctx, layer: &mut Vec<El>) -> El {
                 .child(chip(ctx, "tag-filter", format!("#{tag}  ✕"), true).on_press(|s: &mut State| s.tag = None)),
         );
     }
-    content = content.child(list(s, ctx, &query, layer, "You haven't written anything yet.", "Jot something down above."));
+    let (title, message) = match &s.space {
+        None => ("You haven't written anything yet.".to_string(), "Jot something down above.".to_string()),
+        Some(_) => (format!("Nothing in {} yet", s.space_title()), "What you write here goes into this Space.".to_string()),
+    };
+    content = content.child(list(s, ctx, &query, layer, &title, &message));
     screen(ctx, "memos-screen", content)
 }
 
@@ -210,7 +215,7 @@ fn composer(s: &State, ctx: &Ctx, layer: &mut Vec<El>) -> El {
         );
     }
 
-    let visibility = c.visibility.unwrap_or_else(|| s.default_visibility());
+    let visibility = s.composer_visibility();
     let mut bar = row().w_full().gap(space::XS).center_y().child(
         IconButton::new(&icons::PAPERCLIP)
             .variant(IconButtonVariant::GhostMuted)
@@ -266,7 +271,7 @@ fn visibility_menu(s: &State, ctx: &Ctx, current: Visibility, layer: &mut Vec<El
         .build(&ctx.k)
         .key("visibility-trigger");
     let mut menu = Menu::new(key).label("Visibility").trigger(trigger).open(open).on_close(|s: &mut State| s.menu = None);
-    for v in Visibility::CHOICES {
+    for v in Visibility::choices(s.space.is_some()) {
         menu = menu.item(MenuItem::new(v.label()).checked(v == current).on_select(move |s: &mut State| {
             s.composer.visibility = Some(v);
             s.menu = None;

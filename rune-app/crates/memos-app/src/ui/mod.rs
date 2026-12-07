@@ -74,6 +74,7 @@ fn title(s: &State) -> String {
     }
     match (&s.route, &s.tag) {
         (Route::Memos, Some(tag)) => format!("#{tag}"),
+        (Route::Memos, None) if s.space.is_some() => s.space_title(),
         (Route::Memos, None) => "Memos".into(),
         (Route::Explore, _) => "Explore".into(),
         (Route::Archive, _) => "Archive".into(),
@@ -149,6 +150,10 @@ fn wide(s: &State, ctx: &Ctx, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
 
 fn sidebar(s: &State, ctx: &Ctx) -> El {
     let k = &ctx.k;
+    let (spaces, space_counts) = match s.store() {
+        Some(st) if !st.is_on_device() => (st.profile.spaces.clone(), st.space_counts()),
+        _ => (vec![], Default::default()),
+    };
     let (has_others, on_device, tags, counts) = match s.store() {
         Some(st) => (
             st.profile.has_other_creators,
@@ -160,8 +165,11 @@ fn sidebar(s: &State, ctx: &Ctx) -> El {
     };
     let at = |route: &Route| s.detail.is_none() && &s.route == route;
     let row_for = |label: &str, icon: &'static rune::Icon, route: Route, key: &str, detail: Option<usize>| {
-        let selected = at(&route) && (route != Route::Memos || s.tag.is_none());
+        let selected = at(&route) && (route != Route::Memos || (s.tag.is_none() && s.space.is_none()));
         let mut r = SidebarRow::new(label).icon(icon).height(32.0).selected(selected).on_select(move |s: &mut State, _| {
+            if route == Route::Memos {
+                s.select_space(None);
+            }
             s.go(route.clone());
             s.tag = None;
         });
@@ -177,6 +185,26 @@ fn sidebar(s: &State, ctx: &Ctx) -> El {
     sb = sb
         .header(row_for("Archive", &icons::ARCHIVE, Route::Archive, "nav-archive", (counts.1 > 0).then_some(counts.1)))
         .header(row_for("Tags", &icons::TAG, Route::Tags, "nav-tags", None));
+    if !spaces.is_empty() {
+        let space_row = |name: Option<String>, label: String| {
+            let n = space_counts.get(&name).copied().unwrap_or(0);
+            let selected = s.detail.is_none() && s.route == Route::Memos && s.tag.is_none() && s.space == name;
+            let key = format!("space-{}", name.as_deref().map(memos_core::last_segment).unwrap_or("all"));
+            SidebarRow::new(label)
+                .height(28.0)
+                .detail(n.to_string())
+                .selected(selected)
+                .on_select(move |s: &mut State, _| {
+                    s.tag = None;
+                    s.select_space(name.clone());
+                })
+                .build(k)
+                .key(key)
+        };
+        let mut rows = vec![space_row(None, "∗ All Spaces".into())];
+        rows.extend(spaces.iter().map(|sp| space_row(Some(sp.name.clone()), format!("{} {}", sp.monogram(), sp.title))));
+        sb = sb.section(SidebarSection::new("Spaces").key("spaces-section").rows(rows));
+    }
     if !tags.is_empty() {
         let rows: Vec<El> = tags
             .into_iter()
@@ -210,8 +238,10 @@ fn narrow(s: &State, ctx: &Ctx, layer: &mut Vec<El>) -> El {
                 .key("back"),
         );
     }
+    let heading = text(title(s)).font(if s.detail.is_some() { ty::HEADLINE } else { ty::TITLE }).color(p.ink).truncate();
+    let switchable = s.detail.is_none() && s.route == Route::Memos && s.tag.is_none();
     header = header
-        .child(text(title(s)).font(if s.detail.is_some() { ty::HEADLINE } else { ty::TITLE }).color(p.ink).truncate())
+        .child(if switchable { space_switcher(s, ctx, heading, layer) } else { heading })
         .child(spacer())
         .child(toolbar_actions(s, ctx));
     let mut page = col()
@@ -228,6 +258,45 @@ fn narrow(s: &State, ctx: &Ctx, layer: &mut Vec<El>) -> El {
         page = page.child(tab_bar(s, ctx));
     }
     page
+}
+
+/// On iPhone the title opens a menu of Spaces, as in the SwiftUI app.
+fn space_switcher(s: &State, ctx: &Ctx, heading: El, layer: &mut Vec<El>) -> El {
+    let (spaces, counts) = match s.store() {
+        Some(st) if !st.is_on_device() && !st.profile.spaces.is_empty() => (st.profile.spaces.clone(), st.space_counts()),
+        _ => return heading,
+    };
+    let open = s.menu.as_deref() == Some("space-switcher");
+    let trigger = row()
+        .key("space-switcher-trigger")
+        .gap(space::XS)
+        .center_y()
+        .role("button")
+        .label(format!("{}, switch Space", title(s)))
+        .child(heading)
+        .child(rune::icon(&rune_kit::glyphs::CHEVRON_DOWN, 16.0).color(ctx.p.ink3))
+        .on_press(|s: &mut State| {
+            s.menu = if s.menu.as_deref() == Some("space-switcher") { None } else { Some("space-switcher".into()) }
+        });
+    let item = |name: Option<String>, label: String| {
+        let n = counts.get(&name).copied().unwrap_or(0);
+        rune_kit::MenuItem::new(label)
+            .description(if n == 1 { "1 memo".to_string() } else { format!("{n} memos") })
+            .checked(s.space == name)
+            .on_select(move |s: &mut State| s.select_space(name.clone()))
+    };
+    let mut menu = rune_kit::Menu::new("space-switcher")
+        .label("Spaces")
+        .trigger(trigger)
+        .open(open)
+        .min_width(240.0)
+        .on_close(|s: &mut State| s.menu = None)
+        .item(item(None, "∗ All Spaces".into()))
+        .separator();
+    for sp in spaces {
+        menu = menu.item(item(Some(sp.name.clone()), format!("{} {}", sp.monogram(), sp.title)));
+    }
+    menu.build(&ctx.k, layer)
 }
 
 fn tab_bar(s: &State, ctx: &Ctx) -> El {
@@ -248,6 +317,10 @@ fn tab_bar(s: &State, ctx: &Ctx) -> El {
             .child(rune::icon(icon, 22.0).color(color))
             .child(text(label).font(ty::CAPTION).color(color))
             .on_press(move |s: &mut State| {
+                if s.route == route && route == Route::Memos {
+                    // Tapping Memos again goes back to the whole timeline.
+                    s.tag = None;
+                }
                 s.go(route.clone());
                 s.tag = None;
             })
@@ -297,5 +370,6 @@ fn sample(s: &mut State, route: Route) {
     }
     let engine = memos_core::SyncEngine::start(None, store.clone(), std::sync::Arc::new(|| {}));
     s.session = Session::Open(crate::account::Account { engine, location, store, on_device: true });
+    s.space = None;
     s.route = route;
 }

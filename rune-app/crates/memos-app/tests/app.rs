@@ -29,10 +29,10 @@ fn memo_count(s: &State) -> usize {
 #[test]
 fn app_end_to_end() {
     let dir = tempfile::tempdir().unwrap();
-    // SAFETY-free: tests in this file run in one function, before any thread reads these.
+    // One test function, set before any thread reads it. Headless runtimes keep credentials in
+    // Rune's process-wide memory store, never the Keychain.
     unsafe {
         std::env::set_var("MEMOS_DATA_DIR", dir.path());
-        std::env::set_var("MEMOS_MEMORY_CREDENTIALS", "1");
     }
 
     // A fresh install lands on sign-in.
@@ -99,6 +99,56 @@ fn app_end_to_end() {
         .call("MemoService/ListMemos", &serde_json::json!({"pageSize": 50, "filter": "creator == \"users/you\""}))
         .unwrap();
     let created = list.memos.into_iter().find(|m| m.content == content).expect("memo reached the server");
+
+    // Spaces: switch, write into one, move a memo out, and remember the choice.
+    let spaces: Vec<String> = rt.state.store().unwrap().profile.spaces.iter().map(|sp| sp.name.clone()).collect();
+    assert!(spaces.len() >= 2, "the seed makes Spaces");
+    let (first, second) = (spaces[0].clone(), spaces[1].clone());
+    let f = first.clone();
+    rt.update(move |s, _| s.select_space(Some(f.clone())));
+    rt.frame(1.0 / 60.0);
+    let shown = |s: &State| {
+        let q = memos_core::MemoQuery { space: s.space.clone(), ..memos_core::MemoQuery::new(memos_core::Scope::Mine) };
+        s.store().unwrap().memos(&q).iter().map(|m| m.space.clone()).collect::<Vec<_>>()
+    };
+    assert!(shown(&rt.state).iter().all(|sp| sp.as_deref() == Some(first.as_str())), "only the Space's memos");
+    assert!(rt.find(&format!("space-{}", memos_core::last_segment(&first))).is_some(), "sidebar lists Spaces");
+    let in_space = format!("Into a Space {}", memos_core::generate_resource_id());
+    rt.update(|s, _| s.composer.edit = TextEdit::new(in_space.clone()));
+    rt.frame(1.0 / 60.0);
+    rt.click("save");
+    wait(&mut rt, "space upload", |s| s.store().is_some_and(|st| st.state.outbox.is_empty() && st.own.values().any(|m| m.content == in_space)));
+    let made = rt.state.store().unwrap().own.values().find(|m| m.content == in_space).cloned().unwrap();
+    assert_eq!(made.space.as_deref(), Some(first.as_str()));
+    let remote: memos_core::Memo = client.call("MemoService/GetMemo", &serde_json::json!({"name": made.name})).unwrap();
+    assert_eq!(remote.space.as_deref(), Some(first.as_str()), "the server has it in the Space");
+    // Move it to the other Space, then out of every Space.
+    let (n2, s2) = (made.name.clone(), second.clone());
+    rt.update(move |s, _| s.move_to_space(&n2, Some(s2.clone())));
+    wait(&mut rt, "move", |s| s.store().is_some_and(|st| st.state.outbox.is_empty()));
+    let remote: memos_core::Memo = client.call("MemoService/GetMemo", &serde_json::json!({"name": made.name})).unwrap();
+    assert_eq!(remote.space.as_deref(), Some(second.as_str()));
+    let n3 = made.name.clone();
+    rt.update(move |s, _| s.move_to_space(&n3, None));
+    wait(&mut rt, "move out", |s| s.store().is_some_and(|st| st.state.outbox.is_empty()));
+    let remote: memos_core::Memo = client.call("MemoService/GetMemo", &serde_json::json!({"name": made.name})).unwrap();
+    assert_eq!(remote.space_name(), None);
+    assert_ne!(remote.visibility, memos_core::Visibility::Space, "Space visibility can't outlive the Space");
+    let n4 = made.name.clone();
+    rt.update(move |s, _| s.delete(&n4));
+    wait(&mut rt, "cleanup", |s| s.store().is_some_and(|st| st.state.outbox.is_empty()));
+    let restored = {
+        let mut again = runtime((393.0, 852.0));
+        wait(&mut again, "restore", |s| matches!(s.session, Session::Open(_)));
+        assert!(again.find("space-switcher-trigger").is_some(), "iPhone title switches Spaces");
+        again.click("space-switcher-trigger");
+        again.frame(1.0 / 60.0);
+        let space = again.state.space.clone();
+        again.update(|s, _| s.select_space(None));
+        again.frame(1.0 / 60.0);
+        space
+    };
+    assert_eq!(restored.as_deref(), Some(first.as_str()), "the Space is remembered");
 
     // Open it, comment, then delete it from the app.
     let n = created.name.clone();

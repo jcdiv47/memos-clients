@@ -167,15 +167,22 @@ fn header(s: &State, ctx: &Ctx, store: &MemoStore, memo: &Memo, mine: bool, full
     if let Some(icon) = visibility_icon(memo.visibility) {
         h = h.child(rune::icon(icon, 13.0).color(p.ink3).help(memo.visibility.label()));
     }
-    if let Some(space_name) = memo.space_name() {
-        let title = store
-            .profile
-            .spaces
-            .iter()
-            .find(|sp| sp.name == space_name)
-            .map(|sp| format!("{} {}", sp.monogram(), sp.title))
-            .unwrap_or_else(|| "Space".into());
-        h = h.child(text(title).font(ty::CAPTION).color(p.ink2).px(space::S).py(1.0).radius(radius::TIGHT).fill(p.well));
+    // The Space a memo is in, unless the timeline already shows only that Space.
+    if let Some(space_name) = memo.space_name().filter(|sp| s.space.as_deref() != Some(*sp)) {
+        let title = store.space(space_name).map(|sp| format!("{} {}", sp.monogram(), sp.title)).unwrap_or_else(|| "Space".into());
+        let target = space_name.to_string();
+        h = h.child(
+            text(title)
+                .key(format!("space-chip-{}", memo.uid()))
+                .font(ty::CAPTION)
+                .color(p.ink2)
+                .px(space::S)
+                .py(1.0)
+                .radius(radius::TIGHT)
+                .fill(p.well)
+                .help("Show this Space")
+                .on_press(move |s: &mut State| s.select_space(Some(target.clone()))),
+        );
     }
     if store.is_waiting_to_sync(&memo.name) && !store.is_on_device() {
         h = h.child(rune::icon(&icons::CLOCK, 13.0).color(p.ink3).help("Waiting to sync"));
@@ -185,14 +192,14 @@ fn header(s: &State, ctx: &Ctx, store: &MemoStore, memo: &Memo, mine: bool, full
         h = h.child(rune::icon(&icons::PIN, 14.0).color(p.accent).help("Pinned"));
     }
     if mine {
-        h = h.child(actions_menu(s, ctx, memo, layer));
+        h = h.child(actions_menu(s, ctx, store, memo, layer));
     } else if !store.is_on_device() {
         h = h.child(reaction_menu(s, ctx, store, memo, layer));
     }
     h
 }
 
-fn actions_menu(s: &State, ctx: &Ctx, memo: &Memo, layer: &mut Vec<El>) -> El {
+fn actions_menu(s: &State, ctx: &Ctx, store: &MemoStore, memo: &Memo, layer: &mut Vec<El>) -> El {
     let key = format!("menu-{}", memo.uid());
     let open = s.menu.as_deref() == Some(key.as_str());
     let n = memo.name.clone();
@@ -206,7 +213,10 @@ fn actions_menu(s: &State, ctx: &Ctx, memo: &Memo, layer: &mut Vec<El>) -> El {
         .key(format!("{key}-trigger"));
     let pinned = memo.pinned;
     let archived = memo.is_archived();
-    let mut menu = Menu::new(key.clone()).label("Memo actions").trigger(trigger).open(open).on_close(|s: &mut State| s.menu = None);
+    let mut menu = Menu::new(key.clone()).label("Memo actions").trigger(trigger).open(open).on_close(|s: &mut State| {
+        s.menu = None;
+        s.submenu = None;
+    });
     if !archived {
         let (a, b, c) = (n.clone(), n.clone(), n.clone());
         menu = menu
@@ -221,23 +231,47 @@ fn actions_menu(s: &State, ctx: &Ctx, memo: &Memo, layer: &mut Vec<El>) -> El {
                     tx.copy(text);
                 }
             }));
-        let visibility = memo.visibility;
-        let mut entries = vec![];
-        for v in Visibility::CHOICES {
-            let n = n.clone();
-            entries.push(rune_kit::MenuEntry::Item(Box::new(
-                MenuItem::new(v.label()).checked(visibility == v).on_select(move |s: &mut State| {
-                    s.menu = None;
-                    let space = s.store().and_then(|st| st.own.get(&n).and_then(|m| m.space.clone()));
-                    s.edit(|st| st.set_audience(&n, v, space));
-                }),
-            )));
-        }
         if !s.is_on_device() {
-            let sub_key = format!("{key}-vis");
-            let sub_open = s.menu.as_deref().is_some_and(|m| m == sub_key);
-            let _ = sub_open;
-            menu = menu.item(MenuItem::new("Visibility").submenu(entries, false));
+            let visibility = memo.visibility;
+            let entries = Visibility::choices(memo.space_name().is_some())
+                .into_iter()
+                .map(|v| {
+                    let n = n.clone();
+                    rune_kit::MenuEntry::Item(Box::new(
+                        MenuItem::new(v.label()).checked(visibility == v).on_select(move |s: &mut State| s.set_visibility(&n, v)),
+                    ))
+                })
+                .collect();
+            menu = menu.item(
+                MenuItem::new(format!("Visibility: {}", visibility.label()))
+                    .key(format!("{key}-visibility"))
+                    .submenu(entries, open && s.submenu.as_deref() == Some("visibility"))
+                    .on_submenu(|s: &mut State, open| s.submenu = open.then(|| "visibility".into())),
+            );
+            if !store.profile.spaces.is_empty() {
+                let current = memo.space_name().map(str::to_string);
+                let mut entries = vec![{
+                    let n = n.clone();
+                    rune_kit::MenuEntry::Item(Box::new(
+                        MenuItem::new("No Space").checked(current.is_none()).on_select(move |s: &mut State| s.move_to_space(&n, None)),
+                    ))
+                }];
+                for sp in &store.profile.spaces {
+                    let (n, target) = (n.clone(), sp.name.clone());
+                    entries.push(rune_kit::MenuEntry::Item(Box::new(
+                        MenuItem::new(format!("{} {}", sp.monogram(), sp.title))
+                            .checked(current.as_deref() == Some(sp.name.as_str()))
+                            .on_select(move |s: &mut State| s.move_to_space(&n, Some(target.clone()))),
+                    )));
+                }
+                menu = menu.item(
+                    MenuItem::new("Move to Space")
+                        .icon(&icons::SPACE)
+                        .key(format!("{key}-space"))
+                        .submenu(entries, open && s.submenu.as_deref() == Some("space"))
+                        .on_submenu(|s: &mut State, open| s.submenu = open.then(|| "space".into())),
+                );
+            }
         }
     }
     let (a, d) = (n.clone(), n.clone());

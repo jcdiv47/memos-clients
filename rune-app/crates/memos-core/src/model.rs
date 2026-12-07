@@ -56,6 +56,35 @@ impl Visibility {
     pub fn after_removing_space(self) -> Self {
         if self == Visibility::Space { Visibility::Private } else { self }
     }
+
+    /// Moving into a Space narrows Workspace and Public to the Space's members.
+    pub fn after_adding_space(self) -> Self {
+        match self {
+            Visibility::Protected | Visibility::Public => Visibility::Space,
+            other => other,
+        }
+    }
+
+    /// What a new memo starts as, from the account's default and whether it's written into a
+    /// Space. A Space only ever narrows the default: Private stays Private (placing a memo in a
+    /// Space doesn't share it), anything wider becomes Space.
+    pub fn initial(default: Visibility, in_space: bool) -> Self {
+        let base = match default {
+            Visibility::Protected | Visibility::Public => default,
+            _ => Visibility::Private,
+        };
+        if in_space { base.after_adding_space() } else { base }
+    }
+
+    /// The choices offered for a memo, with Space only when it's in one.
+    pub fn choices(in_space: bool) -> Vec<Visibility> {
+        let mut v = vec![Visibility::Private];
+        if in_space {
+            v.push(Visibility::Space);
+        }
+        v.extend([Visibility::Protected, Visibility::Public]);
+        v
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -445,6 +474,18 @@ mod tests {
     fn unknown_enum_values_decode() {
         let memo: Memo = serde_json::from_str(r#"{"visibility": "SOMETHING_NEW"}"#).unwrap();
         assert_eq!(memo.visibility, Visibility::Unspecified);
+    }
+
+    #[test]
+    fn spaces_only_narrow_visibility() {
+        use Visibility::*;
+        assert_eq!(Visibility::initial(Private, true), Private);
+        assert_eq!(Visibility::initial(Public, true), Space);
+        assert_eq!(Visibility::initial(Protected, false), Protected);
+        assert_eq!(Visibility::initial(Space, false), Private);
+        assert_eq!(Public.after_adding_space(), Space);
+        assert_eq!(Space.after_removing_space(), Private);
+        assert_eq!(Visibility::choices(false), vec![Private, Protected, Public]);
     }
 
     #[test]

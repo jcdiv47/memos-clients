@@ -40,6 +40,8 @@ pub struct Settings {
     pub last: LastSession,
     /// "system", "light" or "dark".
     pub appearance: String,
+    /// The Space each account's timeline shows, by the account's data directory.
+    pub spaces: std::collections::HashMap<String, String>,
 }
 
 impl Settings {
