@@ -1,0 +1,26 @@
+{
+  "name": "Memos",
+  "id": "dev.jcdiv47.memos.nsh",
+  "version": "1.0.0",
+  "build": 1,
+  "nsh": ">=0.8, <0.9",
+  "icon": "assets/icon.png",
+  "appearance": "system",
+  "theme": "theme.json",
+  "schemes": ["memos"],
+  "window": {
+    "title": "Memos",
+    "defaultSize": { "width": 1180, "height": 780 },
+    "minSize": { "width": 640, "height": 480 },
+    "titleBar": { "style": "hidden", "height": 52 }
+  },
+  "tailwind": {
+    "ease": {
+      "settle": [0.22, 1, 0.36, 1],
+      "enter": [0, 0, 0.2, 1],
+      "exit": [0.4, 0, 1, 1],
+      "move": [0.4, 0, 0.2, 1]
+    }
+  },
+  "android": { "usesCleartextTraffic": true }
+}

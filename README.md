@@ -179,6 +179,7 @@ TEST_RUNNER_MEMOS_TEST_SERVER=http://localhost:5230 xcodebuild test \
 | [`MemosUITests/`](MemosUITests/) | End-to-end XCUITest suite running against a local Memos instance |
 | [`proto/`](proto/) | Vendored upstream `proto/api/*.proto`, [`UPSTREAM_COMMIT`](proto/UPSTREAM_COMMIT), and [`buf.gen.yaml`](proto/buf.gen.yaml) |
 | [`design/`](design/) | Original interactive design proposal ([`memos-ios-design.html`](design/memos-ios-design.html)) and design system specification ([`DESIGN_SYSTEM.md`](design/DESIGN_SYSTEM.md)) |
+| [`MemosNSH/`](MemosNSH/) | A macOS and iOS client written once in TSX on [Native Shell](https://nsh.dev) 0.8 (see its [README](MemosNSH/README.md)) |
 | [`scripts/`](scripts/) | API codegen ([`generate-api.sh`](scripts/generate-api.sh)), dev-server seeder ([`seed_dev_server.py`](scripts/seed_dev_server.py)), and app icon renderer ([`render-app-icon.swift`](scripts/render-app-icon.swift)) |
 
 ---

@@ -1,0 +1,172 @@
+// The first screen: connect to a Memos server (password or access token), or keep memos on this device.
+
+import { createMotion, type InputRef, Image, safeArea, Scroll, signal, Text, View } from "nsh";
+import appIcon from "../assets/icon.png";
+import { ApiError } from "../api/types";
+import { describe } from "../store/memos";
+import { signIn, useOnDevice } from "../store/session";
+import { Banner, Button, duration, Field, pointer, Segmented, Separator } from "../ui";
+
+type Method = "password" | "token";
+
+export function SignIn() {
+  const method = signal<Method>("password");
+  const server = signal("");
+  const username = signal("");
+  const password = signal("");
+  const token = signal("");
+  const tried = signal(false);
+  const working = signal(false);
+  const failure = signal<string | null>(null);
+  let usernameField: InputRef | undefined;
+  let passwordField: InputRef | undefined;
+  let tokenField: InputRef | undefined;
+  let serverField: InputRef | undefined;
+
+  const serverError = () => (tried() && !server().trim() ? "Enter the server’s address, like memos.example.com." : null);
+  const usernameError = () => (tried() && method() === "password" && !username().trim() ? "Enter your username." : null);
+  const passwordError = () => (tried() && method() === "password" && !password() ? "Enter your password." : null);
+  const tokenError = () => (tried() && method() === "token" && !token().trim() ? "Paste an access token from Settings → My Account." : null);
+
+  const submit = async () => {
+    tried.set(true);
+    failure.set(null);
+    if (serverError()) return serverField?.focus();
+    if (usernameError()) return usernameField?.focus();
+    if (passwordError()) return passwordField?.focus();
+    if (tokenError()) return tokenField?.focus();
+    working.set(true);
+    try {
+      await signIn(
+        server(),
+        method() === "password" ? { username: username().trim(), password: password() } : { token: token() },
+      );
+    } catch (error) {
+      failure.set(error instanceof ApiError ? error.message : describe(error));
+    } finally {
+      working.set(false);
+    }
+  };
+
+  const enter = createMotion({ enter: { keyframes: { opacity: [0, 1], translateY: [16, 0] }, duration: duration.slow, easing: "easeOut" } });
+
+  return (
+    <Scroll
+      class="flex-1 bg-background"
+      contentClass="grow items-center justify-center px-6 py-10"
+      contentStyle={{ paddingTop: safeArea().top + 40, paddingBottom: safeArea().bottom + 40 }}
+      keyboardShouldPersistTaps="handled"
+    >
+      <View
+        desktop={{ windowDrag: true }}
+        class={`w-full max-w-96 gap-6 ${pointer ? "rounded-(--radius-card) border border-border bg-card p-8 shadow-xl shadow-shadow" : ""}`}
+        style={enter.style}
+      >
+        <View class="items-center gap-3">
+          <Image src={appIcon} accessibilityElementsHidden class="size-16 rounded-(--radius-card)" />
+          <View class="items-center gap-1">
+            <Text role="header" class="font-serif text-3xl font-bold text-foreground">Memos</Text>
+            <Text class="text-center text-sm text-muted-foreground">Sign in to your Memos server to see your memos.</Text>
+          </View>
+        </View>
+
+        <Segmented
+          label="Sign in with"
+          value={method()}
+          onChange={(value) => {
+            method.set(value);
+            failure.set(null);
+          }}
+          options={[
+            { value: "password", label: "Password" },
+            { value: "token", label: "Access token" },
+          ]}
+        />
+
+        <View class="gap-4">
+          <Field
+            label="Server"
+            value={server()}
+            onChange={server.set}
+            error={serverError()}
+            placeholder="memos.example.com"
+            keyboardType="url"
+            autoComplete="url"
+            autoCapitalize="none"
+            returnKeyType="next"
+            ref={(input) => (serverField = input)}
+            onSubmit={() => (method() === "password" ? usernameField : tokenField)?.focus()}
+            testID="server"
+          />
+          <If
+            when={method() === "password"}
+            else={
+              <Field
+                label="Access token"
+                value={token()}
+                onChange={token.set}
+                error={tokenError()}
+                help="Create one in Memos under Settings → My Account."
+                masked
+                autoCapitalize="none"
+                returnKeyType="go"
+                ref={(input) => (tokenField = input)}
+                onSubmit={() => void submit()}
+                testID="token"
+              />
+            }
+          >
+            <Field
+              label="Username"
+              value={username()}
+              onChange={username.set}
+              error={usernameError()}
+              autoComplete="username"
+              autoCapitalize="none"
+              returnKeyType="next"
+              ref={(input) => (usernameField = input)}
+              onSubmit={() => passwordField?.focus()}
+              testID="username"
+            />
+            <Field
+              label="Password"
+              value={password()}
+              onChange={password.set}
+              error={passwordError()}
+              masked
+              autoComplete="current-password"
+              returnKeyType="go"
+              ref={(input) => (passwordField = input)}
+              onSubmit={() => void submit()}
+              testID="password"
+            />
+          </If>
+        </View>
+
+        <If when={failure()}>
+          <Banner title="Couldn’t sign in" description={failure() ?? undefined} />
+        </If>
+
+        <Button
+          label={working() ? "Signing in…" : "Sign in"}
+          variant="primary"
+          size="lg"
+          loading={working()}
+          onPress={() => void submit()}
+          testID="sign-in"
+        />
+
+        <View class="flex-row items-center gap-3">
+          <Separator class="flex-1" />
+          <Text class="text-xs text-faint">or</Text>
+          <Separator class="flex-1" />
+        </View>
+
+        <View class="gap-1.5">
+          <Button label="Use on this device" variant="outline" size="lg" icon="smartphone" onPress={() => void useOnDevice()} testID="on-device" />
+          <Text class="text-center text-xs text-muted-foreground">Memos stay on this device and never upload.</Text>
+        </View>
+      </View>
+    </Scroll>
+  );
+}

@@ -1,0 +1,99 @@
+// The desktop sidebar: the app's destinations, the user's tags, and the account. It carries its own background up
+// to the window's top edge, with the traffic lights in its first row.
+
+import { keymap, Scroll, Text, View } from "nsh";
+import { currentWindow } from "nsh/desktop";
+import { TITLE_BAR_HEIGHT } from "../components/PageHeader";
+import { TagList } from "../components/TagList";
+import { closeMemo, compose, type Destination, destination, go } from "../nav";
+import { selectedSpace, selectSpace, spaces } from "../store/spaces";
+import { currentUser, resolveUrl, serverLabel } from "../store/session";
+import { Avatar, Icon, IconButton, type IconName, ListRow, SectionHeader } from "../ui";
+
+/** Shows a Space's memos in the current destination; a tag page goes back to the timeline, as its tag belongs to the
+ * Space it was chosen in. */
+function chooseSpace(name: string | null) {
+  closeMemo();
+  if (destination().kind === "tag" || destination().kind === "settings" || destination().kind === "gallery") go({ kind: "home" });
+  selectSpace(name);
+}
+
+function DestinationRow(props: { to: Destination; label: string; icon: IconName; testID: string }) {
+  return (
+    <ListRow
+      label={props.label}
+      icon={props.icon}
+      selected={destination().kind === props.to.kind}
+      onPress={() => go(props.to)}
+      testID={props.testID}
+    />
+  );
+}
+
+export function Sidebar() {
+  const win = currentWindow();
+  const user = () => currentUser();
+  return (
+    <View class="w-60 min-w-52 border-r border-sidebar-border bg-sidebar" accessibilityLabel="Sidebar">
+      <View
+        desktop={{ windowDrag: true }}
+        class="flex-row items-center justify-end px-2"
+        style={{ minHeight: win.titleBar().height || TITLE_BAR_HEIGHT, paddingLeft: win.titleBar().left + 8 }}
+      >
+        <IconButton icon="square-pen" label="New memo" shortcut={keymap.label("mod+n")} onPress={compose} testID="new-memo" />
+      </View>
+      <Scroll class="flex-1" contentClass="gap-5 px-2 pb-4">
+        <View class="gap-0.5">
+          <DestinationRow to={{ kind: "home" }} label="Memos" icon="house" testID="nav-home" />
+          <DestinationRow to={{ kind: "search" }} label="Search" icon="search" testID="nav-search" />
+          <DestinationRow to={{ kind: "archive" }} label="Archive" icon="archive" testID="nav-archive" />
+        </View>
+        <If when={spaces().length > 0}>
+          <View class="gap-1" accessibilityLabel="Spaces">
+            <SectionHeader title="Spaces" class="px-2" />
+            <View class="gap-0.5">
+              <ListRow
+                label="All Spaces"
+                icon="layers"
+                selected={!selectedSpace()}
+                onPress={() => chooseSpace(null)}
+                testID="space-all"
+              />
+              <Each of={spaces()} key={(s) => s.name}>
+                {(space) => (
+                  <ListRow
+                    label={space().title}
+                    leading={
+                      space().icon?.emoji ? (
+                        <Text class="w-4 text-center text-sm" accessibilityElementsHidden>{space().icon!.emoji}</Text>
+                      ) : (
+                        <Icon name="users-round" tone="muted" />
+                      )
+                    }
+                    selected={selectedSpace() === space().name}
+                    onPress={() => chooseSpace(space().name)}
+                    testID={`space-${space().name.replace("spaces/", "")}`}
+                  />
+                )}
+              </Each>
+            </View>
+          </View>
+        </If>
+        <View class="gap-1">
+          <SectionHeader title="Tags" class="px-2" />
+          <TagList />
+        </View>
+      </Scroll>
+      <View class="border-t border-sidebar-border p-2">
+        <ListRow
+          label={user().displayName || user().username}
+          detail={serverLabel()}
+          selected={destination().kind === "settings"}
+          onPress={() => go({ kind: "settings" })}
+          leading={<Avatar name={user().displayName || user().username} src={user().avatarUrl ? resolveUrl(user().avatarUrl!) : null} size="sm" />}
+          testID="nav-settings"
+        />
+      </View>
+    </View>
+  );
+}

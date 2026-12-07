@@ -1,0 +1,151 @@
+import { Text, View } from "nsh";
+import { Button as BaseButton } from "nsh/base";
+import { Spinner } from "./feedback";
+import { Icon, type IconName, type IconTone } from "./Icon";
+import { transition } from "./motion";
+import { dimensions, pointer, type Size, touchSlop } from "./size";
+import { hint } from "./Tooltip";
+
+/**
+ * `primary`: the one default commit of a decision area (Save, Sign in). `secondary`: an ordinary visible action.
+ * `ghost`: a quiet toolbar or inline action. `outline`: an action that needs an edge with less weight. `danger`: a
+ * destructive action outside an alert. `prompt`: an invitation that reads like an empty field ("Capture a thought…")
+ * and opens where the writing happens.
+ */
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "outline" | "danger" | "prompt";
+
+const surfaces: Record<ButtonVariant, string> = {
+  primary: "bg-primary hover:bg-primary-hover active:bg-primary-active disabled:bg-primary",
+  secondary: "bg-well hover:bg-well-hover active:bg-well-active disabled:bg-well",
+  ghost: "bg-transparent hover:bg-hover active:bg-pressed disabled:bg-transparent",
+  outline: "border border-border bg-transparent hover:bg-hover active:bg-pressed disabled:bg-transparent",
+  danger: "bg-destructive-wash hover:bg-destructive/15 active:bg-destructive/25 disabled:bg-destructive-wash",
+  prompt: "justify-start bg-transparent hover:bg-hover active:bg-pressed disabled:bg-transparent",
+};
+
+const labels: Record<ButtonVariant, string> = {
+  primary: "text-primary-foreground",
+  secondary: "text-foreground",
+  ghost: "text-foreground",
+  outline: "text-foreground",
+  danger: "text-destructive",
+  prompt: "text-muted-foreground font-normal",
+};
+
+const iconTones: Record<ButtonVariant, IconTone> = {
+  primary: "onPrimary",
+  secondary: "default",
+  ghost: "muted",
+  outline: "default",
+  danger: "destructive",
+  prompt: "muted",
+};
+
+const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+
+export interface ButtonProps {
+  label: string;
+  variant?: ButtonVariant;
+  size?: Size;
+  /** An icon before the label. */
+  icon?: IconName;
+  /** Its action is running: a spinner replaces the icon, presses are refused, the size stays. */
+  loading?: boolean;
+  disabled?: boolean;
+  /** Chosen, or what it opens is open. */
+  selected?: boolean;
+  /** For a menu's trigger: what it opens is shown. */
+  expanded?: boolean;
+  hasPopup?: boolean;
+  accessibilityLabel?: string;
+  accessibilityHint?: string;
+  testID?: string;
+  /** Layout only: width, flex, margins, alignment. */
+  class?: string;
+  onPress?: () => void;
+}
+
+/** The app's button: one press feedback, one focus ring and one disabled look everywhere. */
+export function Button(props: ButtonProps) {
+  const variant = () => props.variant ?? "secondary";
+  const dims = () => dimensions(props.size);
+  return (
+    <BaseButton
+      onPress={() => {
+        if (!props.loading) props.onPress?.();
+      }}
+      disabled={props.disabled}
+      busy={props.loading}
+      selected={props.selected}
+      expanded={props.expanded}
+      hasPopup={props.hasPopup}
+      accessibilityLabel={props.accessibilityLabel ?? props.label}
+      accessibilityHint={props.accessibilityHint}
+      testID={props.testID}
+      hitSlop={props.size === "sm" ? touchSlop : undefined}
+      class={`flex-row items-center justify-center rounded-(--radius) ${dims().box} ${surfaces[variant()]} ${transition.press} active:scale-97 motion-reduce:active:scale-100 disabled:opacity-50 ${focusRing} ${props.selected ? "bg-primary-wash" : ""} ${props.class ?? ""}`}
+    >
+      <If when={props.loading} else={props.icon ? <Icon name={props.icon} size={dims().icon} tone={iconTones[variant()]} /> : null}>
+        <Spinner size={dims().icon} tone={iconTones[variant()]} label={props.label} />
+      </If>
+      <Text
+        class={`truncate ${dims().text} font-medium ${props.selected ? "text-primary" : labels[variant()]}`}
+      >
+        {props.label}
+      </Text>
+    </BaseButton>
+  );
+}
+
+export interface IconButtonProps {
+  icon: IconName;
+  /** What it does, for screen readers and its tooltip. */
+  label: string;
+  variant?: Exclude<ButtonVariant, "danger"> | "danger";
+  size?: Size;
+  tone?: IconTone;
+  disabled?: boolean;
+  selected?: boolean;
+  expanded?: boolean;
+  hasPopup?: boolean;
+  loading?: boolean;
+  /** A shortcut the tooltip shows, as `keymap.label` writes it. */
+  shortcut?: string;
+  /** No tooltip (its meaning is obvious, or a menu shows it). */
+  tooltip?: boolean;
+  testID?: string;
+  class?: string;
+  onPress?: () => void;
+}
+
+/** A square button showing one icon, with a tooltip on the desktops. */
+export function IconButton(props: IconButtonProps) {
+  const variant = () => props.variant ?? "ghost";
+  const dims = () => dimensions(props.size);
+  return (
+    <BaseButton
+      onPress={() => {
+        if (!props.loading) props.onPress?.();
+      }}
+      disabled={props.disabled}
+      busy={props.loading}
+      selected={props.selected}
+      expanded={props.expanded}
+      hasPopup={props.hasPopup}
+      accessibilityLabel={props.label}
+      testID={props.testID}
+      hitSlop={touchSlop}
+      tooltip={pointer && props.tooltip !== false ? hint(props.shortcut ? `${props.label}  ${props.shortcut}` : props.label) : undefined}
+      class={`items-center justify-center rounded-(--radius) ${dims().square} ${surfaces[variant()]} ${transition.press} active:scale-95 motion-reduce:active:scale-100 disabled:opacity-40 ${focusRing} ${props.selected || props.expanded ? "bg-pressed" : ""} ${props.class ?? ""}`}
+    >
+      <If when={props.loading} else={<Icon name={props.icon} size={dims().icon} tone={props.tone ?? (props.selected ? "primary" : iconTones[variant()])} />}>
+        <Spinner size={dims().icon} />
+      </If>
+    </BaseButton>
+  );
+}
+
+/** A row of buttons that belong together (a dialog's footer). */
+export function ButtonRow(props: { children: import("nsh").JSX.Element; class?: string }) {
+  return <View class={`flex-row items-center justify-end gap-2 ${props.class ?? ""}`}>{props.children}</View>;
+}

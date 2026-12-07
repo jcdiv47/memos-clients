@@ -1,0 +1,144 @@
+// A memo in a timeline: when and who can see it, what was written, and its commands.
+
+import { createMotion, keymap, Text, View } from "nsh";
+import type { Memo } from "../api/types";
+import { taskProgress } from "../lib/markdown";
+import { fullTime, relativeTime } from "../lib/time";
+import { closeMemo, openMemo, openedMemo } from "../nav";
+import { account, currentUser } from "../store/session";
+import { selectedSpace, spaceByName, spaceLabel } from "../store/spaces";
+import { expandLongMemos } from "../store/settings";
+import { Badge, Card, ContextMenu, duration, hint, Icon, IconButton, Menu, pointer } from "../ui";
+import { Attachments } from "./Attachments";
+import { MemoActions, MemoDetail } from "./MemoDetail";
+import { visibilityIcon, visibilityLabel } from "./visibility";
+import { MemoContent } from "./MemoContent";
+import { MemoMenuItems } from "./memoCommands";
+
+
+/** Memos longer than this fold in the timeline, behind "Show more". */
+const LONG_MEMO = 520;
+
+/** The line over a memo: when it was written, who can see it, whether it is pinned. */
+export function MemoMeta(props: { memo: Memo }) {
+  const progress = () => taskProgress(props.memo.content);
+  const author = () => (props.memo.creator !== currentUser().name ? props.memo.creator.replace(/^users\//, "") : null);
+  // Under All Spaces, a card says which Space it is in; inside a Space, the page already does.
+  const space = () => (selectedSpace() ? undefined : spaceByName(props.memo.space));
+  return (
+    <View class="flex-row flex-wrap items-center gap-2">
+      <If when={author()}>
+        <View class="flex-row items-center gap-1">
+          <Icon name="user-round" size={12} tone="muted" />
+          <Text class="text-xs font-medium text-foreground">{author()}</Text>
+        </View>
+      </If>
+      <Text
+        class="text-xs text-muted-foreground tabular-nums"
+        tooltip={pointer ? hint(fullTime(props.memo.displayTime ?? props.memo.createTime)) : undefined}
+      >
+        {relativeTime(props.memo.displayTime ?? props.memo.createTime)}
+      </Text>
+      <If when={account()?.kind === "server"}>
+        <View class="flex-row items-center gap-1" accessibilityLabel={visibilityLabel[props.memo.visibility]}>
+          <Icon name={visibilityIcon[props.memo.visibility] ?? "lock"} size={12} tone="faint" />
+        </View>
+      </If>
+      <If when={progress().total > 0}>
+        <Badge icon="list-todo" label={`${progress().done}/${progress().total}`} />
+      </If>
+      <If when={(props.memo.attachments?.length ?? 0) > 0}>
+        <Badge icon="paperclip" label={String(props.memo.attachments!.length)} />
+      </If>
+      <If when={space()}>
+        <Badge label={spaceLabel(space())} />
+      </If>
+      <If when={props.memo.pinned}>
+        <Badge icon="pin" label="Pinned" tone="primary" />
+      </If>
+    </View>
+  );
+}
+
+/** The memo open in place: its whole text, files and comments in the card, its actions in the card's header.
+ * Escape (or the chevron) folds it back. */
+function ExpandedCard(props: { memo: Memo }) {
+  keymap.bind("escape", () => closeMemo(), { when: "notEditing" });
+  return (
+    <Card selected testID={`memo-card-${props.memo.name}`} class="gap-3 px-4 pt-3 pb-4">
+      <View class="flex-row items-center justify-between gap-2">
+        <MemoMeta memo={props.memo} />
+        <MemoActions memo={props.memo} onClose={closeMemo} />
+      </View>
+      <MemoDetail name={props.memo.name} variant="inline" />
+    </Card>
+  );
+}
+
+/**
+ * One memo of a timeline. Pressing it opens it: in place on the desktops, on its page on phones. Its menu and context menu hold its commands. `enterDelay` plays the timeline's entrance wave for
+ * the first rows.
+ */
+export function MemoCard(props: { memo: Memo; enterDelay?: number; class?: string }) {
+  const long = () => !expandLongMemos() && props.memo.content.length > LONG_MEMO;
+  const open = () => pointer && openedMemo() === props.memo.name;
+  const rise = createMotion(
+    props.enterDelay === undefined
+      ? {}
+      : {
+          enter: { keyframes: { opacity: [0, 1], translateY: [8, 0] }, duration: duration.slow, easing: "easeOut" },
+          delay: props.enterDelay,
+        },
+  );
+  return (
+    <View class={props.class} style={rise.style}>
+      <If
+        when={open()}
+        else={
+          <ContextMenu
+            trigger={
+              <Card
+                onPress={() => openMemo(props.memo.name)}
+                accessibilityLabel={`Memo, ${relativeTime(props.memo.displayTime ?? props.memo.createTime)}`}
+                testID={`memo-card-${props.memo.name}`}
+                class="gap-2 px-4 pt-3 pb-4"
+              >
+                <View class="flex-row items-center justify-between gap-2">
+                  <MemoMeta memo={props.memo} />
+                  <Menu
+                    trigger={<IconButton icon="ellipsis" label="Memo actions" size="sm" hasPopup tooltip={false} testID={`memo-menu-${props.memo.name}`} />}
+                  >
+                    <MemoMenuItems memo={props.memo} />
+                  </Menu>
+                </View>
+                <If when={props.memo.content.trim()}>
+                  <View class={long() ? "max-h-72 overflow-hidden" : ""}>
+                    <MemoContent memo={props.memo.name} content={props.memo.content} />
+                    <If when={long()}>
+                      {/* The text fades into the card where it folds, rather than stopping mid-line. */}
+                      <View
+                        accessibilityElementsHidden
+                        style={{ pointerEvents: "none" }}
+                        class="absolute right-0 bottom-0 left-0 h-16 bg-linear-to-t from-card to-card/0"
+                      />
+                    </If>
+                  </View>
+                </If>
+                <If when={(props.memo.attachments ?? []).length > 0}>
+                  <Attachments attachments={props.memo.attachments ?? []} />
+                </If>
+                <If when={long()}>
+                  <Text class="text-sm font-medium text-primary">Show more</Text>
+                </If>
+              </Card>
+            }
+          >
+            <MemoMenuItems memo={props.memo} shortcuts={pointer} />
+          </ContextMenu>
+        }
+      >
+        <ExpandedCard memo={props.memo} />
+      </If>
+    </View>
+  );
+}
