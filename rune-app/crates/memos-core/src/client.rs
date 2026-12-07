@@ -350,11 +350,14 @@ impl Client {
             return;
         }
         if let Ok(Some(Dialect::Current)) = self.detect_dialect() {
-            let mut cached = self.cached.lock().unwrap();
-            if let Some(c) = cached.as_mut() {
-                c.dialect = Dialect::Current;
-                self.store.save(Some(c));
+            // Start from what's stored, not the cache: another process may have rotated the
+            // refresh token since, and writing the cached one back would revoke the session.
+            let Some(mut credentials) = self.store.load().or_else(|| self.credentials()) else { return };
+            if credentials.server_url != self.server_url {
+                return;
             }
+            credentials.dialect = Dialect::Current;
+            self.store_credentials(Some(credentials));
         }
     }
 
@@ -454,49 +457,58 @@ impl Client {
         {
             return Ok(c.access_token);
         }
-        self.perform_refresh(true)
+        self.perform_refresh()
     }
 
-    fn perform_refresh(&self, retry_with_latest: bool) -> ApiResult<String> {
-        // Another process may have rotated the refresh token since this one last read it.
-        let Some(mut credentials) = self.store.load().or_else(|| self.credentials()) else {
-            self.expire();
-            return Err(ApiError::session_expired());
-        };
-        let Some(refresh_token) = credentials.refresh_token.clone().filter(|t| !t.is_empty()) else {
-            self.expire();
-            return Err(ApiError::session_expired());
-        };
+    /// Exchanges the stored refresh cookie for a new access token. Another process (a second
+    /// window, an extension) may rotate the cookie at any moment, revoking the one this process
+    /// holds, so a rejection only ends the session when the store still holds the cookie that
+    /// was rejected; otherwise the newer one is tried, as often as it keeps changing.
+    fn perform_refresh(&self) -> ApiResult<String> {
         #[derive(Deserialize, Default)]
         #[serde(rename_all = "camelCase", default)]
         struct RefreshResponse {
             access_token: String,
             access_token_expire_time: Option<DateTime<Utc>>,
         }
-        match self.unary::<RefreshResponse>("AuthService/RefreshToken", &json!({}), &[("Cookie", format!("{REFRESH_COOKIE}={refresh_token}"))]) {
-            Ok((resp, cookies)) => {
-                credentials.access_token = resp.access_token.clone();
-                credentials.access_token_expiry = resp.access_token_expire_time.unwrap_or_else(|| Utc::now() + chrono::Duration::minutes(15));
-                if let Some(rotated) = refresh_cookie(&cookies).filter(|t| !t.is_empty()) {
-                    credentials.refresh_token = Some(rotated);
-                }
-                self.store_credentials(Some(credentials));
-                Ok(resp.access_token)
-            }
-            Err(e) => {
-                if e.code == Code::Unauthenticated {
-                    if retry_with_latest
-                        && let Some(latest) = self.store.load()
-                        && latest.refresh_token.as_deref() != Some(refresh_token.as_str())
-                    {
-                        *self.cached.lock().unwrap() = Some(latest);
-                        return self.perform_refresh(false);
+        const MAX_TRIES: usize = 8;
+        for _ in 0..MAX_TRIES {
+            let Some(mut credentials) = self.store.load().or_else(|| self.credentials()) else {
+                self.expire();
+                return Err(ApiError::session_expired());
+            };
+            let Some(refresh_token) = credentials.refresh_token.clone().filter(|t| !t.is_empty()) else {
+                self.expire();
+                return Err(ApiError::session_expired());
+            };
+            let cookie = [("Cookie", format!("{REFRESH_COOKIE}={refresh_token}"))];
+            match self.unary::<RefreshResponse>("AuthService/RefreshToken", &json!({}), &cookie) {
+                Ok((resp, cookies)) => {
+                    credentials.access_token = resp.access_token.clone();
+                    credentials.access_token_expiry =
+                        resp.access_token_expire_time.unwrap_or_else(|| Utc::now() + chrono::Duration::minutes(15));
+                    if let Some(rotated) = refresh_cookie(&cookies).filter(|t| !t.is_empty()) {
+                        credentials.refresh_token = Some(rotated);
                     }
-                    self.expire();
+                    self.store_credentials(Some(credentials));
+                    return Ok(resp.access_token);
                 }
-                Err(e)
+                Err(e) if e.code == Code::Unauthenticated => {
+                    match self.store.load() {
+                        Some(latest) if latest.refresh_token.as_deref().is_some_and(|t| !t.is_empty() && t != refresh_token) => {
+                            // Rotated elsewhere meanwhile: try theirs.
+                            *self.cached.lock().unwrap() = Some(latest);
+                        }
+                        _ => {
+                            self.expire();
+                            return Err(e);
+                        }
+                    }
+                }
+                Err(e) => return Err(e),
             }
         }
+        Err(ApiError::new(Code::Unavailable, "The session kept changing while refreshing; try again."))
     }
 
     fn expire(&self) {

@@ -20,6 +20,25 @@ pub struct PendingChange {
     /// Set when the server rejected the change for a reason retrying won't fix. The change
     /// stays queued, and visible, until the person deals with it.
     pub failure: Option<String>,
+    /// Every text this device gave the memo while the change waited (newest last). Finding one
+    /// of them on the server means an earlier attempt landed and only its answer was lost, not
+    /// that someone else edited the memo.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub own_texts: Vec<String>,
+}
+
+/// How many of a change's own texts are remembered.
+const OWN_TEXTS_LIMIT: usize = 16;
+
+impl PendingChange {
+    /// Remembers `text` as one this device wrote.
+    pub fn remember_text(&mut self, text: &str) {
+        self.own_texts.retain(|t| t != text);
+        self.own_texts.push(text.to_string());
+        if self.own_texts.len() > OWN_TEXTS_LIMIT {
+            self.own_texts.remove(0);
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -72,7 +91,7 @@ pub struct BaseVersion {
 
 impl PendingChange {
     pub fn new(memo: impl Into<String>, operation: Operation) -> Self {
-        PendingChange { id: Uuid::new_v4(), memo: memo.into(), operation, created_at: Utc::now(), attempts: 0, failure: None }
+        PendingChange { id: Uuid::new_v4(), memo: memo.into(), operation, created_at: Utc::now(), attempts: 0, failure: None, own_texts: vec![] }
     }
 
     /// Whether uploading this change sends the memo's text.
@@ -118,6 +137,9 @@ pub fn enqueue(outbox: &mut Vec<PendingChange>, change: PendingChange, in_flight
                 existing.extend(fields.iter().copied());
                 if existing_base.is_none() {
                     *existing_base = base.clone();
+                }
+                for text in &change.own_texts {
+                    outbox[i].remember_text(text);
                 }
                 return;
             }

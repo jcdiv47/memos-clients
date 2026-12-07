@@ -387,7 +387,12 @@ impl MemoStore {
         let base = fields
             .contains(&MemoField::Content)
             .then(|| base.unwrap_or(BaseVersion { update_time: before.updated_at(), content: before.content.clone() }));
-        self.queue(PendingChange::new(name, Operation::Update { fields, base }));
+        let sends_text = fields.contains(&MemoField::Content);
+        let mut change = PendingChange::new(name, Operation::Update { fields, base });
+        if sends_text {
+            change.remember_text(&memo.content);
+        }
+        self.queue(change);
         self.did_change(true);
     }
 
@@ -589,12 +594,28 @@ impl MemoStore {
 
     /// Text changed on both sides: the device's version became `copy`, and `original` returns to
     /// the server's text. Both get the banner.
+    ///
+    /// A text edit made while the split was uploading keeps the local memo as it is: that edit
+    /// is still queued and is checked against the server (and split again if need be) when it
+    /// uploads.
     pub fn record_conflict(&mut self, original: Memo, copy: Memo) {
         self.state.conflicts.insert(original.name.clone(), copy.name.clone());
         self.state.conflicts.insert(copy.name.clone(), original.name.clone());
-        self.own.insert(original.name.clone(), original);
+        let newer_text_queued = self.state.outbox.iter().any(|c| c.memo == original.name && c.sent_content());
+        if !newer_text_queued {
+            self.own.insert(original.name.clone(), original);
+        }
         self.own.insert(copy.name.clone(), copy);
         self.did_change_quietly();
+    }
+
+    /// Drops attachments the server no longer has, without queuing a change: the change being
+    /// uploaded sends the memo's current attachments.
+    pub fn remove_attachments(&mut self, name: &str, gone: &HashSet<String>) {
+        if let Some(memo) = self.own.get_mut(name) {
+            memo.attachments.retain(|a| !gone.contains(&a.name));
+            self.did_change_quietly();
+        }
     }
 
     /// Drops links to memos the server no longer has, without queuing a change.

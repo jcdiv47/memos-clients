@@ -70,6 +70,7 @@ impl SyncEngine {
             notify: notify.clone(),
             retry_delay: Duration::from_secs(15),
             stopped: false,
+            owe_full: false,
         };
         thread::Builder::new()
             .name("memos-sync".into())
@@ -262,6 +263,8 @@ struct Worker {
     notify: Notify,
     retry_delay: Duration,
     stopped: bool,
+    /// A full comparison was asked for (or due) but failed; the retry does it again.
+    owe_full: bool,
 }
 
 impl Worker {
@@ -295,10 +298,16 @@ impl Worker {
         client.update_dialect_after_server_upgrade();
         let mut retry = self.push_queue(&client);
         if pull && retry.is_none() {
-            let full = full || self.daily_compare_due();
+            let full = full || self.owe_full || self.daily_compare_due();
             match self.pull(&client, full) {
-                Ok(()) => self.status().last_error = None,
-                Err(e) => retry = self.handle(e),
+                Ok(()) => {
+                    self.owe_full = false;
+                    self.status().last_error = None;
+                }
+                Err(e) => {
+                    self.owe_full |= full;
+                    retry = self.handle(e);
+                }
             }
             if retry.is_none() {
                 self.refresh_profile(&client);
@@ -327,7 +336,13 @@ impl Worker {
             return Some(self.backoff());
         }
         if e.is_session_expired() {
-            self.status().session_expired = true;
+            // Only a session the client has given up on (its refresh failed and it dropped the
+            // credentials) is over; an `unauthenticated` answer to one call isn't.
+            if self.client.as_ref().is_some_and(|c| c.credentials().is_none()) {
+                self.status().session_expired = true;
+            } else {
+                self.status().last_error = Some(e.to_string());
+            }
             return None;
         }
         self.status().last_error = Some(e.to_string());
@@ -452,18 +467,31 @@ impl Worker {
             memo["location"] = serde_json::to_value(loc).unwrap();
         }
         let request = json!({"memo": memo, "memoId": local.uid()});
+        let mut recovered = false;
         let mut created: Memo = match client.call("MemoService/CreateMemo", &request) {
             Ok(m) => m,
-            Err(e) if e.code == Code::NotFound && !relations.is_empty() => {
-                if !self.drop_missing_references(client, &change.memo)? {
+            // A linked memo or a bound attachment is gone.
+            Err(e) if e.code == Code::NotFound => {
+                if !self.drop_missing_links_and_files(client, &change.memo)? {
                     return Err(e);
                 }
                 return self.upload_create(client, change);
             }
             // The earlier attempt went through (ALREADY_EXISTS, or attachments already bound).
-            Err(e) if !e.is_connectivity() && !e.is_session_expired() => fetch(client, &change.memo).map_err(|_| e)?,
+            Err(e) if !e.is_connectivity() && !e.is_session_expired() => {
+                recovered = true;
+                fetch(client, &change.memo).map_err(|_| e)?
+            }
             Err(e) => return Err(e),
         };
+        // An earlier attempt landed but its answer was lost, and the memo changed here since:
+        // send what differs, or the server's older copy would replace the local one.
+        if recovered {
+            let differs = differing_fields(&local, &created, &self.uploaded_attachments(&local), &relations);
+            if !differs.is_empty() {
+                created = client.call("MemoService/UpdateMemo", &self.update_request(&local, &differs))?;
+            }
+        }
         // Pinning and archiving aren't part of a create.
         let mut follow_up = vec![];
         if local.pinned != created.pinned {
@@ -475,7 +503,7 @@ impl Worker {
         if !follow_up.is_empty() {
             created = client.call(
                 "MemoService/UpdateMemo",
-                &json!({"memo": {"name": created.name, "pinned": local.pinned, "state": local.state}, "updateMask": follow_up.join(",")}),
+                &json!({"memo": {"name": created.name, "pinned": local.pinned, "state": local.state}, "updateMask": format!("{},updateTime", follow_up.join(","))}),
             )?;
         }
         let waiting = self.waiting_references(&local);
@@ -493,11 +521,10 @@ impl Worker {
         obj.insert("attachments".into(), Value::Array(self.uploaded_attachments(memo)));
         obj.insert("relations".into(), Value::Array(self.outgoing_relations(memo)));
         let mut paths: Vec<&str> = fields.iter().map(|f| f.path()).collect();
-        // Like the web, a change to text, attachments, links or location stamps update_time,
-        // which is what lets other devices' change fetches see it.
-        if fields.iter().any(|f| matches!(f, MemoField::Content | MemoField::Attachments | MemoField::Location | MemoField::Relations)) {
-            paths.push("updateTime");
-        }
+        // Every change stamps update_time, which is what lets other devices' change fetches see
+        // it. (The web leaves it alone for pinning, archiving and audience changes, which then
+        // only reach other devices at the next full comparison.)
+        paths.push("updateTime");
         json!({"memo": body, "updateMask": paths.join(",")})
     }
 
@@ -518,8 +545,10 @@ impl Worker {
                 Err(e) => return Err(e),
             };
             // The text is compared directly: if it differs from the version the edit started
-            // from, someone else changed it.
-            if remote.content != base.content && remote.content != local.content {
+            // from, someone else changed it. Unless it's a text this device wrote: then an
+            // earlier attempt landed and only its answer was lost.
+            let ours = change.own_texts.iter().any(|t| *t == remote.content);
+            if remote.content != base.content && remote.content != local.content && !ours {
                 let mut other = fields.clone();
                 other.remove(&MemoField::Content);
                 return self.split_conflict(client, change, &local, remote, &other);
@@ -534,15 +563,55 @@ impl Worker {
                 self.lock().complete(change, Some(updated));
                 Ok(())
             }
-            Err(e) if e.code == Code::NotFound => {
-                if fields.contains(&MemoField::Relations) && self.drop_missing_references(client, &change.memo)? {
-                    return self.upload_update(client, change, fields, base);
+            // The memo, a memo it links to, or a file it holds is gone. Only the first means
+            // dropping the memo here; the others drop the link or file and try again.
+            Err(e) if e.code == Code::NotFound => match fetch(client, &change.memo) {
+                Err(gone) if gone.code == Code::NotFound => {
+                    self.lock().remove_missing(&change.memo);
+                    Ok(())
                 }
-                self.lock().remove_missing(&change.memo);
-                Ok(())
-            }
+                Err(other) => Err(other),
+                Ok(_) => {
+                    if self.drop_missing_links_and_files(client, &change.memo)? {
+                        return self.upload_update(client, change, fields, base);
+                    }
+                    Err(e)
+                }
+            },
             Err(e) => Err(e),
         }
+    }
+
+    /// Drops links to memos and files the server no longer has; says whether there were any.
+    fn drop_missing_links_and_files(&self, client: &Client, name: &str) -> ApiResult<bool> {
+        let links = self.drop_missing_references(client, name)?;
+        let files = self.drop_missing_attachments(client, name)?;
+        Ok(links || files)
+    }
+
+    /// Drops uploaded attachments the server no longer has (another device removed them from
+    /// the memo, which deletes them); says whether there were any.
+    fn drop_missing_attachments(&self, client: &Client, name: &str) -> ApiResult<bool> {
+        let uploaded: Vec<String> = {
+            let store = self.lock();
+            let Some(memo) = store.own.get(name) else { return Ok(false) };
+            memo.attachments.iter().filter(|a| !store.is_staged(a)).map(|a| a.name.clone()).collect()
+        };
+        let mut missing = HashSet::new();
+        for attachment in uploaded {
+            match client.call::<Value>("AttachmentService/GetAttachment", &json!({"name": attachment})) {
+                Ok(_) => {}
+                Err(e) if matches!(e.code, Code::NotFound | Code::PermissionDenied) => {
+                    missing.insert(attachment);
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        if missing.is_empty() {
+            return Ok(false);
+        }
+        self.lock().remove_attachments(name, &missing);
+        Ok(true)
     }
 
     /// Drops links to memos the server no longer has; says whether there were any.
@@ -770,7 +839,36 @@ pub fn sync_blocking(client: Arc<Client>, store: SharedStore, full: bool) -> Syn
         notify: Arc::new(|| {}),
         retry_delay: Duration::from_secs(15),
         stopped: false,
+        owe_full: false,
     };
     worker.run(true, full);
     status.lock().unwrap().clone()
+}
+
+/// The fields where `local` (what this device has) and `server` disagree, for re-sending after a
+/// create whose answer was lost. `attachments` and `relations` are what an upload would send.
+fn differing_fields(local: &Memo, server: &Memo, attachments: &[Value], relations: &[Value]) -> BTreeSet<MemoField> {
+    let mut fields = BTreeSet::new();
+    if local.content != server.content {
+        fields.insert(MemoField::Content);
+    }
+    if local.visibility != server.visibility {
+        fields.insert(MemoField::Visibility);
+    }
+    if local.space_name() != server.space_name() {
+        fields.insert(MemoField::Space);
+        fields.insert(MemoField::Visibility);
+    }
+    if local.location != server.location {
+        fields.insert(MemoField::Location);
+    }
+    let names = |list: &[Value]| list.iter().filter_map(|v| v["name"].as_str().map(str::to_string)).collect::<Vec<_>>();
+    if names(attachments) != server.attachments.iter().map(|a| a.name.clone()).collect::<Vec<_>>() {
+        fields.insert(MemoField::Attachments);
+    }
+    let targets = |list: &[Value]| list.iter().filter_map(|v| v["relatedMemo"]["name"].as_str().map(str::to_string)).collect::<Vec<_>>();
+    if targets(relations) != server.references() {
+        fields.insert(MemoField::Relations);
+    }
+    fields
 }
