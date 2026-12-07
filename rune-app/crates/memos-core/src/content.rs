@@ -73,10 +73,13 @@ impl ContentAnalysis {
             // An indented code block: four spaces or a tab, after a blank line, outside a list.
             in_indented_code = unindented(line).is_none() && !in_list && (previous_blank || in_indented_code);
             previous_blank = false;
+            if in_indented_code {
+                // Code: no heading, task, tag or link in it counts.
+                first_block = false;
+                continue;
+            }
 
-            if let Some((level, text)) = heading(trimmed)
-                && !in_indented_code
-            {
+            if let Some((level, text)) = heading(trimmed) {
                 if first_block && level == 1 {
                     out.title = plain_text(text);
                 }
@@ -96,7 +99,7 @@ impl ContentAnalysis {
                 out.has_code = true;
             }
             tags.extend(scan_tags(line, &spans).into_iter().map(|m| m.tag));
-            if !out.has_link && !in_indented_code && contains_link(&without_spans(line, &spans)) {
+            if !out.has_link && contains_link(&without_spans(line, &spans)) {
                 out.has_link = true;
             }
         }
@@ -213,12 +216,8 @@ pub fn literal_spans(line: &str) -> Vec<(usize, usize)> {
             while i + run < bytes.len() && bytes[i + run] == b {
                 run += 1;
             }
-            if let Some(end) = closing_run(line, i + run, b, run) {
-                if b == b'$' && line[i + run..].starts_with(' ') {
-                    i += run;
-                    backslashes = 0;
-                    continue;
-                }
+            let end = if b == b'$' { math_end(line, i, run) } else { closing_run(line, i + run, b, run) };
+            if let Some(end) = end {
                 spans.push((i, end));
                 i = end;
                 backslashes = 0;
@@ -259,6 +258,40 @@ fn closing_run(line: &str, from: usize, byte: u8, length: usize) -> Option<usize
         } else {
             j += 1;
         }
+    }
+    None
+}
+
+/// Where `$…$` math opened by a run of `length` dollars at `start` closes, as in the SwiftUI
+/// app's `InlineSpans`: the first run of the same length decides. A single `$` must have text
+/// right after it, and its closing `$` text right before it and no digit after it, so
+/// `$5 and $6` stays money.
+fn math_end(line: &str, start: usize, length: usize) -> Option<usize> {
+    let open_end = start + length;
+    if length == 1 && line[open_end..].chars().next().is_none_or(char::is_whitespace) {
+        return None;
+    }
+    let bytes = line.as_bytes();
+    let mut j = open_end;
+    while j < bytes.len() {
+        if bytes[j] != b'$' {
+            j += 1;
+            continue;
+        }
+        let mut run = 1;
+        while j + run < bytes.len() && bytes[j + run] == b'$' {
+            run += 1;
+        }
+        if run == length {
+            if length == 1 {
+                let before = line[..j].chars().next_back();
+                if before.is_some_and(char::is_whitespace) || bytes.get(j + 1).is_some_and(u8::is_ascii_digit) {
+                    return None;
+                }
+            }
+            return Some(j + run);
+        }
+        j += run;
     }
     None
 }
@@ -411,12 +444,15 @@ fn plain_text(text: &str) -> String {
     }
     let out = out.trim();
     // Single `*` or `_` emphasis around the whole title.
-    let out = out
-        .strip_prefix('*')
-        .and_then(|o| o.strip_suffix('*'))
-        .or_else(|| out.strip_prefix('_').and_then(|o| o.strip_suffix('_')))
-        .unwrap_or(out);
-    out.trim().to_string()
+    // Emphasis markers come off in pairs: `*a* and *b*` → `a and b`.
+    let mut text = out.to_string();
+    for marker in ['*', '_'] {
+        let count = text.matches(marker).count();
+        if count >= 2 && count % 2 == 0 {
+            text = text.replace(marker, "");
+        }
+    }
+    text.trim().to_string()
 }
 
 /// A list item's marker: `- `, `* `, `+ `, or up to nine digits and `.` or `)`. Returns the
@@ -543,6 +579,26 @@ mod tests {
         assert_eq!(ContentAnalysis::new("# [Weibo-nsh](https://github.com/x/y)").title, "Weibo-nsh");
         assert_eq!(ContentAnalysis::new("# **Bold** `code` title #").title, "Bold code title");
         assert_eq!(ContentAnalysis::new("intro\n# Later heading").title, "");
+        assert_eq!(ContentAnalysis::new("# *one* and *two*").title, "one and two");
+        assert_eq!(ContentAnalysis::new("# snake_case title").title, "snake_case title");
+    }
+
+    #[test]
+    fn dollar_amounts_are_not_math() {
+        let a = ContentAnalysis::new("Spent $5 on #lunch and $6 on #coffee");
+        assert_eq!(a.tags, vec!["lunch", "coffee"]);
+        assert!(ContentAnalysis::new("Paid $5 at https://example.com or $6").has_link);
+        assert!(ContentAnalysis::new("$x #notatag$ #tag").tags == vec!["tag"], "real math still hides its contents");
+    }
+
+    #[test]
+    fn indented_code_holds_no_tags_or_tasks() {
+        let a = ContentAnalysis::new("setup:\n\n    #include <stdio.h>\n    - [ ] not a task");
+        assert!(a.tags.is_empty(), "{:?}", a.tags);
+        assert!(!a.has_task_list);
+        let b = ContentAnalysis::new("- item\n    - [ ] nested task #t");
+        assert!(b.has_task_list, "indented lines inside a list aren't code");
+        assert_eq!(b.tags, vec!["t"]);
     }
 
     #[test]

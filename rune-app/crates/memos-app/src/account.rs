@@ -65,11 +65,19 @@ impl Settings {
     }
 }
 
-/// Credentials in the platform keychain (in memory for headless runs), cached so the keychain
-/// is read once per process.
+/// Credentials in the platform keychain (in memory for headless runs).
+///
+/// Every load reads the keychain: another process may have rotated the refresh token, and the
+/// client relies on seeing that. (The client keeps its own copy for ordinary requests, so this
+/// is read at launch and around refreshes only.)
+///
+/// A store made for a sign-in in progress holds its credentials in memory until the app accepts
+/// the sign-in ([`KeychainStore::activate`]), so an attempt that's abandoned (the person opened
+/// another library meanwhile) never touches the session the keychain holds.
 pub struct KeychainStore {
     store: rune::credentials::Credentials,
-    cache: Mutex<Option<Option<Credentials>>>,
+    /// `Some` while the store is deferred: what it holds instead of the keychain.
+    pending: Mutex<Option<Option<Credentials>>>,
 }
 
 impl KeychainStore {
@@ -79,7 +87,24 @@ impl KeychainStore {
         } else {
             rune::credentials::Credentials::system()
         };
-        KeychainStore { store, cache: Mutex::new(None) }
+        KeychainStore { store, pending: Mutex::new(None) }
+    }
+
+    /// A store that keeps everything in memory until [`Self::activate`].
+    pub fn deferred() -> Self {
+        let mut s = Self::new();
+        s.pending = Mutex::new(Some(None));
+        s
+    }
+
+    /// Writes what the deferred store holds to the keychain and uses the keychain from now on.
+    /// Blocks on the keychain; call it off the UI thread.
+    pub fn activate(&self) {
+        let held = self.pending.lock().unwrap().clone();
+        if let Some(held) = held {
+            self.write(held.as_ref());
+            *self.pending.lock().unwrap() = None;
+        }
     }
 
     /// Where the session goes when the keychain refuses it. None for in-memory stores.
@@ -110,20 +135,29 @@ fn write_private(path: &std::path::Path, bytes: &[u8]) {
 
 impl CredentialStore for KeychainStore {
     fn load(&self) -> Option<Credentials> {
-        let mut cache = self.cache.lock().unwrap();
-        if let Some(c) = cache.as_ref() {
-            return c.clone();
+        if let Some(held) = self.pending.lock().unwrap().as_ref() {
+            return held.clone();
         }
         let from_keychain = self.store.read(KEYCHAIN_SERVICE).ok().flatten().map(|c| c.secret().to_vec());
-        let loaded = from_keychain
+        from_keychain
             .or_else(|| self.fallback_path().and_then(|p| std::fs::read(p).ok()))
-            .and_then(|bytes| serde_json::from_slice::<Credentials>(&bytes).ok());
-        *cache = Some(loaded.clone());
-        loaded
+            .and_then(|bytes| serde_json::from_slice::<Credentials>(&bytes).ok())
     }
 
     fn save(&self, credentials: Option<&Credentials>) {
-        *self.cache.lock().unwrap() = Some(credentials.cloned());
+        {
+            let mut pending = self.pending.lock().unwrap();
+            if let Some(held) = pending.as_mut() {
+                *held = credentials.cloned();
+                return;
+            }
+        }
+        self.write(credentials);
+    }
+}
+
+impl KeychainStore {
+    fn write(&self, credentials: Option<&Credentials>) {
         let fallback = self.fallback_path();
         match credentials {
             Some(c) => {
@@ -158,6 +192,8 @@ impl CredentialStore for KeychainStore {
 /// One open library: a server account or the on-device one.
 pub struct Account {
     pub engine: SyncEngine,
+    /// A sign-in's credentials, held in memory until the app accepts the sign-in.
+    pub pending_keychain: Option<Arc<KeychainStore>>,
     /// Where the store's files are; fixed for the account's life, readable without the lock.
     pub location: AccountLocation,
     pub store: SharedStore,
@@ -189,7 +225,7 @@ impl Account {
     pub fn on_device(notify: memos_core::sync::Notify) -> Account {
         let location = AccountLocation::on_device(&data_root());
         let store = Arc::new(Mutex::new(MemoStore::load(location.clone())));
-        Account { engine: SyncEngine::start(None, store.clone(), notify), location, store, on_device: true }
+        Account { engine: SyncEngine::start(None, store.clone(), notify), pending_keychain: None, location, store, on_device: true }
     }
 
     pub fn server(client: Arc<Client>, user: &str, notify: memos_core::sync::Notify) -> Account {
@@ -197,7 +233,7 @@ impl Account {
         let store = Arc::new(Mutex::new(MemoStore::load(location.clone())));
         let engine = SyncEngine::start(Some(client), store.clone(), notify);
         engine.sync(false);
-        Account { engine, location, store, on_device: false }
+        Account { engine, pending_keychain: None, location, store, on_device: false }
     }
 }
 
@@ -209,10 +245,11 @@ pub enum SignIn {
 }
 
 /// Checks the server, signs in and returns the ready client and the user's resource name.
-pub fn sign_in(server: &str, how: SignIn, on_expired: impl Fn() + Send + Sync + 'static) -> Result<(Arc<Client>, String), String> {
+pub fn sign_in(server: &str, how: SignIn, on_expired: impl Fn() + Send + Sync + 'static) -> Result<(Arc<Client>, String, Arc<KeychainStore>), String> {
     let url = Client::normalized_server_url(server).ok_or("Enter the address of your Memos server.")?;
-    let keychain = Arc::new(KeychainStore::new());
-    let client = Client::new(&url, keychain, on_expired);
+    // Held in memory until the app takes this sign-in (`KeychainStore::activate`).
+    let keychain = Arc::new(KeychainStore::deferred());
+    let client = Client::new(&url, keychain.clone(), on_expired);
     match client.detect_dialect() {
         Ok(Some(_)) => {}
         Ok(None) => {
@@ -228,7 +265,7 @@ pub fn sign_in(server: &str, how: SignIn, on_expired: impl Fn() + Send + Sync + 
         SignIn::AccessToken(token) => client.sign_in_access_token(&token),
     }
     .map_err(describe)?;
-    Ok((Arc::new(client), user.name))
+    Ok((Arc::new(client), user.name, keychain))
 }
 
 fn describe(e: ApiError) -> String {

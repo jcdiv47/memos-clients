@@ -296,6 +296,8 @@ impl Worker {
         self.status().is_syncing = true;
         self.notify();
         client.update_dialect_after_server_upgrade();
+        // Owed until a pull completes, even if the upload part fails first.
+        self.owe_full |= pull && full;
         let mut retry = self.push_queue(&client);
         if pull && retry.is_none() {
             let full = full || self.owe_full || self.daily_compare_due();
@@ -871,4 +873,40 @@ fn differing_fields(local: &Memo, server: &Memo, attachments: &[Value], relation
         fields.insert(MemoField::Relations);
     }
     fields
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::client::{CredentialStore, MemoryCredentialStore};
+    use crate::store::{AccountLocation, MemoDraft};
+
+    /// A full comparison asked for while the upload part fails stays owed for the retry.
+    #[test]
+    fn full_comparison_stays_owed_when_the_upload_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        let url = "http://127.0.0.1:9";
+        let mut store = MemoStore::load(AccountLocation::server(dir.path(), url, "users/me"));
+        store.create(MemoDraft { content: "queued".into(), ..Default::default() });
+        let keychain = Arc::new(MemoryCredentialStore::default());
+        keychain.save(Some(&crate::Credentials {
+            server_url: url.into(),
+            user: "users/me".into(),
+            access_token: "a".into(),
+            access_token_expiry: Utc::now() + chrono::Duration::hours(1),
+            refresh_token: Some("r".into()),
+            dialect: crate::Dialect::Current,
+        }));
+        let mut worker = Worker {
+            client: Some(Arc::new(Client::new(url, keychain, || {}))),
+            store: Arc::new(Mutex::new(store)),
+            status: Arc::new(Mutex::new(SyncStatus { is_online: true, ..Default::default() })),
+            notify: Arc::new(|| {}),
+            retry_delay: Duration::from_secs(15),
+            stopped: false,
+            owe_full: false,
+        };
+        assert!(worker.run(true, true).is_some(), "a connectivity failure schedules a retry");
+        assert!(worker.owe_full, "and the retry still does the full comparison");
+    }
 }

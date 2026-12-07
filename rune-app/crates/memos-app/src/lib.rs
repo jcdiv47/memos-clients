@@ -254,12 +254,17 @@ impl State {
         let expired = self.on_expired();
         let handle = self.handle.clone();
         std::thread::spawn(move || {
-            let result = account::sign_in(&server, how, expired).map(|(client, user)| Account::server(client, &user, notify));
+            let result = account::sign_in(&server, how, expired).map(|(client, user, keychain)| {
+                let mut account = Account::server(client, &user, notify);
+                account.pending_keychain = Some(keychain);
+                account
+            });
             handle.update(move |s, _| {
                 if s.sign_in.attempt != attempt || matches!(s.session, Session::Open(_)) {
                     // The person opened another library meanwhile: this one isn't wanted.
                     if let Ok(account) = result {
                         account.engine.stop();
+                        // Revokes its refresh token; its credentials never left memory.
                         let client = account.client().cloned();
                         std::thread::spawn(move || {
                             if let Some(c) = client {
@@ -292,7 +297,11 @@ impl State {
         self.open_session(Account::on_device(notify));
     }
 
-    pub fn open_session(&mut self, account: Account) {
+    pub fn open_session(&mut self, mut account: Account) {
+        // An accepted sign-in's credentials go to the keychain now (off the UI thread).
+        if let Some(keychain) = account.pending_keychain.take() {
+            std::thread::spawn(move || keychain.activate());
+        }
         let key = account.location.directory.to_string_lossy().to_string();
         let last = match account.client() {
             Some(c) if !account.on_device => {
@@ -402,6 +411,7 @@ impl State {
 
     fn reset_navigation(&mut self) {
         self.route = Route::Memos;
+        self.confirm_delete = None;
         self.tag = None;
         self.space = None;
         self.detail = None;

@@ -598,14 +598,33 @@ impl MemoStore {
     /// A text edit made while the split was uploading keeps the local memo as it is: that edit
     /// is still queued and is checked against the server (and split again if need be) when it
     /// uploads.
+    ///
+    /// Other edits made meanwhile (pinning, moving, files) stay too: only the text returns to the
+    /// server's. A memo deleted meanwhile stays deleted, and the copy then stands alone.
     pub fn record_conflict(&mut self, original: Memo, copy: Memo) {
+        self.own.insert(copy.name.clone(), copy.clone());
+        let Some(local) = self.own.get_mut(&original.name) else {
+            self.did_change_quietly();
+            return;
+        };
+        let queued: Vec<&PendingChange> = self.state.outbox.iter().filter(|c| c.memo == original.name).collect();
+        let newer_text_queued = queued.iter().any(|c| c.sent_content());
+        if queued.is_empty() {
+            *local = original.clone();
+        } else if !newer_text_queued {
+            local.content = original.content.clone();
+            local.update_time = original.update_time;
+            local.reactions = original.reactions.clone();
+            local.refresh_derived_fields();
+        }
+        // A memo split again pairs with its newest copy; the older copy's banner goes.
+        for name in [&original.name, &copy.name] {
+            if let Some(old) = self.state.conflicts.remove(name.as_str()) {
+                self.state.conflicts.remove(&old);
+            }
+        }
         self.state.conflicts.insert(original.name.clone(), copy.name.clone());
         self.state.conflicts.insert(copy.name.clone(), original.name.clone());
-        let newer_text_queued = self.state.outbox.iter().any(|c| c.memo == original.name && c.sent_content());
-        if !newer_text_queued {
-            self.own.insert(original.name.clone(), original);
-        }
-        self.own.insert(copy.name.clone(), copy);
         self.did_change_quietly();
     }
 

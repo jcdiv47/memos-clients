@@ -385,7 +385,7 @@ fn sample(s: &mut State, route: Route) {
         }
     }
     let engine = memos_core::SyncEngine::start(None, store.clone(), std::sync::Arc::new(|| {}));
-    s.session = Session::Open(crate::account::Account { engine, location, store, on_device: true });
+    s.session = Session::Open(crate::account::Account { engine, pending_keychain: None, location, store, on_device: true });
     s.space = None;
     s.route = route;
 }
