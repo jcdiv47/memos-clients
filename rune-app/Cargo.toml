@@ -1,0 +1,29 @@
+[workspace]
+resolver = "3"
+members = ["crates/memos-core", "crates/memos-app"]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+license = "MIT"
+
+[workspace.dependencies]
+# Rune is pre-release: pin a rev of `dev` (never rewritten). Every Rune line below — the
+# dependencies and the [patch.crates-io] list — must share this one URL and rev. On a bump, copy
+# the patch list from `git show <rev>:Cargo.toml` and run scripts/check-rune-pins.sh.
+rune = { git = "https://github.com/anomalyco/rune", rev = "c10f996096b69250c776bf546d4cac8135d750c9" }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "c10f996096b69250c776bf546d4cac8135d750c9", features = ["markdown", "math"] }
+
+[patch.crates-io]
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "c10f996096b69250c776bf546d4cac8135d750c9" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "c10f996096b69250c776bf546d4cac8135d750c9" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "c10f996096b69250c776bf546d4cac8135d750c9" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "c10f996096b69250c776bf546d4cac8135d750c9" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "c10f996096b69250c776bf546d4cac8135d750c9" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "c10f996096b69250c776bf546d4cac8135d750c9" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "c10f996096b69250c776bf546d4cac8135d750c9" }
+accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "c10f996096b69250c776bf546d4cac8135d750c9" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "c10f996096b69250c776bf546d4cac8135d750c9" }
+
+[profile.dev.package."*"]
+opt-level = 2

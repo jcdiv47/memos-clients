@@ -1,0 +1,28 @@
+[package]
+name = "memos-app"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+description = "Memos for iOS, iPadOS and macOS, built with Rune."
+
+[lib]
+crate-type = ["rlib"]
+
+[[bin]]
+name = "memos"
+path = "src/main.rs"
+
+[dependencies]
+memos-core = { path = "../memos-core" }
+rune = { workspace = true }
+rune-kit = { workspace = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+# The native Open panel on macOS; iOS uses the system document picker without it.
+[target.'cfg(target_os = "macos")'.dependencies]
+rune = { workspace = true, features = ["native-file-dialog"] }
+
+[dev-dependencies]
+tempfile = "3"
