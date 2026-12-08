@@ -60,6 +60,8 @@ export function fakeServer(options: FakeServerOptions = {}) {
   });
   const calls: string[] = [];
 
+  /** Switches a test flips while the app runs. */
+  const control = { failMore: false, failUpdates: false };
   const json = (body: unknown, status = 200, headers: Record<string, string> = {}): StubResponse => ({
     status,
     headers: { "content-type": "application/json", ...headers },
@@ -110,6 +112,7 @@ export function fakeServer(options: FakeServerOptions = {}) {
     ...route("MemoService/ListMemos", (req) => {
       if (options.failList) return error(options.failList, "the database is unavailable", 503);
       const b = body(req);
+      if (b.pageToken && control.failMore) return error("unavailable", "the database is unavailable", 503);
       const filter = String(b.filter ?? "");
       const tag = /tag in \["([^"]+)"\]/.exec(filter)?.[1];
       const creator = /creator == "([^"]+)"/.exec(filter)?.[1];
@@ -151,6 +154,7 @@ export function fakeServer(options: FakeServerOptions = {}) {
       return json(memo);
     }),
     ...route("MemoService/UpdateMemo", (req) => {
+      if (control.failUpdates) return { ...error("unavailable", "the database is unavailable", 503), delay: 300 };
       const b = body(req);
       const memo = memos.find((m) => m.name === b.memo?.name);
       if (!memo) return error("not_found", "memo not found", 404);
@@ -171,11 +175,14 @@ export function fakeServer(options: FakeServerOptions = {}) {
     ),
     ...route("MemoService/CreateMemoComment", (req) => {
       const b = body(req);
+      // As Memos 26.x: a Space's audience needs the Space.
+      if (b.comment?.visibility === "SPACE" && !b.comment?.space) return error("invalid_argument", "SPACE visibility requires a space", 400);
       const comment: FakeMemo = {
         name: `memos/comment${++counter}`,
         creator: "users/you",
         content: b.comment?.content ?? "",
-        visibility: "PRIVATE",
+        visibility: b.comment?.visibility ?? "PRIVATE",
+        space: b.comment?.space,
         state: "NORMAL",
         pinned: false,
         tags: [],
@@ -198,6 +205,7 @@ export function fakeServer(options: FakeServerOptions = {}) {
   return {
     routes,
     memos,
+    control,
     /** The methods the app called, in order. */
     calls,
     /** The app's storage after signing in, to open a test already signed in. */

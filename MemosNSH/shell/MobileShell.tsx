@@ -17,6 +17,9 @@ import { Button, Empty, GlassBar, IconButton, Menu, MenuItem, MenuLabel, MenuSep
 
 /** The system header in the app's paper, title and buttons in its ink and tint, in both appearances. */
 const header = { headerClass: "bg-background text-foreground tint-primary", headerShadowVisible: false } as const;
+/** The home page's large title: no background class, which iOS would paint over the large title (the system bar's
+ * own material shows the paper beneath it). */
+const largeTitleHeader = { headerClass: "text-foreground tint-primary", headerShadowVisible: false } as const;
 
 /** Room under the last memo for the capture bar. */
 const CAPTURE_CLEARANCE = 88;
@@ -35,7 +38,7 @@ function CaptureBar() {
 function HomePage() {
   return (
     <NavPage
-      {...header}
+      {...largeTitleHeader}
       title={selectedSpace() ? (spaceByName(selectedSpace())?.title ?? "Memos") : "Memos"}
       headerLargeTitle
       headerRight={

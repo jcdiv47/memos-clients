@@ -4,10 +4,10 @@
 import { Clipboard, keymap } from "nsh";
 import type { Memo } from "../api/types";
 import { closeMemo, editMemo, nav } from "../nav";
-import { archiveMemo, deleteMemo, describe, restoreMemo, togglePinned } from "../store/memos";
+import { archiveMemo, deleteMemo, describe, restoreMemo, togglePinned, updateMemo } from "../store/memos";
 import { confirm, glideNextLayout, type IconName, MenuItem, MenuSeparator, pointer, toast, toastError } from "../ui";
 import { memoTitle } from "../lib/markdown";
-import { currentUser } from "../store/session";
+import { isOwn } from "./MemoContent";
 
 export interface MemoCommand {
   id: "pin" | "edit" | "copy" | "archive" | "restore" | "delete";
@@ -30,7 +30,7 @@ export function memoCommands(memo: Memo): MemoCommand[] {
   const archived = memo.state === "ARCHIVED";
   const commands: MemoCommand[] = [];
   // Someone else's memo (a Space member's): reading it, not changing it.
-  if (memo.creator !== currentUser().name && memo.creator !== "users/local") {
+  if (!isOwn(memo)) {
     return [
       {
         id: "copy",
@@ -96,7 +96,10 @@ export function memoCommands(memo: Memo): MemoCommand[] {
                 label: "Undo",
                 onPress: () => {
                   glideNextLayout();
-                  restoreMemo({ ...memo, state: "ARCHIVED" }).catch((e) => toastError("Couldn’t restore the memo.", describe(e)));
+                  // Back as it was, pinned too.
+                  updateMemo(memo.name, { state: "NORMAL", pinned: memo.pinned }).catch((e) =>
+                    toastError("Couldn’t restore the memo.", describe(e)),
+                  );
                 },
               },
             }),
@@ -136,9 +139,15 @@ export function memoCommands(memo: Memo): MemoCommand[] {
 
 /** The memo's commands as menu items: the reversible ones, then the destructive ones after a separator. */
 export function MemoMenuItems(props: { memo: Memo; shortcuts?: boolean }) {
-  const commands = memoCommands(props.memo);
+  // Built again whenever the memo changes (pinned, archived) or the recycled card shows another memo: a menu built
+  // once would offer "Pin" for a pinned memo, or act on the memo the cell showed before.
+  return <>{() => menuItems(memoCommands(props.memo), props.shortcuts)}</>;
+}
+
+function menuItems(commands: MemoCommand[], shortcuts?: boolean) {
   const safe = commands.filter((c) => !c.destructive);
   const destructive = commands.filter((c) => c.destructive);
+  const props = { shortcuts };
   return (
     <>
       {safe.map((c) => (

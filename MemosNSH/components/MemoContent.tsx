@@ -5,7 +5,9 @@ import { Text } from "nsh";
 import { type MarkdownExtension, TextView } from "nsh/base";
 import { TAG_PATTERN_RUST } from "../lib/markdown";
 import { openTag } from "../nav";
+import type { Memo } from "../api/types";
 import { checkTask, describe } from "../store/memos";
+import { currentUser } from "../store/session";
 import { Chip, pointer, toastError } from "../ui";
 
 const extensions: MarkdownExtension[] = [{ name: "tag", pattern: TAG_PATTERN_RUST }];
@@ -32,11 +34,21 @@ const classes = {
   image: "rounded-(--radius-inner)",
 };
 
+/** Whether the signed-in user may change `memo` (a Space member's memo is theirs to change, not ours). */
+export const isOwn = (memo: Memo) => memo.creator === currentUser().name || memo.creator === "users/local";
+
 /**
  * A memo's content. `memo` is the memo's name: its tasks check off through the store (optimistically, rolled back
  * with a message if the server refuses). `selectable` for the detail view, where people copy from it.
  */
-export function MemoContent(props: { memo: string; content: string; selectable?: boolean; class?: string }) {
+export function MemoContent(props: {
+  memo: string;
+  content: string;
+  selectable?: boolean;
+  /** Its tasks show but do not check off: a comment, or a memo someone else wrote. */
+  readOnly?: boolean;
+  class?: string;
+}) {
   return (
     <TextView
       markdown={props.content}
@@ -50,9 +62,13 @@ export function MemoContent(props: { memo: string; content: string; selectable?:
         if (node.name !== "tag" || !tag) return <Text>{node.text ?? ""}</Text>;
         return <Chip label={`#${tag}`} onPress={() => openTag(tag)} />;
       }}
-      onTaskPress={({ index, checked }) => {
-        checkTask(props.memo, index, checked).catch((error) => toastError("Couldn’t update the task.", describe(error)));
-      }}
+      onTaskPress={
+        props.readOnly
+          ? undefined
+          : ({ index, checked }) => {
+              checkTask(props.memo, index, checked).catch((error) => toastError("Couldn’t update the task.", describe(error)));
+            }
+      }
     />
   );
 }

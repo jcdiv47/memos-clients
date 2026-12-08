@@ -13,8 +13,10 @@ import { Avatar, Icon, IconButton, type IconName, ListRow, SectionHeader } from 
 /** Shows a Space's memos in the current destination; a tag page goes back to the timeline, as its tag belongs to the
  * Space it was chosen in. */
 function chooseSpace(name: string | null) {
-  closeMemo();
-  if (destination().kind === "tag" || destination().kind === "settings" || destination().kind === "gallery") go({ kind: "home" });
+  const kind = destination().kind;
+  // On the memo page, closing it would go back first: go home at once instead.
+  if (kind !== "memo") closeMemo();
+  if (kind === "tag" || kind === "settings" || kind === "gallery" || kind === "memo") go({ kind: "home" });
   selectSpace(name);
 }
 

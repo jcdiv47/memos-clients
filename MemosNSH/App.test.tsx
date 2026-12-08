@@ -301,3 +301,139 @@ test("mac: appearance follows the setting", async () => {
   await app.press("Dark");
   await app.waitUntil(() => JSON.parse(app.storage().settings ?? "{}").appearance === "dark");
 });
+
+test("mac: a card's menu follows the memo: Pin becomes Unpin", async () => {
+  const server = fakeServer({ memos: SEED });
+  const app = await open("./App.tsx", { ...desktop, network: server.routes, storage: server.signedInStorage() });
+  await app.waitFor("text:/^A quote I liked\./");
+  await app.press("id:memo-menu-memos/seed2");
+  await app.press("role:menuitem[Pin]");
+  await app.waitUntil(() => server.memos.find((m) => m.name === "memos/seed2")!.pinned);
+  await app.press("id:memo-menu-memos/seed2");
+  await app.press("role:menuitem[Unpin]");
+  await app.waitUntil(() => !server.memos.find((m) => m.name === "memos/seed2")!.pinned);
+});
+
+test("phone: a memo saved at once does not come back as a draft", async () => {
+  const server = fakeServer({ memos: SEED });
+  const app = await open("./App.tsx", { network: server.routes, storage: server.signedInStorage() });
+  await app.waitFor("text:/^A quote I liked\./");
+  await app.press("id:capture");
+  await app.type("id:composer-input", "Quick one");
+  await app.press("id:composer-save");
+  await app.waitFor("text:/^Quick one/");
+  await app.wait(800);
+  await app.press("id:capture");
+  await app.wait(300);
+  expect(app.value("id:composer-input")).toBe("");
+});
+
+test("mac: archiving a pinned memo and pressing Undo brings it back pinned", async () => {
+  const server = fakeServer({ memos: [{ content: "Pinned plan", pinned: true }, "Other"] });
+  const app = await open("./App.tsx", { ...desktop, network: server.routes, storage: server.signedInStorage() });
+  await app.press("id:memo-menu-memos/seed0");
+  await app.press("role:menuitem[Archive]");
+  await app.waitFor("Memo archived");
+  await app.press("Undo");
+  await app.waitUntil(() => {
+    const memo = server.memos.find((m) => m.name === "memos/seed0")!;
+    return memo.state === "NORMAL" && memo.pinned;
+  });
+});
+
+test("mac: a comment on a Space's memo is seen by the Space", async () => {
+  const server = fakeServer({ memos: SPACE_MEMOS, spaces: SPACES });
+  const storage = { ...server.signedInStorage(), [`space.${SERVER}.users/you`]: "spaces/studio" };
+  const app = await open("./App.tsx", { ...desktop, network: server.routes, storage });
+  await app.press("id:memo-card-memos/seed1");
+  await app.waitFor("No comments yet.");
+  await app.type("id:comment-input", "Booked it");
+  await app.keyboard.press("enter");
+  await app.waitFor("Booked it");
+  const comment = server.memos.find((m) => m.content === "Booked it")!;
+  expect(comment.visibility).toBe("SPACE");
+  expect(comment.space).toBe("spaces/studio");
+});
+
+test("mac: a link to a memo no timeline shows opens it on its own page", async () => {
+  const server = fakeServer({ memos: SEED });
+  server.memos.push({ ...server.memos[0], name: "memos/old", content: "An old archived thought", state: "ARCHIVED" });
+  const app = await open("./App.tsx", { ...desktop, network: server.routes, storage: server.signedInStorage() });
+  await app.waitFor("text:/^A quote I liked\./");
+  await app.openWithUrl("memos://memo/old");
+  await app.waitFor("text:/^An old archived thought/");
+  expect(app.shows("Archived")).toBe(true);
+  await app.keyboard.press("escape");
+  await app.waitFor("text:/^An old archived thought/", { state: "gone" });
+  expect(app.shows("text:/^A quote I liked\./")).toBe(true);
+});
+
+test("phone: a link that came before signing in opens after it", async () => {
+  const server = fakeServer({ memos: SEED });
+  const app = await open("./App.tsx", { network: server.routes });
+  await app.openWithUrl("memos://tag/walks");
+  await app.press("Access token");
+  await app.type("label:Server", SERVER);
+  await app.type("label:Access token", "token-1");
+  await app.press("id:sign-in");
+  await app.waitFor("text:/^Morning light over the harbor\./");
+  expect(app.shows("text:/^A quote I liked\./")).toBe(false);
+});
+
+test("mac: a page that fails to load says so at the foot of the list, and retries", async () => {
+  const memos = Array.from({ length: 45 }, (_, i) => `Note number ${i + 1}`);
+  const server = fakeServer({ memos });
+  server.control.failMore = true;
+  const app = await open("./App.tsx", { ...desktop, network: server.routes, storage: server.signedInStorage() });
+  await app.waitFor("text:/^Note number 1$/");
+  await app.scroll("id:timeline", 20000);
+  await app.waitFor("Couldn’t load more memos");
+  expect(app.shows("Couldn’t refresh")).toBe(false);
+  server.control.failMore = false;
+  await app.press("Retry");
+  await app.scroll("id:timeline", 20000);
+  await app.waitFor("text:/^Note number 45$/");
+});
+
+test("pictures show as thumbnails and open whole", async () => {
+  const server = fakeServer({ memos: SEED });
+  server.memos.push({
+    ...server.memos[0],
+    name: "memos/pics",
+    content: "Harbor at dusk",
+    createTime: "2026-12-07T09:00:00Z",
+    attachments: [{ name: "attachments/p1", filename: "dusk.png", type: "image/png", size: "2048" }],
+  } as never);
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const image = { headers: { "content-type": "image/png" }, body: atob(png) };
+  const routes = {
+    ...server.routes,
+    [`${SERVER}/file/attachments/p1/dusk.png?thumbnail=true`]: image,
+    [`${SERVER}/file/attachments/p1/dusk.png`]: image,
+  };
+  const app = await open("./App.tsx", { ...desktop, network: routes, storage: server.signedInStorage() });
+  await app.waitFor("id:attachment-attachments/p1");
+  await app.press("id:attachment-attachments/p1");
+  await app.waitFor("role:dialog[dusk.png]");
+  expect(app.shows("dusk.png")).toBe(true);
+  await app.keyboard.press("escape");
+  await app.waitFor("role:dialog[dusk.png]", { state: "gone" });
+  const files = app.requests().filter((r) => r.url.includes("/file/"));
+  // The files need the session: each request carries its bearer token.
+  expect(files.length).toBeGreaterThan(0);
+  expect(files.every((r) => (r.headers.authorization ?? r.headers.Authorization) === "Bearer token-1")).toBe(true);
+});
+
+test("mac: two quick changes that both fail leave the memo as it was", async () => {
+  const server = fakeServer({ memos: SEED });
+  const app = await open("./App.tsx", { ...desktop, network: server.routes, storage: server.signedInStorage() });
+  await app.press("id:memo-card-memos/seed1");
+  await app.waitFor("id:open-memo-pin");
+  server.control.failUpdates = true;
+  // Pin, then unpin before the first answer comes back; both are refused.
+  await app.press("id:open-memo-pin");
+  await app.press("id:open-memo-pin");
+  await app.waitFor("Couldn’t unpin the memo.");
+  await app.wait(800);
+  expect(app.shows("Pinned")).toBe(false);
+});

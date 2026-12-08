@@ -13,12 +13,15 @@ import {
   composeRequest,
   destination,
   go,
+  leaveMemoPage,
   search,
   searchQuery,
   searchRequest,
   setSearchQuery,
 } from "../nav";
-import { archiveFeed, type Feed, feedFor, homeFeed, scoped } from "../store/memos";
+import { MemoActions, MemoDetail } from "../components/MemoDetail";
+import { READABLE } from "../components/Timeline";
+import { archiveFeed, type Feed, feedFor, homeFeed, memoByName, scoped } from "../store/memos";
 import { selectedSpace, spaceByName, spaceLabel } from "../store/spaces";
 import { Empty, IconButton, SearchField } from "../ui";
 import { Sidebar } from "./Sidebar";
@@ -72,6 +75,7 @@ function SearchPage() {
     <View class="flex-1">
       <PageHeader
         title="Search"
+        subtitle={selectedSpace() ? spaceLabel(spaceByName(selectedSpace())) : undefined}
         trailing={
           <SearchField
             ref={(node) => (field = node)}
@@ -115,11 +119,32 @@ function SettingsPage() {
   );
 }
 
+/** A memo on a page of its own (opened from a link): its actions in the header, back to where the user was. */
+function MemoPage(props: { memo: string }) {
+  const memo = () => memoByName(props.memo);
+  keymap.bind("escape", leaveMemoPage, { when: "notEditing" });
+  return (
+    <View class="flex-1">
+      <PageHeader
+        title="Memo"
+        leading={<IconButton icon="arrow-left" label="Back" shortcut="Esc" onPress={leaveMemoPage} testID="memo-page-back" />}
+        trailing={<If when={memo()}>{(m) => <MemoActions memo={m()} onClose={leaveMemoPage} collapsible={false} />}</If>}
+      />
+      <Scroll class="flex-1" contentClass="items-center px-6 py-6">
+        <View class={`w-full ${READABLE}`}>
+          <MemoDetail name={props.memo} variant="page" />
+        </View>
+      </Scroll>
+    </View>
+  );
+}
+
 function Main() {
   // A new destination or a new Space builds the page again: its list starts at the top, with its entrance.
   const key = computed(() => {
     const d = destination();
-    return `${d.kind === "tag" ? `tag:${d.tag}` : d.kind}|${selectedSpace() ?? ""}`;
+    const where = d.kind === "tag" ? `tag:${d.tag}` : d.kind === "memo" ? `memo:${d.memo}` : d.kind;
+    return `${where}|${selectedSpace() ?? ""}`;
   });
   return (
     <View class="flex-1 min-w-0 bg-background">
@@ -158,6 +183,8 @@ function Main() {
             return <SettingsPage />;
           case "gallery":
             return <Gallery />;
+          case "memo":
+            return <MemoPage memo={d.memo} />;
           default:
             return null;
         }
@@ -223,8 +250,11 @@ function currentFeed(): Feed | null {
       return archiveFeed();
     case "tag":
       return feedFor(untracked(() => scoped({ state: "NORMAL", tag: d.tag })));
-    case "search":
-      return feedFor(untracked(() => scoped({ state: "NORMAL", text: searchQuery() })));
+    case "search": {
+      // An empty search shows no feed: ⌘R there has nothing to refresh.
+      const text = untracked(searchQuery).trim();
+      return text ? feedFor(untracked(() => scoped({ state: "NORMAL", text }))) : null;
+    }
     default:
       return null;
   }

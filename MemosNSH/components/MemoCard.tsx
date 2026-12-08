@@ -2,7 +2,8 @@
 
 import { createMotion, keymap, Text, View } from "nsh";
 import type { Memo } from "../api/types";
-import { taskProgress } from "../lib/markdown";
+import { memoTitle, taskProgress } from "../lib/markdown";
+import { now } from "../store/clock";
 import { fullTime, relativeTime } from "../lib/time";
 import { closeMemo, openMemo, openedMemo } from "../nav";
 import { account, currentUser } from "../store/session";
@@ -12,12 +13,19 @@ import { Badge, Card, ContextMenu, duration, hint, Icon, IconButton, Menu, point
 import { Attachments } from "./Attachments";
 import { MemoActions, MemoDetail } from "./MemoDetail";
 import { visibilityIcon, visibilityLabel } from "./visibility";
-import { MemoContent } from "./MemoContent";
+import { isOwn, MemoContent } from "./MemoContent";
 import { MemoMenuItems } from "./memoCommands";
 
 
+/** What a screen reader says for a card: what it is about, then when, so a timeline can be skimmed by ear. */
+function memoLabel(memo: Memo): string {
+  const title = memoTitle(memo.content, 80) || (memo.attachments?.length ? `${memo.attachments.length} files` : "Empty memo");
+  return `${title}, ${relativeTime(memo.displayTime ?? memo.createTime, now())}${memo.pinned ? ", pinned" : ""}`;
+}
+
 /** Memos longer than this fold in the timeline, behind "Show more". */
 const LONG_MEMO = 520;
+const LONG_MEMO_LINES = 14;
 
 /** The line over a memo: when it was written, who can see it, whether it is pinned. */
 export function MemoMeta(props: { memo: Memo }) {
@@ -37,7 +45,7 @@ export function MemoMeta(props: { memo: Memo }) {
         class="text-xs text-muted-foreground tabular-nums"
         tooltip={pointer ? hint(fullTime(props.memo.displayTime ?? props.memo.createTime)) : undefined}
       >
-        {relativeTime(props.memo.displayTime ?? props.memo.createTime)}
+        {relativeTime(props.memo.displayTime ?? props.memo.createTime, now())}
       </Text>
       <If when={account()?.kind === "server"}>
         <View class="flex-row items-center gap-1" accessibilityLabel={visibilityLabel[props.memo.visibility]}>
@@ -80,7 +88,9 @@ function ExpandedCard(props: { memo: Memo }) {
  * the first rows.
  */
 export function MemoCard(props: { memo: Memo; enterDelay?: number; class?: string }) {
-  const long = () => !expandLongMemos() && props.memo.content.length > LONG_MEMO;
+  // Long by its length or by its lines (a checklist of short items runs as tall as a page).
+  const long = () =>
+    !expandLongMemos() && (props.memo.content.length > LONG_MEMO || props.memo.content.split("\n").length > LONG_MEMO_LINES);
   const open = () => pointer && openedMemo() === props.memo.name;
   const rise = createMotion(
     props.enterDelay === undefined
@@ -99,7 +109,7 @@ export function MemoCard(props: { memo: Memo; enterDelay?: number; class?: strin
             trigger={
               <Card
                 onPress={() => openMemo(props.memo.name)}
-                accessibilityLabel={`Memo, ${relativeTime(props.memo.displayTime ?? props.memo.createTime)}`}
+                accessibilityLabel={memoLabel(props.memo)}
                 testID={`memo-card-${props.memo.name}`}
                 class="gap-2 px-4 pt-3 pb-4"
               >
@@ -113,7 +123,7 @@ export function MemoCard(props: { memo: Memo; enterDelay?: number; class?: strin
                 </View>
                 <If when={props.memo.content.trim()}>
                   <View class={long() ? "max-h-72 overflow-hidden" : ""}>
-                    <MemoContent memo={props.memo.name} content={props.memo.content} />
+                    <MemoContent memo={props.memo.name} content={props.memo.content} readOnly={!isOwn(props.memo)} />
                     <If when={long()}>
                       {/* The text fades into the card where it folds, rather than stopping mid-line. */}
                       <View

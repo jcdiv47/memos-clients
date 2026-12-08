@@ -73,7 +73,7 @@ Features import only from `ui/` and layout primitives (`View`, `Text`, `Scroll`,
 help / error), `TextArea` (the composer's editor), `Select`, `Switch`, `Segmented` (a `ToggleGroup`), `Menu` /
 `MenuItem` / `MenuSeparator` / `MenuLabel` and `ContextMenu`, `hint` (tooltips), `Dialog`, `confirm` (`AlertDialog`),
 `Toaster` / `toast`, `ListRow`, `Card`, `Chip` (tags), `Badge`, `Avatar`, `Separator`, `GlassBar`, `Empty`,
-`Skeleton`, `Spinner`, `Banner`, `TextArea`, `SearchField`. No screen needs a `Sheet` yet (menus and selects become
+`Skeleton`, `Spinner`, `Banner`, `TextArea`, `SearchField`, `Thumbnail` and `Lightbox` (pictures). No screen needs a `Sheet` yet (menus and selects become
 sheets on phones by `nsh/base`); add one to `ui` with the first feature that does. `pages/Gallery.tsx` shows each in every variant, size and state (Settings → Developer
 → Component gallery).
 
@@ -106,6 +106,7 @@ Written before the code; each line is checked in the running app before the work
 | Pin toggled | Card moves to/from the pinned group with `LayoutAnimation`, pin glyph swaps (scale 0.6→1 + fade, `base`) |
 | Pull to refresh (phone) | System refresh control |
 | Loading more | Footer spinner rotates; fades out `fast` when done |
+| Loading more fails | Banner with Retry at the list's foot, where the user scrolled; the list keeps its memos |
 | Error banner | Rises 4pt and fades in, `base` |
 | Reduced motion | No waves, swaps or glides; skeleton rests at 0.7 opacity |
 
@@ -165,6 +166,21 @@ section, the page header's subtitle. Phone: the home title and a checked section
 | Sign out | `confirm` alert (system); shell cross-fades to Sign in |
 | Reduced motion | Instant |
 
+### Pictures (attachments)
+
+Images are fetched with the session's bearer token (`store/files`), thumbnails first (`?thumbnail=true`), and shown
+from object URLs kept for the session (120 at most). Other files stay listed by name, kind and size.
+
+| Change | Motion |
+| --- | --- |
+| Thumbnail loading → loaded | Skeleton pulse, then the picture fades in `base` |
+| Thumbnail pressed / hovered | Scale 0.97 `fast` ease-settle; hover dims to 0.9 |
+| Lightbox opens / closes | Fade (`Dialog` `animation="fade"`); the thumbnail stands in until the whole picture arrives, which fades in `base` |
+| Reduced motion | No press scale; fades instant |
+
+One lightbox for the app (`PictureViewer`, mounted beside the toasts), never inside a list cell: recycled cells
+would take it with them.
+
 ### Toasts
 
 | Change | Motion |
@@ -175,16 +191,21 @@ section, the page header's subtitle. Phone: the home title and a checked section
 
 - Desktop draws its own title bar (`window.titleBar.style: "hidden"`): the sidebar and the content carry their own
   backgrounds up to the window's top edge, the traffic lights sit in the sidebar's top row (`titleBar().left`).
-- Phones use the system header (`NavPage` `title`, `headerRightItems` on iOS); desktop pages use `header`.
+- Phones use the system header (`NavPage` `title`, `headerRightItems` on iOS); desktop pages use `header`. The
+  home page's large title takes no `bg-*` header class: iOS paints that background over the large title.
+- A `memos://memo/…` link opens the memo on a page of its own on the desktop (back with Esc or the arrow), as the
+  memo may be in no timeline the user is looking at; on phones it is pushed as any memo.
 - Confirmations are `AlertDialog` everywhere; menus become sheets on phones by `nsh/base`.
 
 ## Verification
 
-Automated: `nsh test` (32 tests: pure helpers, and headless flows on iOS and macOS against a fake Connect server in
+Automated: `nsh test` (40 tests: pure helpers, and headless flows on iOS and macOS against a fake Connect server in
 `tests/fakeServer.ts`: password and token sign-in, validation, capture, comments, pin, delete confirmation, tags,
 archive, search, on-device library, sign-out, ⌘N / ⌘↩ / Escape, opening memos in place, long memos bounded and
 scrolling inside their card with the fade, memos of only files, switching Spaces on Mac and phone, writing into a
-Space, members' memos read-only, the visibility rule).
+Space, members' memos read-only, the visibility rule, menus following the memo (Pin → Unpin), drafts not coming back
+after a quick save, Undo of an archive restoring the pin, comments in a Space's audience, links to memos no timeline
+shows, links that arrive before sign-in, a failed next page with Retry, pictures with the session's token).
 
 On real targets (Dec 2026, NSH 0.8.0, against a local Memos 26.11 server seeded by `scripts/seed_dev_server.py`),
 screens captured with `nsh test --target macos` and `--target ios` in light and dark:
@@ -196,9 +217,14 @@ screens captured with `nsh test --target macos` and `--target ios` in light and 
 | Memo opened in place (long text bounded and scrolling, fade), comments | ✓ | ✓ (page) |
 | Spaces (sidebar, subtitle, member's memos, composer's Space) | ✓ local and production | headless only |
 | Production server (Memos 26.11.0, 112 memos, read-only, token sign-in) | ✓ CJK, attachments, long memos | — |
-| Composer | ✓ inline | ✓ page |
+| Composer | ✓ inline | ✓ page (Space badge) |
 | Settings | ✓ | ✓ |
+| Pictures (production: thumbnail, lightbox, Escape / close) | ✓ | ✓ |
+| Writes on a local 26.11 server (create, pin, comment, edit, archive + Undo) | ✓ | headless |
+| iOS large title, Space title, visibility sheet, member's memo page, dark | — | ✓ |
+| Narrow window (660 × 560) | ✓ | — |
 
 Motion lines verified so far: press scale and hover washes (desktop), the segmented control's sliding fill, the
-timeline's entrance wave, the in-place open / fold glide, the folded preview's fade, toast enter / exit. Not yet verified by hand: reduced-motion on device,
+timeline's entrance wave, the in-place open / fold glide, the folded preview's fade, toast enter / exit, the
+lightbox's fade and the thumbnail's fade-in. Not yet verified by hand: reduced-motion on device,
 the pin glyph swap (implemented as an icon change, no swap animation yet), VoiceOver pass.

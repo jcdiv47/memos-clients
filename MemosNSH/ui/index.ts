@@ -7,6 +7,7 @@ export { Field, SearchField, TextArea } from "./Field";
 export { Icon, type IconName, type IconTone } from "./Icon";
 export { ContextMenu, Menu, MenuItem, MenuLabel, MenuSeparator, popupSurface } from "./Menu";
 export { distance, duration, glideNextLayout, scale, transition } from "./motion";
+export { Lightbox, Thumbnail } from "./media";
 export { Segmented, type SegmentedOption } from "./Segmented";
 export { dimensions, pointer, type Size } from "./size";
 export { Avatar, Badge, Card, Chip, GlassBar, ListRow, SectionHeader, Separator } from "./surfaces";

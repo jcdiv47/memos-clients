@@ -3,11 +3,13 @@
 
 import { createMotion, effect, mount, platform, untracked, UrlScheme, View } from "nsh";
 import { Window } from "nsh/desktop";
-import { compose, go, openMemo, openTag, resetNavigation, search } from "./nav";
+import { compose, go, openTag, resetNavigation, search, showMemo } from "./nav";
+import { closePictureViewer, PictureViewer } from "./components/Attachments";
 import { SignIn } from "./pages/SignIn";
 import { prefillFromCache, resetMemos } from "./store/memos";
+import { resetFiles } from "./store/files";
 import { loadSpaces, resetSpaces, selectSpace } from "./store/spaces";
-import { account, isRestored, restore } from "./store/session";
+import { account, accountKey as currentAccountKey, isRestored, restore } from "./store/session";
 import { loadSettings } from "./store/settings";
 import { DesktopShell } from "./shell/DesktopShell";
 import { MobileShell } from "./shell/MobileShell";
@@ -23,10 +25,15 @@ function openLink(url: string) {
   }
   if (parsed.protocol !== "memos:") return;
   // `memos://memo/abc`: the host is the first segment.
-  const parts = [parsed.host, ...parsed.pathname.split("/")].filter(Boolean).map(decodeURIComponent);
+  let parts: string[];
+  try {
+    parts = [parsed.host, ...parsed.pathname.split("/")].filter(Boolean).map(decodeURIComponent);
+  } catch {
+    return; // A malformed escape (`%E0%A4%A`): not a link the app made.
+  }
   switch (parts[0]) {
     case "memo":
-      if (parts[1]) openMemo(`memos/${parts[1]}`);
+      if (parts[1]) showMemo(`memos/${parts[1]}`);
       return;
     case "new":
     case "capture":
@@ -63,28 +70,36 @@ function SignedIn() {
   );
 }
 
+// Links wait for someone to be signed in: the one that launched the app (which comes as the first `open`), and any
+// that came while the sign-in page showed.
+let pendingLink: string | null = null;
+
 // The app's wiring, made once with the app: each new account starts at the top, with the last run's timeline shown
 // while the first load runs, and links open once someone is signed in.
-let accountKey: string | null = null;
+let shownAccount: string | null = null;
 effect(() => {
   const a = account();
-  const key = a ? (a.kind === "server" ? `${a.session.server}|${a.session.user.name}` : "local") : null;
-  if (key === accountKey) return;
-  accountKey = key;
+  const key = currentAccountKey();
+  if (key === shownAccount) return;
+  shownAccount = key;
   untracked(() => {
     resetMemos();
+    closePictureViewer();
+    resetFiles();
     resetSpaces();
     resetNavigation();
     if (a) {
       void prefillFromCache();
       void loadSpaces();
-      const launchedWith = UrlScheme.url();
-      if (launchedWith) openLink(launchedWith);
+      const link = pendingLink;
+      pendingLink = null;
+      if (link) openLink(link);
     }
   });
 });
 UrlScheme.on("open", ({ url }) => {
   if (untracked(account)) openLink(url);
+  else pendingLink = url;
 });
 void loadSettings();
 void restore();
@@ -97,6 +112,7 @@ function App() {
           <SignedIn />
         </If>
       </If>
+      <PictureViewer />
       <Toaster />
     </View>
   );

@@ -77,6 +77,15 @@ export function Timeline(props: {
       <If when={status() === "loadingMore"}>
         <Spinner label="Loading more memos" />
       </If>
+      <If when={props.feed.loadMoreError()}>
+        <View class={`w-full ${READABLE}`}>
+          <Banner
+            title="Couldn’t load more memos"
+            description={props.feed.loadMoreError() ?? undefined}
+            action={<Button label="Retry" size="sm" variant="ghost" onPress={() => void props.feed.loadMore()} />}
+          />
+        </View>
+      </If>
       <If when={!props.feed.hasMore() && memos().length > 8 && status() === "ready"}>
         <Text class="text-xs text-faint">That’s everything</Text>
       </If>
@@ -91,7 +100,10 @@ export function Timeline(props: {
       header={Header}
       empty={EmptyState}
       footer={Footer}
-      onLoadMore={() => void props.feed.loadMore()}
+      onLoadMore={() => {
+        // After a failure the footer's Retry asks again, not every scroll near the end.
+        if (!props.feed.loadMoreError()) void props.feed.loadMore();
+      }}
       loadMoreThreshold={1.5}
       refreshing={!pointer && status() === "refreshing"}
       onRefresh={pointer ? undefined : () => void props.feed.refresh()}

@@ -42,6 +42,7 @@ export class Feed {
   private readonly statusSignal = signal<FeedStatus>("idle");
   private readonly errorSignal = signal<string | null>(null);
   private readonly moreSignal = signal(false);
+  private readonly moreErrorSignal = signal<string | null>(null);
   /** Bumped by every new load, so a superseded response changes nothing. */
   private generation = 0;
   private pageToken = "";
@@ -78,6 +79,8 @@ export class Feed {
   status = () => this.statusSignal();
   /** The last load's failure, as the user should read it (tracked). */
   error = () => this.errorSignal();
+  /** Why the next page did not load, while it did not (tracked): the list keeps what it shows. */
+  loadMoreError = () => this.moreErrorSignal();
   /** More pages are on the server (tracked). */
   hasMore = () => this.moreSignal();
   /** A first page has arrived (tracked). */
@@ -99,8 +102,11 @@ export class Feed {
     this.controller = controller;
     const generation = ++this.generation;
     const hasData = untracked(() => this.names()).length > 0;
-    this.statusSignal.set(hasData ? "refreshing" : "loading");
-    this.errorSignal.set(null);
+    batch(() => {
+      this.statusSignal.set(hasData ? "refreshing" : "loading");
+      this.errorSignal.set(null);
+      this.moreErrorSignal.set(null);
+    });
     try {
       const page = await source.listMemos(this.query, "", controller.signal);
       if (generation !== this.generation) return;
@@ -108,6 +114,8 @@ export class Feed {
         put(page.memos);
         // Memos created while the page was on its way stay in the feed.
         const fresh = new Set(page.memos.map((m) => m.name));
+        // Once the server lists a memo created here, it is the server's to keep or drop (deleted elsewhere).
+        for (const n of fresh) this.localOnly.delete(n);
         const pending = untracked(() => this.names()).filter((n) => !fresh.has(n) && this.localOnly.has(n));
         this.names.set([...pending, ...page.memos.map((m) => m.name)]);
         this.pageToken = page.nextPageToken;
@@ -131,7 +139,10 @@ export class Feed {
     const status = untracked(this.status);
     if (!source || !this.pageToken || status === "loading" || status === "loadingMore" || status === "refreshing") return;
     const generation = this.generation;
-    this.statusSignal.set("loadingMore");
+    batch(() => {
+      this.moreErrorSignal.set(null);
+      this.statusSignal.set("loadingMore");
+    });
     try {
       const page = await source.listMemos(this.query, this.pageToken);
       if (generation !== this.generation) return;
@@ -145,9 +156,10 @@ export class Feed {
       });
     } catch (error) {
       if (generation !== this.generation) return;
+      // The first page stays as it was: the failure belongs at the foot of the list, where the user scrolled.
       batch(() => {
-        this.errorSignal.set(describe(error));
-        this.statusSignal.set("error");
+        this.moreErrorSignal.set(describe(error));
+        this.statusSignal.set("ready");
       });
     }
   }
@@ -176,6 +188,7 @@ export class Feed {
       this.statusSignal.set("idle");
       this.errorSignal.set(null);
       this.moreSignal.set(false);
+      this.moreErrorSignal.set(null);
       this.loadedOnce.set(false);
     });
   }
@@ -230,11 +243,18 @@ function includeEverywhere(memo: Memo) {
 }
 
 /** Creates a memo (in `space` when given); resolves with it once the backend has it. */
-export async function createMemo(content: string, visibility: Visibility, space?: string): Promise<Memo> {
+export async function createMemo(
+  content: string,
+  visibility: Visibility,
+  space?: string,
+  /** Runs right before the memo joins the timelines (to animate its arrival). */
+  beforeInsert?: () => void,
+): Promise<Memo> {
   const trimmed = content.trim();
   if (!trimmed) throw new ApiError("invalid_argument", "Write something first.");
   const memo = await requireBackend().createMemo({ content: trimmed, visibility, space });
-  const withTags = memo.tags ? memo : { ...memo, tags: extractTags(memo.content) };
+  const withTags = memo.tags?.length ? memo : { ...memo, tags: extractTags(memo.content) };
+  beforeInsert?.();
   batch(() => {
     put([withTags]);
     includeEverywhere(withTags);
@@ -243,10 +263,49 @@ export async function createMemo(content: string, visibility: Visibility, space?
   return withTags;
 }
 
-/** Changes a memo at once, then on the backend; rolls back and rejects if the backend refuses. */
+/** For each memo and field, the newest write the user made: an older write's answer never overwrites it. */
+const writes = new Map<string, Partial<Record<keyof MemoPatch, number>>>();
+/** For each memo and field with writes on their way, its value before the first of them: where a failure returns. */
+const bases = new Map<string, Partial<Memo>>();
+let writeCounter = 0;
+
+/** Changes a memo at once, then on the backend; rolls back and rejects if the backend refuses. Writes of different
+ * fields of one memo run side by side (pin while a task checks off): each answer settles only its own fields, and
+ * only while no newer write of them is on its way. */
 export async function updateMemo(name: string, patch: MemoPatch): Promise<Memo> {
   const before = untracked(() => byName()[name]);
   if (!before) throw new ApiError("not_found", "This memo no longer exists.");
+  const keys = Object.keys(patch) as (keyof MemoPatch)[];
+  const id = ++writeCounter;
+  const mine = writes.get(name) ?? {};
+  const base = bases.get(name) ?? {};
+  for (const key of keys) {
+    if (mine[key] === undefined) {
+      (base as Record<string, unknown>)[key] = before[key];
+      if (key === "content") base.tags = before.tags;
+    }
+    mine[key] = id;
+  }
+  writes.set(name, mine);
+  bases.set(name, base);
+  // The fields this write still speaks for when it settles.
+  const current = () => keys.filter((key) => writes.get(name)?.[key] === id);
+  const settle = () => {
+    const pending = writes.get(name);
+    if (!pending) return;
+    const base = bases.get(name) ?? {};
+    for (const key of keys) {
+      if (pending[key] !== id) continue;
+      delete pending[key];
+      delete base[key];
+      if (key === "content") delete base.tags;
+    }
+    if (Object.keys(pending).length === 0) {
+      writes.delete(name);
+      bases.delete(name);
+    }
+  };
+
   const optimistic: Memo = {
     ...before,
     ...patch,
@@ -258,16 +317,30 @@ export async function updateMemo(name: string, patch: MemoPatch): Promise<Memo> 
   });
   try {
     const saved = await requireBackend().updateMemo(name, patch);
-    // A later edit of the same memo may have landed meanwhile: keep the newest content the user typed.
     const latest = untracked(() => byName()[name]);
-    const merged = latest && latest !== optimistic ? { ...saved, ...pick(latest, Object.keys(patch) as (keyof MemoPatch)[]) } : saved;
+    const owned = current();
+    settle();
+    if (!latest) return saved;
+    // The server's word on this write's fields; the user's newer edits of the others stay.
+    const merged: Memo = { ...latest, ...pick(saved, owned), updateTime: saved.updateTime ?? latest.updateTime };
+    if (owned.includes("content")) merged.tags = saved.tags?.length ? saved.tags : extractTags(saved.content);
     put([merged]);
     if (patch.content !== undefined || patch.state !== undefined) void refreshTags();
     return merged;
   } catch (error) {
-    // Roll back only this change's fields, leaving later edits of other fields in place.
+    // Roll back only the fields no newer write has changed since.
+    // Back to the value before the first write of these fields still unsettled, as no write of them landed.
     const latest = untracked(() => byName()[name]);
-    if (latest) put([{ ...latest, ...pick(before, Object.keys(patch) as (keyof MemoPatch)[]) }]);
+    const owned = current();
+    const base = { ...bases.get(name) };
+    settle();
+    if (latest && owned.length > 0) {
+      const back: Record<string, unknown> = {};
+      for (const key of owned) back[key] = key in base ? base[key] : before[key];
+      const restored: Memo = { ...latest, ...(back as MemoPatch) };
+      if (owned.includes("content")) restored.tags = base.tags ?? before.tags;
+      put([restored]);
+    }
     throw error;
   }
 }
@@ -281,8 +354,6 @@ function pick(memo: Memo, keys: (keyof MemoPatch)[]): MemoPatch {
 export const togglePinned = (memo: Memo) => updateMemo(memo.name, { pinned: !memo.pinned });
 export const archiveMemo = (memo: Memo) => updateMemo(memo.name, { state: "ARCHIVED", pinned: false });
 export const restoreMemo = (memo: Memo) => updateMemo(memo.name, { state: "NORMAL" });
-export const setVisibility = (memo: Memo, visibility: Visibility) => updateMemo(memo.name, { visibility });
-export const editContent = (memo: Memo, content: string) => updateMemo(memo.name, { content: content.trim() });
 
 /** Checks or unchecks the `index`th task of a memo. */
 export function checkTask(name: string, index: number, checked: boolean): Promise<Memo> {
@@ -325,19 +396,23 @@ export const tags = computed(() =>
 export const areTagsLoaded = () => tagsLoaded();
 
 /** Reads the tag counts again, in the selected Space. Failures keep the counts shown. */
+let tagsGeneration = 0;
 export async function refreshTags(): Promise<void> {
   const source = untracked(backend);
   if (!source) return;
   const space = untracked(selectedSpace) ?? undefined;
+  const generation = ++tagsGeneration;
+  // A newer read, another Space or another account makes this answer stale.
+  const stale = () => generation !== tagsGeneration || source !== untracked(backend) || space !== (untracked(selectedSpace) ?? undefined);
   try {
     const counts = await source.tagCounts(space);
-    if (space !== (untracked(selectedSpace) ?? undefined)) return;
+    if (stale()) return;
     batch(() => {
       tagCounts.set(counts);
       tagsLoaded.set(true);
     });
   } catch {
-    tagsLoaded.set(true);
+    if (!stale()) tagsLoaded.set(true);
   }
 }
 
@@ -364,9 +439,11 @@ export async function prefillFromCache(): Promise<void> {
   const key = cacheKey();
   if (!key) return;
   const saved = await Storage.getItem(key);
-  if (!saved) return;
+  // Signed out or switched accounts while reading.
+  if (!saved || key !== cacheKey()) return;
   try {
-    homeFeed().prefill(JSON.parse(saved) as Memo[]);
+    // The cache is the All Spaces timeline's, whichever Space is chosen by now.
+    feedFor({ state: "NORMAL" }).prefill(JSON.parse(saved) as Memo[]);
   } catch {
     // A damaged cache is ignored.
   }
@@ -381,4 +458,7 @@ export function resetMemos() {
     tagCounts.set({});
     tagsLoaded.set(false);
   });
+  tagsGeneration += 1;
+  writes.clear();
+  bases.clear();
 }

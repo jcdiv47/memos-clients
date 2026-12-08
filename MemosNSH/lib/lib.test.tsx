@@ -100,4 +100,6 @@ test("dates read relative while recent", () => {
   expect(relativeTime(new Date(Date.parse("2026-12-06T09:05:00")).toISOString(), now)).toBe("Yesterday 09:05");
   expect(relativeTime(new Date(Date.parse("2026-03-03T09:05:00")).toISOString(), now)).toBe("Mar 3");
   expect(relativeTime(new Date(Date.parse("2024-03-03T09:05:00")).toISOString(), now)).toBe("Mar 3, 2024");
+  // A server's clock ahead of the device's: later today reads as its time, never a negative age.
+  expect(relativeTime(new Date(now + 2 * 3600_000).toISOString(), now)).toBe("14:00");
 });

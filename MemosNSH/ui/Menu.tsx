@@ -14,7 +14,8 @@ import { pointer } from "./size";
 
 /** The surface every popup shares: menus, selects, popovers. */
 export const popupSurface = `min-w-48 rounded-(--radius) border border-border bg-popover p-1 shadow-lg shadow-shadow ${popupMotion.base}`;
-const sheetSurface = "rounded-t-(--radius-card) bg-popover px-2 pt-2 pb-[env(safe-area-inset-bottom)]";
+/** The surface of a popup shown as a sheet on phones: rounded at its top, clear of the home indicator. */
+export const sheetSurface = "rounded-t-(--radius-card) bg-popover px-2 pt-2 pb-[env(safe-area-inset-bottom)]";
 const popupProps = {
   popupStartingClass: popupMotion.starting,
   popupEndingClass: popupMotion.ending,

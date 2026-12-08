@@ -95,7 +95,7 @@ function Item(props: { entry: ToastEntry }) {
             content().action?.onPress();
             dismiss(props.entry.id);
           }}
-          class="rounded-(--radius-tight) px-2 py-1 hover:bg-hover active:bg-pressed transition-colors duration-120 focus-visible:outline-2 focus-visible:outline-ring"
+          class="rounded-(--radius-tight) px-2 py-1 hover:bg-hover active:bg-pressed transition-colors duration-120 ease-out motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-ring"
         >
           <Text class="text-sm font-semibold text-primary">{content().action?.label}</Text>
         </BaseButton>

@@ -124,7 +124,7 @@ export function Chip(props: { label: string; selected?: boolean; onPress?: () =>
       accessibilityLabel={`Tag ${props.label}`}
       testID={props.testID}
       hitSlop={pointer ? undefined : 8}
-      class={`${box} bg-primary-wash ${transition.press} hover:bg-primary-wash-strong active:scale-95 selected:bg-primary-wash-strong focus-visible:outline-2 focus-visible:outline-ring`}
+      class={`${box} bg-primary-wash ${transition.press} hover:bg-primary-wash-strong active:scale-95 motion-reduce:active:scale-100 selected:bg-primary-wash-strong focus-visible:outline-2 focus-visible:outline-ring`}
     >
       {text}
     </BaseButton>
@@ -153,7 +153,7 @@ export function Avatar(props: { name: string; src?: string | null; size?: "sm" |
       name={props.name}
       src={props.src ?? null}
       class={`overflow-hidden rounded-full ${size()}`}
-      imageClass="size-full transition-opacity duration-240"
+      imageClass="size-full transition-opacity duration-240 ease-move motion-reduce:transition-none"
       fallbackClass={`items-center justify-center bg-primary-wash ${text()} font-semibold text-primary`}
     />
   );

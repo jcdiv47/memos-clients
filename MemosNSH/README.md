@@ -13,6 +13,7 @@ this repository and shares its look (`theme.json` is the iOS app's asset colors)
 - Or keep memos **on this device** only, with no server.
 - Timeline with pinned memos first, paging, pull to refresh (iOS), a cached first page for fast launches.
 - Markdown rendering with `#tag` chips that open the tag's timeline and task boxes that check off in place.
+- Pictures attached to memos as thumbnails that open whole in a lightbox (fetched with the session's token).
 - Compose (inline with ⌘↩ on macOS, a page on iOS) with visibility, persisted drafts; edit, pin, archive / restore
   (with Undo), copy, delete (confirmed), comments.
 - Spaces (Memos 26.x): All Spaces or one Space, chosen in the sidebar (macOS) or the ⋯ menu (iOS) and kept per
@@ -51,6 +52,7 @@ To try it against a local server, follow "Running Against a Local Memos Server" 
 
 ## Not yet
 
-Compared with the SwiftUI app: attachment previews (files are listed by name and size), creating or moving memos
+Compared with the SwiftUI app: previews of files other than pictures (they are listed by name and size), uploading
+attachments, creating or moving memos
 between Spaces, Inbox, reactions, the activity Library,
 offline outbox, widgets, share extension, SSO, localization, Spotlight / Shortcuts.

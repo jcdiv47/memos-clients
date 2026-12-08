@@ -27,7 +27,8 @@ export function relativeTime(iso: string | undefined, now: number = Date.now()):
   const today = startOfDay(new Date(now));
   const day = startOfDay(date);
   const days = Math.round((today - day) / 86_400_000);
-  if (days === 0) return `${Math.floor(seconds / 3600)}h ago`;
+  // Later today (a clock ahead of this device's, a time set by hand): the time itself, never "-1h ago".
+  if (days === 0) return seconds > 0 ? `${Math.floor(seconds / 3600)}h ago` : clockTime(date);
   if (days === 1) return `Yesterday ${clockTime(date)}`;
   if (days > 1 && days < 7) return `${WEEKDAYS[date.getDay()]} ${clockTime(date)}`;
   const sameYear = date.getFullYear() === new Date(now).getFullYear();

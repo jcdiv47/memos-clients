@@ -7,14 +7,16 @@ import { fullTime } from "../lib/time";
 import { editingMemo, openTag, stopEditing } from "../nav";
 import { describe, memoByName, reloadMemo } from "../store/memos";
 import { account, backend } from "../store/session";
-import { Banner, Button, Card, Chip, duration, Empty, Icon, IconButton, Menu, pointer, SectionHeader, Separator, Skeleton, TextArea, toastError } from "../ui";
+import { spaceByName, spaceLabel } from "../store/spaces";
+import { Badge, Banner, Button, Card, Chip, duration, Empty, Icon, IconButton, Menu, pointer, SectionHeader, Separator, Skeleton, TextArea, toastError } from "../ui";
 import { Composer } from "./Composer";
 import { visibilityIcon, visibilityLabel } from "./visibility";
-import { MemoContent } from "./MemoContent";
+import { isOwn, MemoContent } from "./MemoContent";
 import { type MemoCommand, memoCommands, MemoMenuItems } from "./memoCommands";
 import { Attachments } from "./Attachments";
 
 function Comments(props: { memo: string }) {
+  const parent = () => memoByName(props.memo);
   const comments = resource(
     () => props.memo,
     async (name) => (await backend()?.listComments(name)) ?? [],
@@ -22,7 +24,12 @@ function Comments(props: { memo: string }) {
   const added = signal<Memo[]>([]);
   const draft = signal("");
   const sending = signal(false);
-  const all = () => [...(comments() ?? []), ...added()];
+  // Sent here, until the server's list holds them (a refetch would show them twice).
+  const all = () => {
+    const listed = comments() ?? [];
+    const names = new Set(listed.map((c) => c.name));
+    return [...listed, ...added().filter((c) => !names.has(c.name))];
+  };
 
   const send = async () => {
     const text = draft().trim();
@@ -30,7 +37,9 @@ function Comments(props: { memo: string }) {
     if (!text || sending() || !source) return;
     sending.set(true);
     try {
-      const comment = await source.createComment(props.memo, text);
+      // Whoever can see the memo can see its comments.
+      const memo = parent();
+      const comment = await source.createComment(memo ?? { name: props.memo, visibility: "PRIVATE" }, text);
       batch(() => {
         added.update((list) => [...list, comment]);
         draft.set("");
@@ -68,7 +77,7 @@ function Comments(props: { memo: string }) {
               <Text class="text-xs text-muted-foreground">
                 {(comment().creator ?? "").replace("users/", "")} · {fullTime(comment().createTime)}
               </Text>
-              <MemoContent memo={comment().name} content={comment().content} selectable />
+              <MemoContent memo={comment().name} content={comment().content} selectable readOnly />
             </View>
           );
         }}
@@ -96,13 +105,14 @@ function Comments(props: { memo: string }) {
 
 /** The commands of an open memo on the desktop: pin and edit at hand, the rest in its menu, and a way to close it.
  * Their shortcuts are bound while it shows. */
-export function MemoActions(props: { memo: Memo; onClose: () => void }) {
+export function MemoActions(props: { memo: Memo; onClose: () => void; /** The fold chevron (in place in the timeline). */ collapsible?: boolean }) {
   const commands = () => memoCommands(props.memo);
   const run = (id: MemoCommand["id"]) => commands().find((c) => c.id === id)?.run();
-  keymap.bind("mod+e", () => run("edit"));
-  keymap.bind("mod+shift+p", () => run("pin"));
+  // Not while typing (a comment, the composer): those keys belong to the text there.
+  keymap.bind("mod+e", () => run("edit"), { when: "notEditing" });
+  keymap.bind("mod+shift+p", () => run("pin"), { when: "notEditing" });
   keymap.bind("mod+shift+c", () => run("copy"), { when: "notEditing" });
-  keymap.bind("mod+shift+a", () => run("archive"));
+  keymap.bind("mod+shift+a", () => run("archive"), { when: "notEditing" });
   keymap.bind("mod+backspace", () => run("delete"), { when: "notEditing" });
   const has = (id: MemoCommand["id"]) => commands().some((c) => c.id === id);
   return (
@@ -129,7 +139,9 @@ export function MemoActions(props: { memo: Memo; onClose: () => void }) {
       <Menu trigger={<IconButton icon="ellipsis" label="More actions" size="sm" hasPopup tooltip={false} testID="open-memo-more" />}>
         <MemoMenuItems memo={props.memo} shortcuts />
       </Menu>
-      <IconButton icon="chevron-up" label="Collapse" shortcut="Esc" size="sm" onPress={props.onClose} testID="open-memo-close" />
+      <If when={props.collapsible !== false}>
+        <IconButton icon="chevron-up" label="Collapse" shortcut="Esc" size="sm" onPress={props.onClose} testID="open-memo-close" />
+      </If>
     </View>
   );
 }
@@ -175,9 +187,11 @@ export function MemoDetail(props: { name: string; variant: "page" | "inline" }) 
   const memo = () => memoByName(props.name);
   const missing = signal<string | null>(null);
   // Opened from a link before any timeline loaded it.
-  if (!memo()) {
+  const load = () => {
+    missing.set(null);
     reloadMemo(props.name).catch((error) => missing.set(describe(error)));
-  }
+  };
+  if (!memo()) load();
   const fade = createMotion({ enter: { keyframes: { opacity: [0, 1] }, duration: duration.base, easing: "easeOut" } });
   const editing = () => pointer && editingMemo() === props.name;
   const server = () => account()?.kind === "server";
@@ -188,7 +202,12 @@ export function MemoDetail(props: { name: string; variant: "page" | "inline" }) 
       when={memo()}
       else={
         <If when={missing()} else={<View class="gap-3 p-6"><Skeleton class="h-4 w-1/3" /><Skeleton class="h-4 w-full" /></View>}>
-          <Empty icon="sticky-note" title="This memo isn’t available" description={missing() ?? undefined} />
+          <Empty
+            icon="sticky-note"
+            title="This memo isn’t available"
+            description={missing() ?? undefined}
+            action={<Button label="Try again" variant="secondary" onPress={load} />}
+          />
         </If>
       }
     >
@@ -196,6 +215,12 @@ export function MemoDetail(props: { name: string; variant: "page" | "inline" }) 
         <View class={inline ? "gap-4" : "gap-5"} style={fade.style}>
           <If when={!inline}>
             <View class="flex-row flex-wrap items-center gap-x-3 gap-y-1">
+              <If when={!isOwn(m())}>
+                <View class="flex-row items-center gap-1">
+                  <Icon name="user-round" size={12} tone="muted" />
+                  <Text class="text-sm font-medium text-foreground">{m().creator.replace(/^users\//, "")}</Text>
+                </View>
+              </If>
               <Text class="text-sm text-muted-foreground tabular-nums">{fullTime(m().displayTime ?? m().createTime)}</Text>
               <If when={server()}>
                 <View class="flex-row items-center gap-1">
@@ -208,6 +233,9 @@ export function MemoDetail(props: { name: string; variant: "page" | "inline" }) 
                   <Icon name="pin" size={12} tone="primary" />
                   <Text class="text-sm text-primary">Pinned</Text>
                 </View>
+              </If>
+              <If when={spaceByName(m().space)}>
+                <Badge label={spaceLabel(spaceByName(m().space))} />
               </If>
               <If when={m().state === "ARCHIVED"}>
                 <View class="flex-row items-center gap-1">
@@ -222,11 +250,11 @@ export function MemoDetail(props: { name: string; variant: "page" | "inline" }) 
             else={
               inline ? (
                 <BoundedText>
-                  <MemoContent memo={m().name} content={m().content} selectable />
+                  <MemoContent memo={m().name} content={m().content} selectable readOnly={!isOwn(m())} />
                 </BoundedText>
               ) : (
                 <Card class="px-5 py-4">
-                  <MemoContent memo={m().name} content={m().content} selectable />
+                  <MemoContent memo={m().name} content={m().content} selectable readOnly={!isOwn(m())} />
                 </Card>
               )
             }

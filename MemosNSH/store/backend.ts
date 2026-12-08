@@ -26,7 +26,8 @@ export interface Backend {
   deleteMemo(name: string): Promise<void>;
   /** A memo's comments, oldest first. Empty on the device, which has no comments. */
   listComments(name: string): Promise<Memo[]>;
-  createComment(name: string, content: string): Promise<Memo>;
+  /** Comments on `parent`, seen by whoever sees it: its visibility, and its Space (a Space's audience needs one). */
+  createComment(parent: Pick<Memo, "name" | "visibility" | "space">, content: string): Promise<Memo>;
   /** How many of the user's memos carry each tag (in `space` when given). */
   tagCounts(space?: string): Promise<Record<string, number>>;
   /** The Spaces the user belongs to. None on the device. */
@@ -114,11 +115,11 @@ export class ServerBackend implements Backend {
     return (response.comments ?? []).map(normalizeMemo).sort((a, b) => memoTime(a).localeCompare(memoTime(b)));
   }
 
-  async createComment(name: string, content: string): Promise<Memo> {
+  async createComment(parent: Pick<Memo, "name" | "visibility" | "space">, content: string): Promise<Memo> {
     return normalizeMemo(
       await this.client.call<Memo>("MemoService/CreateMemoComment", {
-        parent: name,
-        comment: { content, visibility: "PRIVATE", state: "NORMAL" },
+        parent: parent.name,
+        comment: { content, visibility: parent.visibility, state: "NORMAL", ...(parent.space ? { space: parent.space } : {}) },
       }),
     );
   }
@@ -184,9 +185,10 @@ export class LocalBackend implements Backend {
   }
 
   private async save(memos: Memo[]): Promise<void> {
-    this.memos = memos;
     try {
       await Storage.setItem(LOCAL_LIBRARY_KEY, JSON.stringify(memos));
+      // Only what the device kept: a refused write leaves the library as it was.
+      this.memos = memos;
     } catch (error) {
       const code = (error as { code?: string }).code;
       if (code === "ERR_NSH_QUOTA_EXCEEDED") {

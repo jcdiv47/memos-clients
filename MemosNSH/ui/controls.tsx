@@ -3,6 +3,7 @@
 import { Text, View } from "nsh";
 import { Select as BaseSelect, Switch as BaseSwitch } from "nsh/base";
 import { Icon, type IconName } from "./Icon";
+import { sheetSurface } from "./Menu";
 import { popupMotion } from "./motion";
 import { pointer } from "./size";
 
@@ -69,7 +70,7 @@ export function Select<T extends string>(props: {
       disabled={props.disabled}
       testID={props.testID}
       offset={4}
-      popupClass={`min-w-44 rounded-(--radius) border border-border bg-popover p-1 shadow-lg shadow-shadow ${popupMotion.base}`}
+      popupClass={pointer ? `min-w-44 rounded-(--radius) border border-border bg-popover p-1 shadow-lg shadow-shadow ${popupMotion.base}` : sheetSurface}
       popupStartingClass={popupMotion.starting}
       popupEndingClass={popupMotion.ending}
       backdropClass="bg-scrim"
@@ -92,7 +93,7 @@ export function Select<T extends string>(props: {
       }}
       trigger={
         <View
-          class={`flex-row items-center gap-1.5 rounded-(--radius) transition-colors duration-120 focus-visible:outline-2 focus-visible:outline-ring ${
+          class={`flex-row items-center gap-1.5 rounded-(--radius) transition-colors duration-120 ease-out motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-ring ${
             ghost() ? "px-2 hover:bg-hover active:bg-pressed" : "border border-input bg-card px-2.5 hover:bg-hover"
           } ${pointer ? "min-h-8" : "min-h-11"} ${props.class ?? ""}`}
         >

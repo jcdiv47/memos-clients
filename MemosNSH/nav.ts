@@ -13,7 +13,9 @@ export type Destination =
   | { kind: "tag"; tag: string }
   | { kind: "search" }
   | { kind: "settings" }
-  | { kind: "gallery" };
+  | { kind: "gallery" }
+  /** One memo on a page of its own (a `memos://memo/…` link, which may name a memo no timeline shows). */
+  | { kind: "memo"; memo: string };
 
 /** A page of the phone's stack. */
 export type Route =
@@ -54,8 +56,14 @@ export const searchQuery = () => searchText();
 export const setSearchQuery = (text: string) => searchText.set(text);
 
 function sameDestination(a: Destination, b: Destination): boolean {
-  return a.kind === b.kind && (a.kind !== "tag" || a.tag === (b as { tag: string }).tag);
+  if (a.kind !== b.kind) return false;
+  if (a.kind === "tag") return a.tag === (b as { tag: string }).tag;
+  if (a.kind === "memo") return a.memo === (b as { memo: string }).memo;
+  return true;
 }
+
+/** Where the desktop's memo page goes back to. */
+let beforeMemoPage: Destination = { kind: "home" };
 
 /** Shows a destination of the sidebar (desktop) or pushes its page (phone). */
 export function go(to: Destination) {
@@ -83,9 +91,29 @@ export function go(to: Destination) {
     case "search":
       nav.push({ name: "search" });
       return;
+    case "memo":
+      nav.push({ name: "memo", memo: to.memo });
+      return;
     default:
       return;
   }
+}
+
+/** Shows a memo wherever the user is (a link): on a page of its own on the desktop, pushed on phones. */
+export function showMemo(name: string) {
+  if (!pointer) {
+    nav.push({ name: "memo", memo: name });
+    return;
+  }
+  const here = untracked(destination);
+  if (here.kind === "memo" && here.memo === name) return;
+  if (here.kind !== "memo") beforeMemoPage = here;
+  go({ kind: "memo", memo: name });
+}
+
+/** Leaves the desktop's memo page for where the user was. */
+export function leaveMemoPage() {
+  if (untracked(destination).kind === "memo") go(beforeMemoPage);
 }
 
 /** Opens a memo: in place in the timeline (desktop) or on its page (phone). */
@@ -100,8 +128,12 @@ export function openMemo(name: string) {
   } else nav.push({ name: "memo", memo: name });
 }
 
-/** Closes the open memo (desktop). */
+/** Closes the open memo (desktop): folds it in the timeline, or leaves its page. */
 export function closeMemo() {
+  if (pointer && untracked(destination).kind === "memo") {
+    leaveMemoPage();
+    return;
+  }
   if (pointer && untracked(opened)) glideNextLayout();
   batch(() => {
     opened.set(null);
@@ -139,6 +171,8 @@ export function search(query?: string) {
   if (pointer) {
     batch(() => {
       destinationSignal.set({ kind: "search" });
+      opened.set(null);
+      editing.set(null);
       if (query !== undefined) searchText.set(query);
       searchRequests.update((n) => n + 1);
     });

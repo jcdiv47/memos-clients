@@ -8,6 +8,8 @@ import { account, backend } from "./session";
 const list = signal<Space[]>([]);
 const loaded = signal(false);
 const selected = signal<string | null>(null);
+/** Bumped by every choice the user (or a link) makes, so a load that ends later does not undo it. */
+let choices = 0;
 
 /** The user's Spaces, as the server lists them (tracked). Empty on the device and on servers without Spaces. */
 export const spaces = () => list();
@@ -43,6 +45,7 @@ export async function loadSpaces(): Promise<void> {
     });
     return;
   }
+  const choicesBefore = choices;
   const saved = await Storage.getItem(storageKey);
   let fetched: Space[] = [];
   try {
@@ -53,13 +56,16 @@ export async function loadSpaces(): Promise<void> {
   if (storageKey !== key()) return;
   batch(() => {
     list.set(fetched);
-    selected.set(saved && fetched.some((s) => s.name === saved) ? saved : null);
+    // A Space chosen while the list loaded (a `memos://space/…` link) wins over the saved one.
+    const wanted = choices !== choicesBefore ? untracked(selected) : saved;
+    selected.set(wanted && fetched.some((s) => s.name === wanted) ? wanted : null);
     loaded.set(true);
   });
 }
 
 /** Shows `name`'s memos in the timelines, or every Space's with null. */
 export function selectSpace(name: string | null) {
+  choices += 1;
   if (untracked(selectedSpace) === name) return;
   selected.set(name);
   const storageKey = key();

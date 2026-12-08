@@ -3,14 +3,15 @@
 
 import { cleanup, effect, type InputRef, keymap, signal, Storage, Text, untracked, View } from "nsh";
 import type { Memo, Visibility } from "../api/types";
-import { createMemo, describe, editContent, setVisibility } from "../store/memos";
-import { account } from "../store/session";
+import { createMemo, describe, updateMemo } from "../store/memos";
+import { account, accountKey } from "../store/session";
 import { defaultVisibility } from "../store/settings";
-import { Button, glideNextLayout, pointer, Select, type SelectOption, TextArea, toastError } from "../ui";
+import { Badge, Button, glideNextLayout, pointer, Select, type SelectOption, TextArea, toastError } from "../ui";
 import { selectedSpace, spaceByName, spaceLabel } from "../store/spaces";
 import { initialVisibility, visibilityIcon, visibilityLabel } from "./visibility";
 
-const DRAFT_KEY = "draft";
+/** A new memo's draft, kept per account: one account's half-written thought never shows in another's composer. */
+const draftKey = () => `draft.${untracked(accountKey) ?? "none"}`;
 
 const visibilityDescriptions: Record<Visibility, string> = {
   PRIVATE: "Only you",
@@ -50,8 +51,9 @@ export function Composer(props: ComposerProps) {
   let input: InputRef | undefined;
 
   // A new memo's text survives quitting the app.
+  const draftStorage = draftKey();
   if (!editing) {
-    void Storage.getItem(DRAFT_KEY).then((saved) => {
+    void Storage.getItem(draftStorage).then((saved) => {
       if (saved && !untracked(draft)) draft.set(saved);
     });
   }
@@ -60,8 +62,8 @@ export function Composer(props: ComposerProps) {
     if (editing) return;
     clearTimeout(draftTimer);
     draftTimer = setTimeout(() => {
-      if (text) void Storage.setItem(DRAFT_KEY, text);
-      else void Storage.removeItem(DRAFT_KEY);
+      if (text) void Storage.setItem(draftStorage, text);
+      else void Storage.removeItem(draftStorage);
     }, 400);
   };
 
@@ -86,13 +88,18 @@ export function Composer(props: ComposerProps) {
     try {
       let saved: Memo;
       if (editing) {
-        saved = await editContent(editing, draft());
-        if (visibility() !== editing.visibility) saved = await setVisibility(saved, visibility());
+        // One write for what changed: the text, who can see it, or both.
+        const patch: { content?: string; visibility?: Visibility } = {};
+        if (draft().trim() !== editing.content.trim()) patch.content = draft().trim();
+        if (visibility() !== editing.visibility) patch.visibility = visibility();
+        saved = await updateMemo(editing.name, patch);
       } else {
-        glideNextLayout();
-        saved = await createMemo(draft(), visibility(), space);
+        // A draft write still waiting would bring the saved text back as a draft.
+        clearTimeout(draftTimer);
+        saved = await createMemo(draft(), visibility(), space, glideNextLayout);
+        clearTimeout(draftTimer);
         draft.set("");
-        void Storage.removeItem(DRAFT_KEY);
+        void Storage.removeItem(draftStorage);
       }
       props.onDone?.(saved);
     } catch (error) {
@@ -126,7 +133,7 @@ export function Composer(props: ComposerProps) {
 
   return (
     <View
-      class={`gap-2 ${inline ? `rounded-(--radius-card) border bg-card p-3 transition-colors duration-120 ${focused() ? "border-ring" : "border-border"}` : "flex-1"}`}
+      class={`gap-2 ${inline ? `rounded-(--radius-card) border bg-card p-3 transition-colors duration-120 ease-out motion-reduce:transition-none ${focused() ? "border-ring" : "border-border"}` : "flex-1"}`}
     >
       <TextArea
         ref={(node) => (input = node)}
@@ -162,9 +169,11 @@ export function Composer(props: ComposerProps) {
           />
         </If>
         <If when={space}>
-          <Text class="truncate text-xs text-muted-foreground" accessibilityLabel={`In ${spaceLabel(spaceByName(space))}`}>
-            {spaceLabel(spaceByName(space))}
-          </Text>
+          {/* Where the memo goes: the Space the timeline shows. */}
+          <View accessibilityLabel={`In ${spaceLabel(spaceByName(space))}`} class="shrink">
+            {/* A Space's emoji is its icon; without one, the people glyph. */}
+            <Badge icon={spaceByName(space)?.icon?.emoji ? undefined : "users-round"} label={spaceLabel(spaceByName(space))} />
+          </View>
         </If>
         <View class="flex-1" />
         <If when={pointer}>

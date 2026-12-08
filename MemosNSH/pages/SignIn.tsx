@@ -29,6 +29,8 @@ export function SignIn() {
   const tokenError = () => (tried() && method() === "token" && !token().trim() ? "Paste an access token from Settings → My Account." : null);
 
   const submit = async () => {
+    // Return pressed again while signing in.
+    if (working()) return;
     tried.set(true);
     failure.set(null);
     if (serverError()) return serverField?.focus();
@@ -52,7 +54,7 @@ export function SignIn() {
 
   return (
     <Scroll
-      class="flex-1 bg-background"
+      class="flex-1 bg-background pb-[env(keyboard-inset-height)]"
       contentClass="grow items-center justify-center px-6 py-10"
       contentStyle={{ paddingTop: safeArea().top + 40, paddingBottom: safeArea().bottom + 40 }}
       keyboardShouldPersistTaps="handled"

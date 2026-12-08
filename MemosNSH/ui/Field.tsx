@@ -100,7 +100,7 @@ export function SearchField(props: {
           accessibilityLabel="Clear search"
           onPress={() => props.onChange("")}
           hitSlop={8}
-          class="size-5 items-center justify-center rounded-full bg-faint/30 hover:bg-faint/45 active:bg-faint/60 transition-colors duration-120 focus-visible:outline-2 focus-visible:outline-ring"
+          class="size-5 items-center justify-center rounded-full bg-faint/30 hover:bg-faint/45 active:bg-faint/60 transition-colors duration-120 ease-out motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-ring"
         >
           <Icon name="x" size={12} tone="muted" />
         </BaseButton>

@@ -139,7 +139,7 @@ export function IconButton(props: IconButtonProps) {
       class={`items-center justify-center rounded-(--radius) ${dims().square} ${surfaces[variant()]} ${transition.press} active:scale-95 motion-reduce:active:scale-100 disabled:opacity-40 ${focusRing} ${props.selected || props.expanded ? "bg-pressed" : ""} ${props.class ?? ""}`}
     >
       <If when={props.loading} else={<Icon name={props.icon} size={dims().icon} tone={props.tone ?? (props.selected ? "primary" : iconTones[variant()])} />}>
-        <Spinner size={dims().icon} />
+        <Spinner size={dims().icon} tone={props.tone ?? iconTones[variant()]} label={props.label} />
       </If>
     </BaseButton>
   );

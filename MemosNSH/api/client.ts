@@ -226,7 +226,13 @@ export class MemosClient {
     } catch (error) {
       if (error instanceof ApiError && error.code === "unauthenticated" && this.session.refreshToken) {
         const refreshed = await this.refresh(token);
-        return this.send<T>(method, body, refreshed, signal);
+        try {
+          return await this.send<T>(method, body, refreshed, signal);
+        } catch (retryError) {
+          // A fresh token refused too: the session is over.
+          if (retryError instanceof ApiError && retryError.code === "unauthenticated") this.expire();
+          throw retryError;
+        }
       }
       if (error instanceof ApiError && error.code === "unauthenticated") this.expire();
       throw error;
@@ -237,6 +243,17 @@ export class MemosClient {
   resolve(path: string): string {
     if (/^[a-z]+:/i.test(path)) return path;
     return `${this.session.server}${path.startsWith("/") ? "" : "/"}${path}`;
+  }
+
+  /** GETs a file of the server (an attachment) with the session's token, refreshing it once if the server refuses it. */
+  async fetchFile(url: string): Promise<Response> {
+    const token = await this.validAccessToken();
+    const response = await fetch(url, { headers: this.headers(token) });
+    if (response.status !== 401 || !this.session.refreshToken) return response;
+    const refreshed = await this.refresh(token);
+    const retried = await fetch(url, { headers: this.headers(refreshed) });
+    if (retried.status === 401) this.expire();
+    return retried;
   }
 
   /** The bearer header for requests outside Connect, such as attachment files. */
@@ -268,8 +285,7 @@ export class MemosClient {
     const v1 = this.session.dialect === "v1";
     const response = await post(this.endpoint(method), v1 ? toV1Request(method, body) : body, this.headers(token), signal);
     if (!response.ok) throw await connectError(response);
-    const text = await response.text();
-    const json = (text ? JSON.parse(text) : {}) as Record<string, unknown>;
+    const json = await parseJson(response);
     return (v1 ? fromV1Response(method, json) : json) as T;
   }
 
@@ -306,7 +322,7 @@ export class MemosClient {
       }
       throw error;
     }
-    const raw = (await response.json()) as Record<string, unknown>;
+    const raw = await parseJson(response);
     const json = this.session.dialect === "v1" ? fromV1Response("AuthService/RefreshToken", raw) : raw;
     const rotated = refreshCookie(response.headers);
     this.session = {
@@ -321,6 +337,16 @@ export class MemosClient {
 
   private expire() {
     this.options.onSessionChange?.(null);
+  }
+}
+
+/** A successful answer's JSON; a page that is not (a proxy's or a captive portal's) as an error the user can act on. */
+async function parseJson(response: Response): Promise<Record<string, unknown>> {
+  const text = await response.text();
+  try {
+    return (text ? JSON.parse(text) : {}) as Record<string, unknown>;
+  } catch {
+    throw new ApiError("unavailable", "The server answered with something other than Memos. Check the address.", response.status);
   }
 }
 
@@ -348,12 +374,14 @@ export async function signInWithPassword(
     }
     throw error;
   }
-  const raw = (await response.json()) as Record<string, unknown>;
+  const raw = await parseJson(response);
   const json = dialect === "v1" ? fromV1Response(method, raw) : raw;
+  const user = json.user as User | undefined;
+  if (!user?.name || !json.accessToken) throw new ApiError("unknown", "The server signed you in but sent no session. Try again.");
   return {
     server,
     dialect,
-    user: json.user as User,
+    user,
     accessToken: String(json.accessToken ?? ""),
     accessTokenExpiry: parseExpiry(json.accessTokenExpireTime),
     refreshToken: refreshCookie(response.headers),
@@ -371,7 +399,7 @@ export async function signInWithToken(server: string, dialect: Dialect, token: s
     if (error.code === "unauthenticated") throw new ApiError(error.code, "The server didn’t accept the token.", error.status);
     throw error;
   }
-  const json = (await response.json()) as { user?: User };
+  const json = (await parseJson(response)) as { user?: User };
   if (!json.user?.name) throw new ApiError("unauthenticated", "The server didn’t accept the token.");
   return { server, dialect, user: json.user, accessToken: trimmed, accessTokenExpiry: null, refreshToken: null };
 }

@@ -1,7 +1,7 @@
 // Who the app is signed in as, and where its memos live. The account's signal stays private: pages read it through
 // `account()` and change it through `signIn`, `useOnDevice` and `signOut`.
 
-import { signal, Storage } from "nsh";
+import { batch, signal, Storage } from "nsh";
 import {
   detectDialect,
   MemosClient,
@@ -27,6 +27,14 @@ let local: LocalBackend | null = null;
 
 /** The current account, or null while signed out (tracked where it is read). */
 export const account = () => current();
+
+/** A key for what belongs to one account on this device (drafts, the chosen Space): the server and user, or
+ * "local" (tracked). */
+export function accountKey(): string | null {
+  const a = current();
+  if (!a) return null;
+  return a.kind === "server" ? `${a.session.server}|${a.session.user.name}` : "local";
+}
 
 /** Whether the saved account has been read from the device (tracked). */
 export const isRestored = () => restored();
@@ -64,15 +72,21 @@ function connect(session: Session) {
       }
     },
   });
-  backendSignal.set(new ServerBackend(client));
-  current.set({ kind: "server", session });
+  const source = new ServerBackend(client);
+  batch(() => {
+    backendSignal.set(source);
+    current.set({ kind: "server", session });
+  });
 }
 
 function useLocal() {
   client = null;
   local ??= new LocalBackend();
-  backendSignal.set(local);
-  current.set({ kind: "local" });
+  const source = local;
+  batch(() => {
+    backendSignal.set(source);
+    current.set({ kind: "local" });
+  });
 }
 
 let restoring: Promise<void> | null = null;
@@ -127,8 +141,10 @@ export async function useOnDevice(): Promise<void> {
 
 async function endSession() {
   client = null;
-  backendSignal.set(null);
-  current.set(null);
+  batch(() => {
+    backendSignal.set(null);
+    current.set(null);
+  });
   await Promise.all([Storage.removeItem(SESSION_KEY), Storage.removeItem(MODE_KEY)]);
 }
 
@@ -152,7 +168,7 @@ export function resolveUrl(path: string): string {
   return client ? client.resolve(path) : path;
 }
 
-/** The bearer header of the session, for files fetched outside the API. */
-export async function authorizationHeaders(): Promise<Record<string, string>> {
-  return client ? client.authorization() : {};
+/** GETs a file of the server with the session's token (refreshed once if refused). */
+export function fetchFile(url: string): Promise<Response> {
+  return client ? client.fetchFile(url) : fetch(url);
 }
