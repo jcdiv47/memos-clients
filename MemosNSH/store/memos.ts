@@ -6,7 +6,7 @@
 // shows at once and is rolled back if the backend refuses it.
 
 import { batch, computed, signal, Storage, untracked } from "nsh";
-import { ApiError, type Memo, type MemoPatch, type MemoQuery, type Visibility } from "../api/types";
+import { ApiError, type Attachment, type Memo, type MemoPatch, type MemoQuery, type Visibility } from "../api/types";
 import { extractTags, setTask } from "../lib/markdown";
 import { type Backend, compareMemos, matchesQuery } from "./backend";
 import { account, backend } from "./session";
@@ -242,25 +242,44 @@ function includeEverywhere(memo: Memo) {
   for (const feed of feeds.values()) feed.include(memo);
 }
 
-/** Creates a memo (in `space` when given); resolves with it once the backend has it. */
+/** Creates a memo (in `space` when given, with uploaded `attachments`); resolves with it once the backend has it. */
 export async function createMemo(
   content: string,
   visibility: Visibility,
-  space?: string,
-  /** Runs right before the memo joins the timelines (to animate its arrival). */
-  beforeInsert?: () => void,
+  options: {
+    space?: string;
+    attachments?: Attachment[];
+    /** Runs right before the memo joins the timelines (to animate its arrival). */
+    beforeInsert?: () => void;
+  } = {},
 ): Promise<Memo> {
   const trimmed = content.trim();
-  if (!trimmed) throw new ApiError("invalid_argument", "Write something first.");
-  const memo = await requireBackend().createMemo({ content: trimmed, visibility, space });
+  const files = options.attachments ?? [];
+  if (!trimmed && files.length === 0) throw new ApiError("invalid_argument", "Write something first.");
+  const memo = await requireBackend().createMemo({ content: trimmed, visibility, space: options.space, attachments: files });
   const withTags = memo.tags?.length ? memo : { ...memo, tags: extractTags(memo.content) };
-  beforeInsert?.();
+  const complete = withTags.attachments?.length || files.length === 0 ? withTags : { ...withTags, attachments: files };
+  options.beforeInsert?.();
   batch(() => {
-    put([withTags]);
-    includeEverywhere(withTags);
+    put([complete]);
+    includeEverywhere(complete);
   });
   void refreshTags();
-  return withTags;
+  return complete;
+}
+
+/** Sets a memo's files to exactly `attachments`, at once and then on the backend; rolls back if it refuses. */
+export async function setAttachments(name: string, attachments: Attachment[]): Promise<void> {
+  const before = untracked(() => byName()[name]);
+  if (!before) throw new ApiError("not_found", "This memo no longer exists.");
+  put([{ ...before, attachments }]);
+  try {
+    await requireBackend().setAttachments(name, attachments);
+  } catch (error) {
+    const latest = untracked(() => byName()[name]);
+    if (latest) put([{ ...latest, attachments: before.attachments }]);
+    throw error;
+  }
 }
 
 /** For each memo and field, the newest write the user made: an older write's answer never overwrites it. */

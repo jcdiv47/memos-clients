@@ -172,3 +172,8 @@ export function resolveUrl(path: string): string {
 export function fetchFile(url: string): Promise<Response> {
   return client ? client.fetchFile(url) : fetch(url);
 }
+
+/** The session's bearer header, for a web view loading a file of the server. */
+export async function fileHeaders(): Promise<Record<string, string>> {
+  return client ? client.authorization() : {};
+}

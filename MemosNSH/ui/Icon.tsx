@@ -4,7 +4,7 @@ import { icons, type IconName } from "./icons";
 export type { IconName };
 
 /** What an icon's color means. */
-export type IconTone = "default" | "muted" | "faint" | "primary" | "destructive" | "onPrimary" | "onDestructive" | "inverse";
+export type IconTone = "default" | "muted" | "faint" | "primary" | "destructive" | "onPrimary" | "onDestructive" | "inverse" | "inverseInk";
 
 const tints: Record<IconTone, string> = {
   default: "tint-foreground",
@@ -16,6 +16,8 @@ const tints: Record<IconTone, string> = {
   onDestructive: "tint-destructive-foreground",
   /** On the lightbox's dark ground, in either appearance. */
   inverse: "tint-lightbox-foreground",
+  /** On an ink-colored fill (the remove button's dot): the paper's color. */
+  inverseInk: "tint-background",
 };
 
 /**

@@ -127,6 +127,15 @@ export interface NewMemo {
   visibility: Visibility;
   /** The Space it goes into. */
   space?: string;
+  /** Files uploaded for it (`Backend.uploadAttachment`). */
+  attachments?: Attachment[];
+}
+
+/** A file to upload: its name, media type and bytes. */
+export interface Upload {
+  filename: string;
+  type: string;
+  bytes: Uint8Array;
 }
 
 /** A failure the UI can explain, by `code`. */

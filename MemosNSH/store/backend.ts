@@ -3,8 +3,10 @@
 
 import { Storage } from "nsh";
 import type { MemosClient } from "../api/client";
+import { Buffer } from "buffer";
 import {
   ApiError,
+  type Attachment,
   type Memo,
   type MemoPage,
   type MemoPatch,
@@ -12,6 +14,7 @@ import {
   type NewMemo,
   memoTime,
   type Space,
+  type Upload,
 } from "../api/types";
 import { extractTags, matchesTag } from "../lib/markdown";
 
@@ -32,6 +35,12 @@ export interface Backend {
   tagCounts(space?: string): Promise<Record<string, number>>;
   /** The Spaces the user belongs to. None on the device. */
   listSpaces(): Promise<Space[]>;
+  /** Stores a file on its own, to attach to a memo (`NewMemo.attachments`, `setAttachments`). */
+  uploadAttachment(upload: Upload): Promise<Attachment>;
+  /** Forgets a file uploaded but never attached. */
+  deleteAttachment(name: string): Promise<void>;
+  /** Sets a memo's files to exactly `attachments`. */
+  setAttachments(memo: string, attachments: Attachment[]): Promise<void>;
 }
 
 export const PAGE_SIZE = 30;
@@ -92,7 +101,13 @@ export class ServerBackend implements Backend {
   async createMemo(memo: NewMemo): Promise<Memo> {
     return normalizeMemo(
       await this.client.call<Memo>("MemoService/CreateMemo", {
-        memo: { content: memo.content, visibility: memo.visibility, state: "NORMAL", ...(memo.space ? { space: memo.space } : {}) },
+        memo: {
+          content: memo.content,
+          visibility: memo.visibility,
+          state: "NORMAL",
+          ...(memo.space ? { space: memo.space } : {}),
+          ...(memo.attachments?.length ? { attachments: memo.attachments.map((a) => ({ name: a.name })) } : {}),
+        },
       }),
     );
   }
@@ -130,6 +145,21 @@ export class ServerBackend implements Backend {
       ...(space ? { filter: `space == ${celString(space)}` } : {}),
     });
     return stats.tagCounts ?? {};
+  }
+
+  async uploadAttachment(upload: Upload): Promise<Attachment> {
+    // Connect's JSON carries bytes as base64.
+    return this.client.call<Attachment>("AttachmentService/CreateAttachment", {
+      attachment: { filename: upload.filename, type: upload.type || "application/octet-stream", content: Buffer.from(upload.bytes).toString("base64") },
+    });
+  }
+
+  async deleteAttachment(name: string): Promise<void> {
+    await this.client.call("AttachmentService/DeleteAttachment", { name });
+  }
+
+  async setAttachments(memo: string, attachments: Attachment[]): Promise<void> {
+    await this.client.call("MemoService/SetMemoAttachments", { name: memo, attachments: attachments.map((a) => ({ name: a.name })) });
   }
 
   async listSpaces(): Promise<Space[]> {
@@ -257,6 +287,16 @@ export class LocalBackend implements Backend {
 
   async listSpaces(): Promise<Space[]> {
     return [];
+  }
+
+  async uploadAttachment(): Promise<Attachment> {
+    throw new ApiError("unimplemented", "Files need a server: memos on this device keep their text only.");
+  }
+
+  async deleteAttachment(): Promise<void> {}
+
+  async setAttachments(): Promise<void> {
+    throw new ApiError("unimplemented", "Files need a server: memos on this device keep their text only.");
   }
 
   async tagCounts(): Promise<Record<string, number>> {

@@ -1,4 +1,5 @@
 import type { InputRef, ViewRef } from "nsh";
+import type { PasteEvent } from "nsh/types";
 import { signal, Text, View } from "nsh";
 import { Button as BaseButton, Input } from "nsh/base";
 import { Icon } from "./Icon";
@@ -130,6 +131,8 @@ export function TextArea(props: {
   testID?: string;
   /** Grows with its text up to this height in points, then scrolls (a height the caller measures from the window). */
   maxHeight?: number;
+  /** What the user pasted: its text still goes in; pictures and files are the caller's (`files`). */
+  onPaste?: (e: PasteEvent) => void;
   /** Layout only: flex, min and max heights. */
   class?: string;
 }) {
@@ -144,6 +147,8 @@ export function TextArea(props: {
       submitBehavior={props.submitBehavior ?? "newline"}
       onFocus={props.onFocus}
       onBlur={props.onBlur}
+      onPaste={props.onPaste}
+      pasteMaxSize={32 * 1024 * 1024}
       autoFocus={props.autoFocus}
       placeholder={props.placeholder}
       accessibilityLabel={props.label}

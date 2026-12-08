@@ -4,7 +4,7 @@
 import { createMotion, effect, mount, platform, untracked, UrlScheme, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { compose, go, openTag, resetNavigation, search, showMemo } from "./nav";
-import { closePictureViewer, PictureViewer } from "./components/Attachments";
+import { closePictureViewer, DocumentViewerHost, PictureViewer } from "./components/Attachments";
 import { SignIn } from "./pages/SignIn";
 import { prefillFromCache, resetMemos } from "./store/memos";
 import { resetFiles } from "./store/files";
@@ -113,6 +113,7 @@ function App() {
         </If>
       </If>
       <PictureViewer />
+      <DocumentViewerHost />
       <Toaster />
     </View>
   );

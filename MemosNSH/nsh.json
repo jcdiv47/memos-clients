@@ -74,5 +74,39 @@
       },
       "LSApplicationCategoryType": "public.app-category.productivity"
     }
+  },
+  "capabilities": {
+    "network": {
+      "hosts": [
+        "*"
+      ]
+    },
+    "webview": {
+      "hosts": [
+        "*"
+      ]
+    },
+    "openUrl": true,
+    "clipboard": true,
+    "picker": true,
+    "statusBar": true,
+    "application": true,
+    "homeDir": true,
+    "fs": {
+      "read": [
+        "${homeDir}/Downloads",
+        "${dataDir}"
+      ],
+      "write": [
+        "${homeDir}/Downloads",
+        "${dataDir}"
+      ]
+    },
+    "process": {
+      "execute": [
+        "/usr/bin/open"
+      ]
+    },
+    "windows": true
   }
 }

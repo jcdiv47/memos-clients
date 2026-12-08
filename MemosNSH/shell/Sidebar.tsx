@@ -5,7 +5,7 @@ import { keymap, Scroll, Text, View } from "nsh";
 import { currentWindow } from "nsh/desktop";
 import { TITLE_BAR_HEIGHT } from "../components/PageHeader";
 import { TagList } from "../components/TagList";
-import { closeMemo, compose, type Destination, destination, go } from "../nav";
+import { closeMemo, compose, type Destination, destination, go, toggleSidebar } from "../nav";
 import { selectedSpace, selectSpace, spaces } from "../store/spaces";
 import { currentUser, resolveUrl, serverLabel } from "../store/session";
 import { Avatar, GlassPanel, Icon, IconButton, type IconName, ListRow, SectionHeader } from "../ui";
@@ -47,6 +47,8 @@ export function Sidebar() {
           class="flex-row items-center justify-end px-2"
           style={{ minHeight: (win.titleBar().height || TITLE_BAR_HEIGHT) - INSET * 2, paddingLeft: win.titleBar().left }}
         >
+          <IconButton icon="panel-left" label="Hide sidebar" shortcut={keymap.label("ctrl+mod+s")} onPress={toggleSidebar} testID="toggle-sidebar" />
+          <View class="flex-1" />
           <IconButton icon="square-pen" label="New memo" shortcut={keymap.label("mod+n")} onPress={compose} testID="new-memo" />
         </View>
         <Scroll class="flex-1" contentClass="gap-5 px-2 pb-4">

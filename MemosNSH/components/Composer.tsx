@@ -3,7 +3,8 @@
 
 import { cleanup, effect, type InputRef, keymap, signal, Storage, Text, untracked, View } from "nsh";
 import type { Memo, Visibility } from "../api/types";
-import { createMemo, describe, updateMemo } from "../store/memos";
+import { createMemo, describe, setAttachments, updateMemo } from "../store/memos";
+import { AttachButton, createUploads, fromFile, UploadTray } from "./Uploads";
 import { account, accountKey } from "../store/session";
 import { defaultVisibility } from "../store/settings";
 import { Badge, Button, GlassBar, glideNextLayout, pointer, Select, type SelectOption, TextArea, toastError } from "../ui";
@@ -48,6 +49,8 @@ export function Composer(props: ComposerProps) {
   const visibility = signal<Visibility>(editing?.visibility ?? initialVisibility(untracked(defaultVisibility), space));
   const saving = signal(false);
   const focused = signal(false);
+  // Files go with memos on a server; the on-device library keeps text only.
+  const uploads = createUploads(editing?.attachments ?? []);
   let input: InputRef | undefined;
 
   // A new memo's text survives quitting the app.
@@ -79,11 +82,13 @@ export function Composer(props: ComposerProps) {
     });
   }
 
-  const empty = () => !draft().trim();
-  const changed = () => !editing || draft().trim() !== editing.content.trim() || visibility() !== editing.visibility;
+  // A memo of only files is a memo too.
+  const empty = () => !draft().trim() && uploads.attachments().length === 0;
+  const changed = () =>
+    !editing || draft().trim() !== editing.content.trim() || visibility() !== editing.visibility || uploads.changed();
 
   const save = async () => {
-    if (saving() || empty() || !changed()) return;
+    if (saving() || empty() || !changed() || uploads.busy()) return;
     saving.set(true);
     try {
       let saved: Memo;
@@ -92,11 +97,17 @@ export function Composer(props: ComposerProps) {
         const patch: { content?: string; visibility?: Visibility } = {};
         if (draft().trim() !== editing.content.trim()) patch.content = draft().trim();
         if (visibility() !== editing.visibility) patch.visibility = visibility();
-        saved = await updateMemo(editing.name, patch);
+        saved = Object.keys(patch).length > 0 ? await updateMemo(editing.name, patch) : editing;
+        if (uploads.changed()) {
+          await setAttachments(editing.name, uploads.attachments());
+          saved = { ...saved, attachments: uploads.attachments() };
+          uploads.keep();
+        }
       } else {
         // A draft write still waiting would bring the saved text back as a draft.
         clearTimeout(draftTimer);
-        saved = await createMemo(draft(), visibility(), space, glideNextLayout);
+        saved = await createMemo(draft(), visibility(), { space, attachments: uploads.attachments(), beforeInsert: glideNextLayout });
+        uploads.keep();
         clearTimeout(draftTimer);
         draft.set("");
         void Storage.removeItem(draftStorage);
@@ -135,6 +146,9 @@ export function Composer(props: ComposerProps) {
   const controls = () => (
     <>
       <If when={server()}>
+        <AttachButton uploads={uploads} />
+      </If>
+      <If when={server()}>
         <Select
           label="Who can see it"
           variant="ghost"
@@ -164,16 +178,29 @@ export function Composer(props: ComposerProps) {
         size={pointer ? "md" : "sm"}
         icon={editing ? "check" : "arrow-up"}
         loading={saving()}
-        disabled={empty() || !changed()}
+        disabled={empty() || !changed() || uploads.busy()}
         onPress={() => void save()}
         testID="composer-save"
       />
     </>
   );
 
+  // Files dragged over the composer: its edge says it takes them.
+  const dragging = signal(false);
+  const drop = (e: { files: { file: File | null; name: string; status: string }[] }) => {
+    dragging.set(false);
+    const read = e.files.flatMap((f) => (f.file ? [fromFile(f.file)] : []));
+    const unread = e.files.filter((f) => !f.file || f.status === "tooLarge");
+    if (unread.length > 0) toastError(`${unread.map((f) => f.name).join(", ")} ${unread.length === 1 ? "is" : "are"} too large to attach.`);
+    if (read.length > 0) uploads.add(read);
+  };
+
   return (
     <View
-      class={`gap-2 ${inline ? `rounded-(--radius-card) border bg-card p-3 transition-colors duration-120 ease-out motion-reduce:transition-none ${focused() ? "border-ring" : "border-border"}` : "flex-1"}`}
+      onFileDragEnter={server() ? () => dragging.set(true) : undefined}
+      onFileDragLeave={() => dragging.set(false)}
+      onFileDrop={server() ? drop : undefined}
+      class={`gap-2 ${inline ? `rounded-(--radius-card) border bg-card p-3 transition-colors duration-120 ease-out motion-reduce:transition-none ${dragging() ? "border-primary bg-primary-wash" : focused() ? "border-ring" : "border-border"}` : "flex-1"}`}
     >
       <TextArea
         ref={(node) => (input = node)}
@@ -195,8 +222,13 @@ export function Composer(props: ComposerProps) {
         label={editing ? "Memo text" : "New memo"}
         testID="composer-input"
         maxHeight={props.maxHeight}
+        // A pasted picture (a screenshot) becomes a file of the memo; pasted text goes in as text.
+        onPaste={(e) => {
+          if (server() && e.files.length > 0) uploads.add(e.files.map(fromFile));
+        }}
         class={inline ? "min-h-16 max-h-80" : props.maxHeight ? "min-h-24" : "flex-1 min-h-40"}
       />
+      <UploadTray uploads={uploads} />
       {/* Phones: the composer's controls float over the page in Liquid Glass, above the keyboard. */}
       {floatingBar ? <GlassBar class="mb-2 pr-1.5">{controls()}</GlassBar> : <View class="flex-row items-center gap-2">{controls()}</View>}
     </View>

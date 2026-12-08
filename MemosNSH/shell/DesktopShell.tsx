@@ -15,6 +15,8 @@ import {
   go,
   leaveMemoPage,
   search,
+  sidebarVisible,
+  toggleSidebar,
   searchQuery,
   searchRequest,
   setSearchQuery,
@@ -247,6 +249,7 @@ function setApplicationMenu() {
         { label: "Archive", shortcut: "mod+3", onSelect: () => go({ kind: "archive" }) },
         { type: "separator" },
         { label: "Refresh", shortcut: "mod+r", onSelect: () => void currentFeed()?.refresh() },
+        { label: "Toggle Sidebar", shortcut: "ctrl+mod+s", onSelect: toggleSidebar },
 
         { type: "separator" },
         { role: "toggleFullScreen" },
@@ -280,7 +283,9 @@ export function DesktopShell() {
   setApplicationMenu();
   return (
     <View class="flex-1 flex-row bg-background">
-      <Sidebar />
+      <If when={sidebarVisible()}>
+        <Sidebar />
+      </If>
       <Main />
     </View>
   );

@@ -2,7 +2,7 @@
 // never branch on the platform themselves: on phones they push pages onto the stack, on the desktops they change the
 // sidebar's destination and the memo open in place in the timeline.
 
-import { batch, signal, untracked } from "nsh";
+import { batch, signal, untracked, windowSize } from "nsh";
 import { createNavStack } from "nsh/base";
 import { glideNextLayout, pointer } from "./ui";
 
@@ -190,4 +190,27 @@ export function resetNavigation() {
     searchText.set("");
   });
   nav.setRoutes([{ name: "home" }]);
+}
+
+// The desktop sidebar: shown while the window is wide enough, unless the user said otherwise.
+
+/** Below this width the sidebar steps aside, leaving the timeline the window. */
+const NARROW = 820;
+/** The user's last choice and the window's width when they made it. */
+const sidebarChoice = signal<{ visible: boolean; width: number } | null>(null);
+
+/** Whether the desktop sidebar shows (tracked). */
+export function sidebarVisible(): boolean {
+  const wide = windowSize().width >= NARROW;
+  const choice = sidebarChoice();
+  // A choice holds until the window crosses the narrow width the other way.
+  if (choice === null || choice.width >= NARROW !== wide) return wide;
+  return choice.visible;
+}
+
+/** Shows or hides the desktop sidebar (⌃⌘S, the View menu, its toggle button). */
+export function toggleSidebar() {
+  const visible = !untracked(sidebarVisible);
+  glideNextLayout();
+  sidebarChoice.set({ visible, width: untracked(windowSize).width });
 }

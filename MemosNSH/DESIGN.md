@@ -137,6 +137,9 @@ Written before the code; each line is checked in the running app before the work
 | Saving | Save label → spinner glyph swap, `base` |
 | Saved | Editor clears; on phones the page pops (system transition) |
 | Visibility menu opens | Popup grows from the trigger's corner, from 0.97 + 8pt slide, `slow` ease-enter; leaves `base` ease-exit |
+| File added (picked, pasted, dropped) | Its tile or chip appears at once, the picture fading in `base`; a spinner over it while it uploads |
+| File removed | Leaves at once (the × is the user's own act) |
+| Files dragged over (desktop) | The composer's edge and wash turn primary `instant` |
 | Reduced motion | Popups appear at once; swaps instant |
 
 ### An open memo (desktop: in place in the timeline; phone: its page)
@@ -169,6 +172,7 @@ section, the page header's subtitle. Phone: the home title and a checked section
 
 | Change | Motion |
 | --- | --- |
+| Hidden / shown (⌃⌘S, its toggle; below 820pt the window starts without it) | `LayoutAnimation` glide `base`: the timeline widens into its place |
 | Row hover / press | Wash `instant`; press deepens wash (rows do not scale) |
 | Current destination changes | The row's selection wash cross-fades (`instant`). Deviation: a single sliding fill was deferred because the tag rows scroll; revisit with `scrollValue` |
 | Tags section loads | Rows fade in `base` |
@@ -199,6 +203,10 @@ from object URLs kept for the session (120 at most). Other files stay listed by 
 One lightbox for the app (`PictureViewer`, mounted beside the toasts), never inside a list cell: recycled cells
 would take it with them.
 
+Other files open in `DocumentViewer` (a web view loaded with the session's token: PDFs, text, pages, audio; Office
+documents on iOS), on the Mac with "Open" (a copy in the app's data folder handed to its own app with `/usr/bin/open`)
+and "Save to Downloads". `nsh.json` declares the capabilities this needs, and so lists everything the app uses.
+
 ### Toasts
 
 | Change | Motion |
@@ -217,13 +225,14 @@ would take it with them.
 
 ## Verification
 
-Automated: `nsh test` (40 tests: pure helpers, and headless flows on iOS and macOS against a fake Connect server in
+Automated: `nsh test` (46 tests: pure helpers, and headless flows on iOS and macOS against a fake Connect server in
 `tests/fakeServer.ts`: password and token sign-in, validation, capture, comments, pin, delete confirmation, tags,
 archive, search, on-device library, sign-out, ⌘N / ⌘↩ / Escape, opening memos in place, long memos bounded and
 scrolling inside their card with the fade, memos of only files, switching Spaces on Mac and phone, writing into a
 Space, members' memos read-only, the visibility rule, menus following the memo (Pin → Unpin), drafts not coming back
 after a quick save, Undo of an archive restoring the pin, comments in a Space's audience, links to memos no timeline
-shows, links that arrive before sign-in, a failed next page with Retry, pictures with the session's token).
+shows, links that arrive before sign-in, a failed next page with Retry, pictures with the session's token and stepping between them, uploads by paste and
+picker, removing a file from a memo, a PDF in the viewer, the sidebar stepping aside in a narrow window).
 
 On real targets (Dec 2026, NSH 0.8.0, against a local Memos 26.11 server seeded by `scripts/seed_dev_server.py`),
 screens captured with `nsh test --target macos` and `--target ios` in light and dark:

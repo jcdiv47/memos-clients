@@ -18,6 +18,14 @@ interface FakeMemo {
   updateTime: string;
   parent?: string;
   space?: string;
+  attachments?: FakeAttachment[];
+}
+
+interface FakeAttachment {
+  name: string;
+  filename: string;
+  type: string;
+  size: string;
 }
 
 type Request = StubRequest;
@@ -62,6 +70,8 @@ export function fakeServer(options: FakeServerOptions = {}) {
 
   /** Switches a test flips while the app runs. */
   const control = { failMore: false, failUpdates: false };
+  /** Files uploaded, attached or not. */
+  const attachments: FakeAttachment[] = [];
   const json = (body: unknown, status = 200, headers: Record<string, string> = {}): StubResponse => ({
     status,
     headers: { "content-type": "application/json", ...headers },
@@ -146,12 +156,37 @@ export function fakeServer(options: FakeServerOptions = {}) {
         space: input.space,
         state: "NORMAL",
         pinned: false,
-        tags: tagsOf(input.content),
+        tags: tagsOf(input.content ?? ""),
         createTime: time,
         updateTime: time,
+        attachments: (input.attachments ?? []).map((a: { name: string }) => attachments.find((f) => f.name === a.name)!).filter(Boolean),
       };
       memos.push(memo);
       return json(memo);
+    }),
+    ...route("AttachmentService/CreateAttachment", (req) => {
+      const input = body(req).attachment ?? {};
+      if (!input.content) return error("invalid_argument", "content is required", 400);
+      const attachment: FakeAttachment = {
+        name: `attachments/up${++counter}`,
+        filename: input.filename,
+        type: input.type,
+        size: String(Math.floor((String(input.content).length * 3) / 4)),
+      };
+      attachments.push(attachment);
+      return json(attachment);
+    }),
+    ...route("AttachmentService/DeleteAttachment", (req) => {
+      const at = attachments.findIndex((a) => a.name === body(req).name);
+      if (at >= 0) attachments.splice(at, 1);
+      return json({});
+    }),
+    ...route("MemoService/SetMemoAttachments", (req) => {
+      const b = body(req);
+      const memo = memos.find((m) => m.name === b.name);
+      if (!memo) return error("not_found", "memo not found", 404);
+      memo.attachments = (b.attachments ?? []).map((a: { name: string }) => attachments.find((f) => f.name === a.name)!).filter(Boolean);
+      return json({});
     }),
     ...route("MemoService/UpdateMemo", (req) => {
       if (control.failUpdates) return { ...error("unavailable", "the database is unavailable", 503), delay: 300 };
@@ -205,6 +240,7 @@ export function fakeServer(options: FakeServerOptions = {}) {
   return {
     routes,
     memos,
+    attachments,
     control,
     /** The methods the app called, in order. */
     calls,

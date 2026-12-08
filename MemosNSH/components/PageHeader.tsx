@@ -1,8 +1,10 @@
 // The desktop's page header: the window's top row over the content column, which drags the window like a title bar.
 // Phones show the system's header from the page's `title` instead.
 
-import { type JSX, Text, View } from "nsh";
+import { type JSX, keymap, Text, View } from "nsh";
 import { currentWindow } from "nsh/desktop";
+import { sidebarVisible, toggleSidebar } from "../nav";
+import { GlassBar, IconButton } from "../ui";
 
 /** Height of the window's top row, the hidden title bar's (nsh.json `window.titleBar.height`). */
 export const TITLE_BAR_HEIGHT = 52;
@@ -24,6 +26,8 @@ export function PageHeader(props: {
   class?: string;
 }) {
   const win = currentWindow();
+  // With the sidebar hidden, the header holds the traffic lights' room and the way back to the sidebar.
+  const bare = () => !sidebarVisible();
   return (
     <View
       desktop={{ windowDrag: true }}
@@ -32,9 +36,14 @@ export function PageHeader(props: {
       } ${props.class ?? ""}`}
       style={{
         minHeight: (win.titleBar().height || TITLE_BAR_HEIGHT) + (props.floating ? 8 : 0),
-        paddingLeft: props.insetStart ? win.titleBar().left + 8 : undefined,
+        paddingLeft: props.insetStart || bare() ? win.titleBar().left + 8 : undefined,
       }}
     >
+      <If when={bare()}>
+        <GlassBar shape="capsule">
+          <IconButton icon="panel-left" label="Show sidebar" shortcut={keymap.label("ctrl+mod+s")} onPress={toggleSidebar} testID="show-sidebar" />
+        </GlassBar>
+      </If>
       {props.leading}
       <View class="flex-1 gap-0.5">
         <Text role="header" class="truncate text-base font-semibold text-foreground">

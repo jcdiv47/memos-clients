@@ -6,6 +6,7 @@ import archive from "../assets/icons/archive.svg";
 import arrowLeft from "../assets/icons/arrow-left.svg";
 import arrowUp from "../assets/icons/arrow-up.svg";
 import bookOpen from "../assets/icons/book-open.svg";
+import download from "../assets/icons/download.svg";
 import calendar from "../assets/icons/calendar.svg";
 import check from "../assets/icons/check.svg";
 import chevronDown from "../assets/icons/chevron-down.svg";
@@ -62,6 +63,7 @@ export const icons = {
   "archive": archive,
   "arrow-left": arrowLeft,
   "arrow-up": arrowUp,
+  "download": download,
   "book-open": bookOpen,
   "calendar": calendar,
   "check": check,
