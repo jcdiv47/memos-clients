@@ -1,0 +1,24 @@
+{
+  "name": "Memos",
+  "identifier": "dev.jcdiv47.memos.mygo",
+  "version": "0.1.0",
+  "copyright": "© 2026 jcdiv47",
+  "out": "build",
+  "urlSchemes": [
+    "memos-mygo"
+  ],
+  "ios": {
+    "team": "98BH74J5NQ",
+    "minimumSystemVersion": "17.0",
+    "infoPlist": {
+      "NSAppTransportSecurity": {
+        "NSAllowsArbitraryLoads": true,
+        "NSAllowsLocalNetworking": true
+      },
+      "NSLocalNetworkUsageDescription": "Memos connects to your self-hosted Memos server on your network."
+    }
+  },
+  "android": {
+    "minSdk": 26
+  }
+}
