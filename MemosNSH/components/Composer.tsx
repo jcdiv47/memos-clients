@@ -7,7 +7,7 @@ import { createMemo, describe, setAttachments, updateMemo } from "../store/memos
 import { AttachButton, createUploads, fromFile, UploadTray } from "./Uploads";
 import { account, accountKey } from "../store/session";
 import { defaultVisibility } from "../store/settings";
-import { Badge, Button, GlassBar, glideNextLayout, pointer, Select, type SelectOption, TextArea, toastError } from "../ui";
+import { Badge, Button, GlassBar, glideNextLayout, haptics, Icon, pointer, Select, type SelectOption, TextArea, toastError } from "../ui";
 import { selectedSpace, spaceByName, spaceLabel } from "../store/spaces";
 import { initialVisibility, visibilityIcon, visibilityLabel } from "./visibility";
 
@@ -112,6 +112,7 @@ export function Composer(props: ComposerProps) {
         draft.set("");
         void Storage.removeItem(draftStorage);
       }
+      haptics.notify("success");
       props.onDone?.(saved);
     } catch (error) {
       toastError(editing ? "Couldn’t save your changes." : "Couldn’t save the memo.", describe(error));
@@ -142,9 +143,30 @@ export function Composer(props: ComposerProps) {
   const server = () => account()?.kind === "server";
   const inline = props.variant === "inline";
   const floatingBar = !pointer && props.variant === "page";
+  /** In the floating bar the buttons are pills, concentric with the bar's own curve. */
+  const pill = floatingBar ? "rounded-full" : undefined;
+  const words = () => {
+    const text = draft().trim();
+    return text ? text.split(/\s+/).length : 0;
+  };
   /** Who can see it, where it goes, and Save. */
   const controls = () => (
     <>
+      <If when={floatingBar && !server()}>
+        {/* The quiet leading line on device (a server's composer has its attach and audience there): where it is
+            kept, or how much is written; `flex-1` after it absorbs the width, so nothing jumps. */}
+        <If
+          when={words() > 0}
+          else={
+            <View class="flex-row items-center gap-1.5 pl-3">
+              <Icon name="smartphone" size={13} tone="faint" />
+              <Text class="text-xs font-medium text-muted-foreground">On this device</Text>
+            </View>
+          }
+        >
+          <Text class="pl-3 text-xs font-medium text-muted-foreground tabular-nums">{`${words()} ${words() === 1 ? "word" : "words"}`}</Text>
+        </If>
+      </If>
       <If when={server()}>
         <AttachButton uploads={uploads} />
       </If>
@@ -155,6 +177,7 @@ export function Composer(props: ComposerProps) {
           value={visibility()}
           options={visibilityOptions(!!space)}
           onChange={(v) => visibility.set(v)}
+          placement={floatingBar ? "top" : "bottom"}
           testID="composer-visibility"
         />
       </If>
@@ -170,7 +193,7 @@ export function Composer(props: ComposerProps) {
         <Text class="text-xs text-faint">{keymap.label("mod+enter")}</Text>
       </If>
       <If when={editing}>
-        <Button label="Cancel" variant="ghost" size={pointer ? "md" : "sm"} onPress={() => props.onDone?.(null)} />
+        <Button label="Cancel" variant="ghost" size={pointer ? "md" : "sm"} class={pill} onPress={() => props.onDone?.(null)} />
       </If>
       <Button
         label="Save"
@@ -179,6 +202,7 @@ export function Composer(props: ComposerProps) {
         icon={editing ? "check" : "arrow-up"}
         loading={saving()}
         disabled={empty() || !changed() || uploads.busy()}
+        class={pill}
         onPress={() => void save()}
         testID="composer-save"
       />
@@ -200,7 +224,8 @@ export function Composer(props: ComposerProps) {
       onFileDragEnter={server() ? () => dragging.set(true) : undefined}
       onFileDragLeave={() => dragging.set(false)}
       onFileDrop={server() ? drop : undefined}
-      class={`gap-2 ${inline ? `rounded-(--radius-card) border bg-card p-3 transition-colors duration-120 ease-out motion-reduce:transition-none ${dragging() ? "border-primary bg-primary-wash" : focused() ? "border-ring" : "border-border"}` : "flex-1"}`}
+      class={`gap-2 ${inline ? `rounded-(--radius-card) border bg-card p-3 transition duration-120 ease-out motion-reduce:transition-none ${dragging() ? "border-primary bg-primary-wash" : focused() ? "border-ring shadow-sm shadow-shadow" : "border-border"}` : "flex-1"}`}
+      style={inline ? { borderCurve: "continuous" } : undefined}
     >
       <TextArea
         ref={(node) => (input = node)}

@@ -95,16 +95,20 @@ function SearchPage() {
         title="Search"
         subtitle={selectedSpace() ? spaceLabel(spaceByName(selectedSpace())) : undefined}
         trailing={
-          <SearchField
-            ref={(node) => (field = node)}
-            value={searchQuery()}
-            onChange={setSearchQuery}
-            placeholder="Search memos"
-            label="Search memos"
-            autoFocus
-            class="w-72"
-            testID="search-field"
-          />
+          // A floating Liquid Glass pill, like macOS 26's toolbar search.
+          <GlassBar shape="capsule" class="w-72 px-1">
+            <SearchField
+              ref={(node) => (field = node)}
+              value={searchQuery()}
+              onChange={setSearchQuery}
+              placeholder="Search memos"
+              label="Search memos"
+              autoFocus
+              bare
+              class="flex-1"
+              testID="search-field"
+            />
+          </GlassBar>
         }
       />
     </View>

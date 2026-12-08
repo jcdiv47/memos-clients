@@ -1,6 +1,6 @@
 import type { InputRef, ViewRef } from "nsh";
 import type { PasteEvent } from "nsh/types";
-import { signal, Text, View } from "nsh";
+import { createMotion, effect, signal, Text, View } from "nsh";
 import { Button as BaseButton, Input } from "nsh/base";
 import { Icon } from "./Icon";
 import { transition } from "./motion";
@@ -57,8 +57,41 @@ export function Field(props: {
         } ${props.disabled ? "opacity-60" : ""}`}
       />
       <If when={message()}>
-        <Text ref={line} class={`text-xs ${props.error ? "text-destructive" : "text-muted-foreground"}`}>{message()}</Text>
+        <FieldMessage error={!!props.error} line={line.set}>
+          {message()!}
+        </FieldMessage>
       </If>
+    </View>
+  );
+}
+
+/** A field's help or error line; an error eases in, dropping 2 points into place, so it reads as new without a jolt. */
+function FieldMessage(props: { error: boolean; line: (ref: ViewRef) => void; children: string }) {
+  const enter = createMotion();
+  // Each time the line becomes an error (first shown as one, or replacing the help), it eases in.
+  effect(() => {
+    if (props.error) void enter.play({ keyframes: { opacity: [0, 1], translateY: [-2, 0] }, duration: 150, easing: "easeOut" });
+  });
+  return (
+    <Text ref={props.line} class={`text-xs ${props.error ? "text-destructive" : "text-muted-foreground"}`} style={enter.style}>
+      {props.children}
+    </Text>
+  );
+}
+
+/** A clear button that settles in as text arrives (0.85 to 1, quickly) and presses down crisply. */
+function ClearButton(props: { onPress: () => void }) {
+  const enter = createMotion({ enter: { keyframes: { opacity: [0, 1], scale: [0.85, 1] }, duration: 140, easing: "easeOut" } });
+  return (
+    <View style={enter.style}>
+      <BaseButton
+        accessibilityLabel="Clear search"
+        onPress={props.onPress}
+        hitSlop={8}
+        class="size-5 items-center justify-center rounded-full bg-faint/30 hover:bg-faint/45 active:bg-faint/60 active:scale-90 motion-reduce:active:scale-100 transition duration-120 ease-out motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-ring"
+      >
+        <Icon name="x" size={12} tone="muted" />
+      </BaseButton>
     </View>
   );
 }
@@ -99,14 +132,7 @@ export function SearchField(props: {
         class={`flex-1 bg-transparent text-foreground placeholder:text-faint ${pointer ? "text-sm" : "text-base"}`}
       />
       <If when={props.value}>
-        <BaseButton
-          accessibilityLabel="Clear search"
-          onPress={() => props.onChange("")}
-          hitSlop={8}
-          class="size-5 items-center justify-center rounded-full bg-faint/30 hover:bg-faint/45 active:bg-faint/60 transition-colors duration-120 ease-out motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-ring"
-        >
-          <Icon name="x" size={12} tone="muted" />
-        </BaseButton>
+        <ClearButton onPress={() => props.onChange("")} />
       </If>
     </View>
   );

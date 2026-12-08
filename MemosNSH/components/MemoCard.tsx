@@ -1,6 +1,6 @@
 // A memo in a timeline: when and who can see it, what was written, and its commands.
 
-import { createMotion, keymap, Text, View } from "nsh";
+import { createMotion, effect, keymap, reduceMotion, Text, untracked, View } from "nsh";
 import type { Memo } from "../api/types";
 import { memoTitle, taskProgress } from "../lib/markdown";
 import { now } from "../store/clock";
@@ -33,6 +33,33 @@ export function MemoMeta(props: { memo: Memo }) {
   const author = () => (props.memo.creator !== currentUser().name ? props.memo.creator.replace(/^users\//, "") : null);
   // Under All Spaces, a card says which Space it is in; inside a Space, the page already does.
   const space = () => (selectedSpace() ? undefined : spaceByName(props.memo.space));
+  // Pop the pinned badge only when a memo becomes pinned, never on list scroll recycling.
+  const pinPop = createMotion();
+  let lastKey: string | undefined;
+  let lastPinned: boolean | undefined;
+  effect(() => {
+    const key = props.memo.name;
+    const pinned = !!props.memo.pinned;
+    if (lastKey === key && lastPinned === false && pinned && !untracked(reduceMotion)) {
+      void pinPop.play({ keyframes: { scale: [0.84, 1.04, 1], opacity: [0.5, 1, 1] }, duration: duration.fast, easing: "easeOut" });
+    }
+    lastKey = key;
+    lastPinned = pinned;
+  });
+  // Every task done: the count turns Memos Blue and pops once, on the moment the last one is checked (same memo only).
+  const allDone = () => progress().total > 0 && progress().done === progress().total;
+  const donePop = createMotion();
+  let doneKey: string | undefined;
+  let wasDone: boolean | undefined;
+  effect(() => {
+    const key = props.memo.name;
+    const done = allDone();
+    if (doneKey === key && wasDone === false && done && !untracked(reduceMotion)) {
+      void donePop.play({ keyframes: { scale: [0.88, 1.06, 1] }, duration: duration.fast, easing: "easeOut" });
+    }
+    doneKey = key;
+    wasDone = done;
+  });
   return (
     <View class="flex-row flex-wrap items-center gap-2">
       <If when={author()}>
@@ -53,7 +80,9 @@ export function MemoMeta(props: { memo: Memo }) {
         </View>
       </If>
       <If when={progress().total > 0}>
-        <Badge icon="list-todo" label={`${progress().done}/${progress().total}`} />
+        <View style={donePop.style}>
+          <Badge icon="list-todo" label={`${progress().done}/${progress().total}`} tone={allDone() ? "primary" : undefined} />
+        </View>
       </If>
       <If when={(props.memo.attachments?.length ?? 0) > 0}>
         <Badge icon="paperclip" label={String(props.memo.attachments!.length)} />
@@ -62,7 +91,9 @@ export function MemoMeta(props: { memo: Memo }) {
         <Badge label={spaceLabel(space())} />
       </If>
       <If when={props.memo.pinned}>
-        <Badge icon="pin" label="Pinned" tone="primary" />
+        <View style={pinPop.style}>
+          <Badge icon="pin" label="Pinned" tone="primary" />
+        </View>
       </If>
     </View>
   );
@@ -73,7 +104,7 @@ export function MemoMeta(props: { memo: Memo }) {
 function ExpandedCard(props: { memo: Memo }) {
   keymap.bind("escape", () => closeMemo(), { when: "notEditing" });
   return (
-    <Card selected testID={`memo-card-${props.memo.name}`} class="gap-3 px-4 pt-3 pb-4">
+    <Card selected elevated testID={`memo-card-${props.memo.name}`} class="gap-3 px-4 pt-3 pb-4">
       <View class="flex-row items-center justify-between gap-2">
         <MemoMeta memo={props.memo} />
         <MemoActions memo={props.memo} onClose={closeMemo} />
@@ -97,7 +128,7 @@ export function MemoCard(props: { memo: Memo; enterDelay?: number; class?: strin
     props.enterDelay === undefined
       ? undefined
       : createMotion({
-          enter: { keyframes: { opacity: [0, 1], translateY: [8, 0] }, duration: duration.slow, easing: "easeOut" },
+          enter: { keyframes: { opacity: [0, 1], translateY: [8, 0], scale: [0.985, 1] }, duration: 280, easing: "easeOut" },
           delay: props.enterDelay,
         });
   return (
@@ -131,7 +162,16 @@ export function MemoCard(props: { memo: Memo; enterDelay?: number; class?: strin
                     }
                   >
                     <Menu
-                      trigger={<IconButton icon="ellipsis" label="Memo actions" size="sm" hasPopup tooltip={false} testID={`memo-menu-${props.memo.name}`} />}
+                      trigger={<IconButton
+                          icon="ellipsis"
+                          label="Memo actions"
+                          size="sm"
+                          hasPopup
+                          tooltip={false}
+                          testID={`memo-menu-${props.memo.name}`}
+                          // Quiet at rest so the writing leads; full on hover or focus.
+                          class="opacity-60 hover:opacity-100 focus-visible:opacity-100"
+                        />}
                     >
                       <MemoMenuItems memo={props.memo} />
                     </Menu>
@@ -145,7 +185,7 @@ export function MemoCard(props: { memo: Memo; enterDelay?: number; class?: strin
                       <View
                         accessibilityElementsHidden
                         style={{ pointerEvents: "none" }}
-                        class="absolute right-0 bottom-0 left-0 h-16 bg-linear-to-t from-card to-card/0"
+                        class="absolute right-0 bottom-0 left-0 h-16 bg-linear-to-t from-card from-20% via-card/80 to-card/0"
                       />
                     </If>
                   </View>
@@ -154,7 +194,10 @@ export function MemoCard(props: { memo: Memo; enterDelay?: number; class?: strin
                   <Attachments attachments={props.memo.attachments ?? []} />
                 </If>
                 <If when={long()}>
-                  <Text class="text-sm font-medium text-primary">Show more</Text>
+                  <View class="flex-row items-center gap-1 pt-0.5">
+                    <Text class="text-sm font-medium text-primary">Show more</Text>
+                    <Icon name="chevron-down" size={14} tone="primary" />
+                  </View>
                 </If>
               </Card>
             }

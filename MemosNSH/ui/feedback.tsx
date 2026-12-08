@@ -1,6 +1,6 @@
 // Waiting, nothing to show, and things gone wrong: `Spinner`, `Skeleton`, `Empty`, `Banner`.
 
-import { createMotion, type JSX, Text, View } from "nsh";
+import { createMotion, type JSX, reduceMotion, Text, View } from "nsh";
 import { Icon, type IconName, type IconTone } from "./Icon";
 import { duration } from "./motion";
 
@@ -8,7 +8,7 @@ import { duration } from "./motion";
  * not decoration. */
 export function Spinner(props: { size?: number; tone?: IconTone; label?: string }) {
   const spin = createMotion();
-  void spin.play({ keyframes: { rotate: [0, 360] }, duration: 900, iterations: Infinity, easing: "linear", ignoreReduceMotion: true });
+  void spin.play({ keyframes: { rotate: [0, 360] }, duration: 750, iterations: Infinity, easing: "linear", ignoreReduceMotion: true });
   return (
     <View
       role="progressbar"
@@ -21,10 +21,12 @@ export function Spinner(props: { size?: number; tone?: IconTone; label?: string 
   );
 }
 
-/** Where content will be once it loads: a block that breathes slowly (at rest with reduced motion). */
+/** Where content will be once it loads: a block that breathes slowly (resting at 0.7 with reduced motion). */
 export function Skeleton(props: { class?: string }) {
-  const pulse = createMotion();
-  void pulse.play({ keyframes: { opacity: [1, 0.5, 1] }, duration: 1400, iterations: Infinity, easing: "easeInOut" });
+  const still = reduceMotion();
+  // With reduced motion the loop does not run: the block rests at its middle opacity rather than full.
+  const pulse = createMotion(still ? { initial: { opacity: 0.7 } } : undefined);
+  if (!still) void pulse.play({ keyframes: { opacity: [0.85, 0.45, 0.85] }, duration: 1300, iterations: Infinity, easing: "easeInOut" });
   return <View accessibilityElementsHidden class={`rounded-(--radius-tight) bg-muted ${props.class ?? ""}`} style={pulse.style} />;
 }
 
@@ -47,7 +49,7 @@ export function Empty(props: { icon: IconName; title: string; description?: stri
   );
 }
 
-/** A message about the region it sits in: a failure with a way out, or a notice. */
+/** A message about the region it sits in: a failure with a way out, or a notice. It rises 4 points as it fades in. */
 export function Banner(props: {
   tone?: "error" | "info";
   title: string;
@@ -56,7 +58,7 @@ export function Banner(props: {
   class?: string;
 }) {
   const error = () => (props.tone ?? "error") === "error";
-  const enter = createMotion({ enter: { keyframes: { opacity: [0, 1], translateY: [-4, 0] }, duration: duration.base, easing: "easeOut" } });
+  const enter = createMotion({ enter: { keyframes: { opacity: [0, 1], translateY: [4, 0] }, duration: duration.fast, easing: "easeOut" } });
   return (
     <View
       role="alert"

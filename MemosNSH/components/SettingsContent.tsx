@@ -20,8 +20,9 @@ import { visibilityIcon, visibilityLabel } from "./visibility";
 function Group(props: { title: string; children: import("nsh").JSX.Element }) {
   return (
     <View class="gap-2">
-      <SectionHeader title={props.title} class="px-1" />
-      <Card class={`gap-3 ${pointer ? "p-4" : "p-4"}`}>{props.children}</Card>
+      {/* Lines up with the card's inner text (its p-4), not with its edge. */}
+      <SectionHeader title={props.title} class="px-4" />
+      <Card class="gap-3 p-4">{props.children}</Card>
     </View>
   );
 }
@@ -66,16 +67,18 @@ export function SettingsContent() {
           </View>
         </View>
         <Separator />
-        <View class="flex-row flex-wrap gap-2">
+        {/* Touch: full-width buttons, stacked. Desktop: side by side. */}
+        <View class={pointer ? "flex-row flex-wrap gap-2" : "gap-2"}>
           <Button
             label={server() ? "Sign out…" : "Leave on-device library"}
             icon="log-out"
             variant="secondary"
             onPress={() => void leave()}
+            class={pointer ? undefined : "w-full"}
             testID="sign-out"
           />
           <If when={!server()}>
-            <Button label="Erase library…" icon="trash-2" variant="danger" onPress={() => void erase()} />
+            <Button label="Erase library…" icon="trash-2" variant="danger" onPress={() => void erase()} class={pointer ? undefined : "w-full"} />
           </If>
         </View>
       </Group>
@@ -91,6 +94,7 @@ export function SettingsContent() {
             { value: "dark", label: "Dark", icon: "moon" },
           ]}
         />
+        <Separator />
         <Switch
           label="Show long memos in full"
           description="Otherwise long memos fold in the timeline."
@@ -117,7 +121,8 @@ export function SettingsContent() {
       </If>
 
       <Group title="About">
-        <ListRow class="-mx-2" label="Version" detail={`${appInfo().version ?? "1.0.0"} (${appInfo().build ?? 1})`} />
+        <ListRow class="-mx-2" label="Version" icon="sticky-note" detail={`${appInfo().version ?? "1.0.0"} (${appInfo().build ?? 1})`} />
+        <Separator />
         <ListRow class="-mx-2" label="Component gallery" icon="book-open" chevron onPress={() => go({ kind: "gallery" })} testID="open-gallery" />
       </Group>
     </View>

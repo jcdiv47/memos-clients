@@ -3,12 +3,9 @@
 
 import { effect, type JSX, List, Text, View } from "nsh";
 import type { Feed } from "../store/memos";
-import { Banner, Button, Empty, type IconName, pointer, Skeleton, Spinner } from "../ui";
+import { Banner, Button, Empty, type IconName, pointer, Skeleton, Spinner, waveDelay } from "../ui";
 import { MemoCard } from "./MemoCard";
 
-/** The first rows enter as a wave, this far apart; later rows come in on their own. */
-const WAVE_STEP = 40;
-const WAVE_ROWS = 8;
 /** The widest a column of memos runs before lines get hard to read (the iOS app's `readableWidth`, 680pt). */
 export const READABLE = "max-w-170 self-center";
 
@@ -42,7 +39,8 @@ export function Timeline(props: {
   const memos = () => props.feed.memos();
 
   const Header = () => (
-    <View class={`w-full gap-3 pb-3 ${READABLE}`} style={{ paddingTop: props.topInset ?? 0 }}>
+    <View class={`w-full gap-3 pb-3 ${READABLE}`} // Clear of a floating header's scroll-edge fade, so the first card's top edge reads crisply below it.
+      style={{ paddingTop: props.topInset === undefined ? 0 : props.topInset + 8 }}>
       {props.header}
       <If when={status() === "error" && memos().length > 0}>
         <Banner
@@ -89,7 +87,11 @@ export function Timeline(props: {
         </View>
       </If>
       <If when={!props.feed.hasMore() && memos().length > 8 && status() === "ready"}>
-        <Text class="text-xs text-faint">That’s everything</Text>
+        <View class={`w-full flex-row items-center gap-3 ${READABLE}`}>
+          <View accessibilityElementsHidden class="h-px flex-1 bg-border" />
+          <Text class="text-xs text-faint">That’s everything</Text>
+          <View accessibilityElementsHidden class="h-px flex-1 bg-border" />
+        </View>
       </If>
     </View>
   );
@@ -118,7 +120,7 @@ export function Timeline(props: {
         <MemoCard
           class={`w-full ${READABLE}`}
           memo={memo()}
-          enterDelay={index() < WAVE_ROWS ? index() * WAVE_STEP : undefined}
+          enterDelay={waveDelay(index())}
         />
       )}
     </List>

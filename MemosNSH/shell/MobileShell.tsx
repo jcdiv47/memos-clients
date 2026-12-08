@@ -1,7 +1,7 @@
 // The phone: a navigation stack with the system's header and back gesture, and the floating capture bar over the
 // timeline.
 
-import { computed, effect, type JSX, keyboardFrame, safeArea, Scroll, signal, untracked, View } from "nsh";
+import { computed, createMotion, effect, type JSX, keyboardFrame, safeArea, Scroll, signal, untracked, View } from "nsh";
 import { NavPage, NavStack } from "nsh/base";
 import type { MenuItem as DesktopMenuItem } from "nsh/desktop";
 import { Composer } from "../components/Composer";
@@ -14,7 +14,7 @@ import { GalleryContent } from "../pages/Gallery";
 import { compose, go, nav, type Route, search } from "../nav";
 import { archiveFeed, feedFor, homeFeed, memoByName, scoped } from "../store/memos";
 import { selectedSpace, selectSpace, spaceByName, spaceLabel, spaces } from "../store/spaces";
-import { Button, Empty, GlassBar, IconButton, Menu, MenuItem, MenuLabel, MenuSeparator, SearchField } from "../ui";
+import { Button, duration, Empty, GlassBar, haptics, IconButton, Menu, MenuItem, MenuLabel, MenuSeparator, SearchField } from "../ui";
 
 /** The system header in the app's paper, title and buttons in its ink and tint, in both appearances. */
 const header = { headerClass: "bg-background text-foreground tint-primary", headerShadowVisible: false } as const;
@@ -23,23 +23,31 @@ const header = { headerClass: "bg-background text-foreground tint-primary", head
 const largeTitleHeader = { headerClass: "text-foreground tint-primary", headerShadowVisible: false } as const;
 
 /** Under a bar floating at the foot: the paper fading in toward the screen's edge. */
-const scrollEdge = "bg-linear-to-t from-background from-55% to-background/0";
+const scrollEdge = "bg-linear-to-t from-background from-70% via-background/92 to-background/0";
 
 /** Room under the last memo for the capture bar. */
-const CAPTURE_CLEARANCE = 88;
+const CAPTURE_CLEARANCE = 96;
 /** Room under the last result for the search bar. */
-const SEARCH_CLEARANCE = 80;
+const SEARCH_CLEARANCE = 88;
 
 function CaptureBar() {
+  // The bar settles up into place as the home page appears.
+  const rise = createMotion({ enter: { keyframes: { opacity: [0, 1], translateY: [10, 0] }, duration: duration.base, easing: "easeOut" } });
+  const capture = () => {
+    haptics.impact("light");
+    compose();
+  };
   return (
     // The scroll edge (iOS 26): the paper rises behind the bar, so the memos passing under its glass never compete
     // with its words.
-    <View class={`absolute right-0 bottom-0 left-0 px-4 pt-10 pb-[env(safe-area-inset-bottom)] ${scrollEdge}`} style={{ pointerEvents: "box-none" }}>
+    <View class={`absolute right-0 bottom-0 left-0 px-4 pt-14 pb-[env(safe-area-inset-bottom)] ${scrollEdge}`} style={{ pointerEvents: "box-none" }}>
       {/* Liquid Glass over the timeline; the commit inside is a solid primary, never glass on glass. */}
-      <GlassBar class="mb-2" testID="capture-bar">
-        <Button label="Capture a thought…" variant="prompt" accessibilityLabel="New memo" onPress={compose} class="flex-1 rounded-(--radius-panel)" testID="capture" />
-        <IconButton icon="plus" label="New memo" variant="primary" class="rounded-full" onPress={compose} />
-      </GlassBar>
+      <View style={rise.style}>
+        <GlassBar class="mb-2" testID="capture-bar">
+          <Button label="Capture a thought…" variant="prompt" accessibilityLabel="New memo" onPress={capture} class="flex-1 rounded-(--radius-panel)" testID="capture" />
+          <IconButton icon="plus" label="New memo" variant="primary" class="rounded-full" onPress={capture} />
+        </GlassBar>
+      </View>
     </View>
   );
 }
@@ -178,7 +186,7 @@ function SearchPage(props: { query?: string }) {
             />
           );
         }}
-        <View class={`absolute right-0 left-0 bottom-0 px-4 pt-10 ${scrollEdge}`} style={{ paddingBottom: bottom() + 8, pointerEvents: "box-none" }}>
+        <View class={`absolute right-0 left-0 bottom-0 px-4 pt-14 ${scrollEdge}`} style={{ paddingBottom: bottom() + 8, pointerEvents: "box-none" }}>
           <GlassBar>
             <SearchField
               value={text()}

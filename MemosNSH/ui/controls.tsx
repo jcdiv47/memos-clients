@@ -4,7 +4,8 @@ import { Text, View } from "nsh";
 import { Select as BaseSelect, Switch as BaseSwitch } from "nsh/base";
 import { Icon, type IconName } from "./Icon";
 import { popupMaterial, popupSurface, sheetSurface } from "./Menu";
-import { popupMotion } from "./motion";
+import { haptics } from "./haptics";
+import { popupMotion, type PopupPlacement, popupStartingFor } from "./motion";
 import { pointer } from "./size";
 
 /** A setting that takes effect at once, with its label (and an optional description) before the track. */
@@ -20,12 +21,16 @@ export function Switch(props: {
     <BaseSwitch
       checked={props.checked}
       disabled={props.disabled}
-      onChange={({ checked }) => props.onChange(checked)}
+      onChange={({ checked }) => {
+        haptics.selection();
+        props.onChange(checked);
+      }}
       accessibilityLabel={props.label}
       testID={props.testID}
       class={`flex-row-reverse items-center gap-3 ${pointer ? "min-h-8" : "min-h-11"} disabled:opacity-50`}
       trackClass={`rounded-full bg-well-active p-0.5 transition-colors duration-180 ease-settle motion-reduce:transition-none checked:bg-primary ${pointer ? "w-8" : "w-12"}`}
-      thumbClass={`rounded-full bg-card shadow-sm shadow-shadow transition-transform duration-180 ease-settle motion-reduce:transition-none ${pointer ? "size-4 checked:translate-x-3" : "size-7 checked:translate-x-4"}`}
+      // The thumb springs across (critically damped, ζ ≈ 0.8): quick to leave, landing without a wobble.
+      thumbClass={`rounded-full bg-card shadow-sm shadow-shadow transition-transform ease-spring-[500,36] motion-reduce:transition-none ${pointer ? "size-4 checked:translate-x-3" : "size-7 checked:translate-x-4"}`}
     >
       <View class="flex-1 gap-0.5">
         <Text class={`text-foreground ${pointer ? "text-sm" : "text-base"}`}>{props.label}</Text>
@@ -53,6 +58,8 @@ export function Select<T extends string>(props: {
   onChange: (value: T) => void;
   /** Quiet: no field box, for toolbars (the composer's visibility). */
   variant?: "field" | "ghost";
+  /** The side of the trigger its popup opens on (desktops; default `"bottom"`). */
+  placement?: PopupPlacement;
   disabled?: boolean;
   testID?: string;
   class?: string;
@@ -69,13 +76,14 @@ export function Select<T extends string>(props: {
       accessibilityLabel={props.label}
       disabled={props.disabled}
       testID={props.testID}
+      placement={props.placement}
       offset={4}
       popupClass={pointer ? popupSurface : sheetSurface}
       popupStyle={popupMaterial}
-      popupStartingClass={popupMotion.starting}
+      popupStartingClass={popupStartingFor(props.placement ?? "bottom")}
       popupEndingClass={popupMotion.ending}
       backdropClass="bg-scrim"
-      itemClass={`group flex-row items-center gap-2 rounded-(--radius-tight) ${pointer ? "min-h-7 px-2" : "min-h-11 px-3"} focus:bg-hover selected:bg-primary-wash disabled:opacity-50`}
+      itemClass={`group flex-row items-center gap-2 rounded-(--radius-tight) ${pointer ? "min-h-7 px-2" : "min-h-11 px-3"} hover:bg-hover focus:bg-hover active:bg-pressed selected:bg-primary-wash disabled:opacity-50 transition-colors duration-120 ease-out motion-reduce:transition-none`}
       renderItem={(entry) => {
         const option = props.options.find((o) => o.value === entry.value);
         return (
@@ -94,7 +102,8 @@ export function Select<T extends string>(props: {
       }}
       trigger={
         <View
-          class={`flex-row items-center gap-1.5 rounded-(--radius) transition-colors duration-120 ease-out motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-ring ${
+          style={{ borderCurve: "continuous" }}
+          class={`flex-row items-center gap-1.5 rounded-(--radius) transition duration-180 ease-settle motion-reduce:transition-none active:scale-98 motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-ring ${
             ghost() ? "px-2 hover:bg-hover active:bg-pressed" : "border border-input bg-card px-2.5 hover:bg-hover"
           } ${pointer ? "min-h-8" : "min-h-11"} ${props.class ?? ""}`}
         >

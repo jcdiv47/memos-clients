@@ -4,6 +4,7 @@
 import { Overlay, safeArea, signal, Text, View } from "nsh";
 import { Button as BaseButton, Toast as BaseToast, type ToastEntry, ToastManager, ToastStack } from "nsh/base";
 import { glass, liquidGlass } from "./glass";
+import { haptics } from "./haptics";
 import { Icon } from "./Icon";
 import { pointer } from "./size";
 
@@ -58,6 +59,7 @@ export function toast(content: ToastContent): void {
 
 /** Shows a failure as a toast. */
 export function toastError(title: string, description?: string): void {
+  haptics.notify("error");
   toast({ title, description, tone: "error", duration: 6000 });
 }
 
@@ -77,10 +79,13 @@ function Item(props: { entry: ToastEntry }) {
       onDismissRequest={() => dismiss(props.entry.id)}
       swipeDirection={pointer ? "right" : "down"}
       // Glass floating over the content, as every transient control.
-      style={glass()}
-      class={`flex-row items-center gap-3 ${liquidGlass ? "" : "border border-border bg-popover shadow-lg shadow-shadow"} px-4 py-3 transition-all duration-240 ease-enter motion-reduce:transition-none ${pointer ? "rounded-(--radius-inner)" : "rounded-full"}`}
-      startingClass="opacity-0 translate-y-4"
-      endingClass="opacity-0 scale-95"
+      style={[{ borderCurve: "continuous" }, glass()]}
+      // Classes rather than an inline transition, so `swipingClass` and reduced motion can switch it off: `transition`
+      // covers opacity and transform (with colors and shadow), never layout, over 220 ms on the crisp `enter` curve.
+      class={`flex-row items-center gap-3 ${liquidGlass ? "" : "border border-border bg-popover shadow-lg shadow-shadow"} px-4 py-3 transition duration-220 ease-enter motion-reduce:transition-none ${pointer ? "rounded-(--radius-inner)" : "rounded-full"}`}
+      // It rises in from the edge it sits on, and leaves the way a swipe takes it: right with a pointer, down on phones.
+      startingClass="opacity-0 translate-y-3 scale-97"
+      endingClass={pointer ? "opacity-0 translate-x-4 scale-97" : "opacity-0 translate-y-3 scale-97"}
       swipingClass="transition-none"
     >
       <If when={error()}>
@@ -98,7 +103,8 @@ function Item(props: { entry: ToastEntry }) {
             content().action?.onPress();
             dismiss(props.entry.id);
           }}
-          class="rounded-(--radius-tight) px-2 py-1 hover:bg-hover active:bg-pressed transition-colors duration-120 ease-out motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-ring"
+          style={{ borderCurve: "continuous" }}
+          class="rounded-(--radius-tight) px-2 py-1 hover:bg-hover active:bg-pressed active:scale-97 motion-reduce:active:scale-100 transition duration-120 ease-out motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-ring"
         >
           <Text class="text-sm font-semibold text-primary">{content().action?.label}</Text>
         </BaseButton>

@@ -7,7 +7,7 @@ import type { MenuItem as DesktopMenuItem } from "nsh/desktop";
 import type { Memo } from "../api/types";
 import { closeMemo, editMemo, nav } from "../nav";
 import { archiveMemo, deleteMemo, describe, restoreMemo, togglePinned, updateMemo } from "../store/memos";
-import { confirm, glideNextLayout, type IconName, MenuItem, MenuSeparator, pointer, toast, toastError } from "../ui";
+import { confirm, glideNextLayout, haptics, type IconName, MenuItem, MenuSeparator, pointer, toast, toastError } from "../ui";
 import { memoTitle } from "../lib/markdown";
 import { isOwn } from "./MemoContent";
 
@@ -43,7 +43,8 @@ export function memoCommands(memo: Memo): MemoCommand[] {
         symbol: "doc.on.doc",
         keystroke: "mod+shift+c",
         run: () => {
-          void Clipboard.writeText(memo.content).then(() => toast({ title: "Copied" }));
+          haptics.impact("light");
+      void Clipboard.writeText(memo.content).then(() => toast({ title: "Copied" }));
         },
       },
     ];
@@ -56,6 +57,7 @@ export function memoCommands(memo: Memo): MemoCommand[] {
       symbol: memo.pinned ? "pin.slash" : "pin",
       keystroke: "mod+shift+p",
       run: () => {
+        haptics.impact("light");
         glideNextLayout();
         togglePinned(memo).catch((e) => toastError(memo.pinned ? "Couldn’t unpin the memo." : "Couldn’t pin the memo.", describe(e)));
       },
@@ -66,9 +68,10 @@ export function memoCommands(memo: Memo): MemoCommand[] {
     id: "copy",
     label: "Copy text",
     icon: "copy",
-        symbol: "doc.on.doc",
+    symbol: "doc.on.doc",
     keystroke: "mod+shift+c",
     run: () => {
+      haptics.impact("light");
       void Clipboard.writeText(memo.content).then(() => toast({ title: "Copied" }));
     },
   });
@@ -79,6 +82,7 @@ export function memoCommands(memo: Memo): MemoCommand[] {
       icon: "archive-restore",
       symbol: "tray.and.arrow.up",
       run: () => {
+        haptics.notify("success");
         glideNextLayout();
         leave(memo);
         restoreMemo(memo).then(
@@ -95,6 +99,7 @@ export function memoCommands(memo: Memo): MemoCommand[] {
       symbol: "archivebox",
       keystroke: "mod+shift+a",
       run: () => {
+        haptics.notify("warning");
         glideNextLayout();
         leave(memo);
         archiveMemo(memo).then(
@@ -104,6 +109,7 @@ export function memoCommands(memo: Memo): MemoCommand[] {
               action: {
                 label: "Undo",
                 onPress: () => {
+                  haptics.notify("success");
                   glideNextLayout();
                   // Back as it was, pinned too.
                   updateMemo(memo.name, { state: "NORMAL", pinned: memo.pinned }).catch((e) =>
@@ -134,6 +140,7 @@ export function memoCommands(memo: Memo): MemoCommand[] {
           destructive: true,
         });
         if (!ok) return;
+        haptics.notify("warning");
         glideNextLayout();
         leave(memo);
         try {

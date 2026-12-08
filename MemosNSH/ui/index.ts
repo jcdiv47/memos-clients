@@ -6,7 +6,20 @@ export { Banner, Empty, Skeleton, Spinner } from "./feedback";
 export { Field, SearchField, TextArea } from "./Field";
 export { Icon, type IconName, type IconTone } from "./Icon";
 export { ContextMenu, Menu, MenuItem, MenuLabel, MenuSeparator, popupSurface, SystemMenu } from "./Menu";
-export { distance, duration, glideNextLayout, scale, transition } from "./motion";
+export {
+  distance,
+  duration,
+  glideNextLayout,
+  popupMotion,
+  popupStartingFor,
+  type PopupPlacement,
+  scale,
+  spring,
+  tooltipMotion,
+  transition,
+  waveDelay,
+} from "./motion";
+export { haptics } from "./haptics";
 export { DocumentViewer, FileChip, fileIcon, fileSize, Lightbox, Thumbnail } from "./media";
 export { Segmented, type SegmentedOption } from "./Segmented";
 export { dimensions, pointer, type Size } from "./size";

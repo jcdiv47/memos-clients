@@ -8,21 +8,28 @@ import { glass, glassFill } from "./glass";
 import { transition } from "./motion";
 import { pointer } from "./size";
 
-/** Paper for what someone wrote: a card with a hairline edge. With `onPress` it is a press target that settles to
- * 0.98 and washes on hover; `selected` gives it the primary edge. */
+/** Paper for what someone wrote: a card with a hairline edge and continuous corners. With `onPress` it is a press
+ * target that settles to 0.98 and washes on hover; `selected` gives it the primary edge; `elevated` (an open or
+ * focused card) lifts it off the page with a soft shadow, its edge and shadow easing in. */
 export function Card(props: {
   children: JSX.Element;
   onPress?: () => void;
   selected?: boolean;
+  /** Lifted off the page: an open or focused card. */
+  elevated?: boolean;
   accessibilityLabel?: string;
   testID?: string;
   class?: string;
 }) {
   const surface = () =>
-    `rounded-(--radius-card) border bg-card ${props.selected ? "border-primary" : "border-border"} ${props.class ?? ""}`;
+    `rounded-(--radius-card) border bg-card ${props.selected ? "border-primary/65" : "border-border"} ${props.elevated ? "shadow-md shadow-shadow" : ""} ${props.class ?? ""}`;
   if (!props.onPress) {
     return (
-      <View class={surface()} testID={props.testID}>
+      <View
+        class={`${surface()} ${props.elevated !== undefined ? "transition duration-240 ease-settle motion-reduce:transition-none" : ""}`}
+        style={continuous}
+        testID={props.testID}
+      >
         {props.children}
       </View>
     );
@@ -33,12 +40,15 @@ export function Card(props: {
       selected={props.selected}
       accessibilityLabel={props.accessibilityLabel}
       testID={props.testID}
+      style={continuous}
       class={`${surface()} ${transition.press} hover:border-faint/60 active:scale-98 motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring`}
     >
       {props.children}
     </BaseButton>
   );
 }
+
+const continuous = { borderCurve: "continuous" } as const;
 
 /** A row that opens something or changes a setting: an icon in a fixed slot, a label (and a value), a trailing
  * chevron or accessory. Rows wash on hover and deepen when pressed; they do not scale. */
@@ -171,6 +181,7 @@ export function Separator(props: { vertical?: boolean; class?: string }) {
  * (`ghost`, `prompt`, a `primary` commit): never glass on glass, never glass on content. `capsule` hugs a row of
  * icon buttons (a toolbar group); `panel` is a bar with room for a field. */
 export function GlassBar(props: { children: JSX.Element; shape?: "panel" | "capsule"; class?: string; testID?: string }) {
+  // A capsule's round buttons sit concentric with its ends: one even 2-point inset, and the same gap between them.
   const shape = () => (props.shape === "capsule" ? "rounded-full p-0.5 gap-0.5" : "rounded-(--radius-panel) p-1 gap-1");
   return (
     <View

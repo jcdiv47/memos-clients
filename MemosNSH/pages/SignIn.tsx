@@ -5,7 +5,7 @@ import appIcon from "../assets/icon.png";
 import { ApiError } from "../api/types";
 import { describe } from "../store/memos";
 import { signIn, useOnDevice } from "../store/session";
-import { Banner, Button, duration, Field, pointer, Segmented, Separator } from "../ui";
+import { Banner, Button, duration, Field, glideNextLayout, haptics, pointer, Segmented, Separator } from "../ui";
 
 type Method = "password" | "token";
 
@@ -33,17 +33,21 @@ export function SignIn() {
     if (working()) return;
     tried.set(true);
     failure.set(null);
-    if (serverError()) return serverField?.focus();
-    if (usernameError()) return usernameField?.focus();
-    if (passwordError()) return passwordField?.focus();
-    if (tokenError()) return tokenField?.focus();
+    // The first field to fix takes the focus.
+    const invalid = serverError() ? serverField : usernameError() ? usernameField : passwordError() ? passwordField : tokenError() ? tokenField : undefined;
+    if (serverError() || usernameError() || passwordError() || tokenError()) {
+      haptics.notify("error");
+      return invalid?.focus();
+    }
     working.set(true);
     try {
       await signIn(
         server(),
         method() === "password" ? { username: username().trim(), password: password() } : { token: token() },
       );
+      haptics.notify("success");
     } catch (error) {
+      haptics.notify("error");
       failure.set(error instanceof ApiError ? error.message : describe(error));
     } finally {
       working.set(false);
@@ -62,7 +66,7 @@ export function SignIn() {
       <View
         desktop={{ windowDrag: true }}
         class={`w-full max-w-96 gap-6 ${pointer ? "rounded-(--radius-card) border border-border bg-card p-8 shadow-xl shadow-shadow" : ""}`}
-        style={enter.style}
+        style={[{ borderCurve: "continuous" }, enter.style]}
       >
         <View class="items-center gap-3">
           <Image src={appIcon} accessibilityElementsHidden class="size-16 rounded-(--radius-card)" />
@@ -76,6 +80,8 @@ export function SignIn() {
           label="Sign in with"
           value={method()}
           onChange={(value) => {
+            // The form below grows or shrinks by a field: it glides there instead of snapping.
+            glideNextLayout();
             method.set(value);
             failure.set(null);
           }}
@@ -165,7 +171,7 @@ export function SignIn() {
         </View>
 
         <View class="gap-1.5">
-          <Button label="Use on this device" variant="outline" size="lg" icon="smartphone" onPress={() => void useOnDevice()} testID="on-device" />
+          <Button label="Use on this device" variant="outline" size="lg" icon={pointer ? "monitor" : "smartphone"} onPress={() => void useOnDevice()} testID="on-device" />
           <Text class="text-center text-xs text-muted-foreground">Memos stay on this device and never upload.</Text>
         </View>
       </View>

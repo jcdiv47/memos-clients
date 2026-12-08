@@ -46,7 +46,10 @@ export const openedMemo = () => opened();
 /** The open memo being edited on the desktop, or null (tracked). */
 export const editingMemo = () => editing();
 /** Leaves edit mode of the open memo. */
-export const stopEditing = () => editing.set(null);
+export function stopEditing() {
+  if (pointer && untracked(editing)) glideNextLayout();
+  editing.set(null);
+}
 /** Bumped each time the user asks to write a new memo on the desktop (⌘N): the inline composer focuses (tracked). */
 export const composeRequest = () => composeRequests();
 /** Bumped each time the user asks to search on the desktop (⌘F) (tracked). */
@@ -159,6 +162,7 @@ export function compose() {
 /** Edits a memo: where it is open (desktop) or on the compose page (phone). */
 export function editMemo(name: string) {
   if (pointer) {
+    glideNextLayout();
     batch(() => {
       opened.set(name);
       editing.set(name);

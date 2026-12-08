@@ -63,7 +63,7 @@ surface takes no fill, border or shadow of its own where the system draws it, an
 | Where | macOS | iOS |
 | --- | --- | --- |
 | Navigation | The sidebar: a pane of glass inset 8pt from the window's edges, the traffic lights inside its top row (`titleBar.controlsOffset` 20, 19), its buttons round so their washes keep clear of its corners | The system header's bar buttons (`ios.headerRightItems`: SF Symbols, one glass capsule) |
-| Toolbar | Page headers float over the content, which scrolls under them (the paper fades out below the title); their buttons sit in glass capsules (`GlassBar shape="capsule"`) | — |
+| Toolbar | Page headers float over the content, which scrolls under them (the paper fades out below the title); their buttons and the bare Search field sit in Liquid Glass capsules (`GlassBar shape="capsule"`) | — |
 | Bars at the foot | — | The capture bar, the compose page's controls and the search field: `GlassBar` over a scroll edge (the paper rising behind it, so text passing under the glass never competes with its words) |
 | Menus | Drawn menus, selects and popovers on glass (`popupMaterial`) | The system's menus (`UIMenu`): the header's ⋯, a memo's ⋯ (`SystemMenu`), and a held finger on a memo, which lifts it over the blurred timeline (`ContextMenu items`) |
 | Sheets | — | Drawn sheets (selects) on glass, rounded at the top |
@@ -72,6 +72,8 @@ surface takes no fill, border or shadow of its own where the system draws it, an
 Settings, cards, the composer on the Mac and every memo stay paper: they are what you wrote, or read like a form.
 
 Icon buttons in a glass capsule are round (`IconButtonShapeContext`), concentric with its ends.
+The sidebar’s bottom account row has a 16pt radius, concentric with the pane’s 24pt corners at an 8pt inset.
+The iOS Compose bar’s Save button is a pill, concentric with the bar.
 
 ## Layout stability
 
@@ -82,18 +84,30 @@ shape are right from the first frame. Numbers that update use `tabular-nums`. A 
 part.
 
 
+## Motion tokens (`ui/motion.ts`)
 
 | Token | Value | For |
 | --- | --- | --- |
-| `instant` | 120ms, `ease-out` | Hover washes, color changes |
-| `fast` | 180ms, `ease-settle` | Presses, a control's state |
-| `base` | 240ms, `ease-move` | Selection sliding, glyph swaps, popups leaving |
-| `slow` | 360ms, `ease-enter` | Popups and dialogs opening |
-| `slower` | 500ms | The timeline's first wave |
-| Distances | 4 / 8 / 16pt | Label rise / popup slide / rows entering |
-| Scales | press 0.97 (icon buttons 0.95), cards 0.98, enter 0.97 | |
+| `instant` | 120ms | Hover washes, color changes, tooltip entrances |
+| `fast` | 180ms | Presses, control state changes, popup entrances |
+| `base` | 240ms | Fades and layout glides |
+| `slow` | 360ms | Longer reveals |
+| `slower` | 500ms | Unhurried entrances |
+| `settle` | `[0.22, 1, 0.36, 1]` | Press feedback and control states |
+| `enter` | `[0.16, 1, 0.3, 1]` | Entrances and popups |
+| `exit` | `[0.32, 0, 0.67, 0]` | Exits |
+| `move` | `[0.4, 0, 0.2, 1]` | Movement between states |
+| `spring.snappy` | `{ stiffness: 440, damping: 42, mass: 1 }` | Segmented selection fill |
+| `spring.gentle` | `{ stiffness: 320, damping: 36, mass: 1 }` | Larger surfaces |
+| `spring.pop` | `{ stiffness: 520, damping: 26, mass: 1 }` | Small overshoots |
+| Distances | 4 / 6 / 16pt | Label rise / popup slide / item entrance |
+| Scales | press 0.97 (icon buttons 0.95), cards 0.98, enter 0.97 | Press feedback and entrances |
+| `waveDelay` | 0, 32, 60, 84, 104, 120, 134, 146ms | Decelerating stagger for the first eight items, with progressively shorter gaps |
+| `glideNextLayout` | `LayoutAnimation` at 240ms with spring damping 1, insert fade 180ms and delete fade 150ms | Add, remove or move views |
+| `popupStartingFor` | Fade and scale from 0.97 with a placement-aware 6pt slide away from the trigger, 180ms `ease-enter` | Anchored menus and selects. Exit fades and shrinks to 0.97 over 120ms `ease-exit` |
+| `tooltipMotion` | Fade and scale from 0.97 over 120ms `ease-enter`, fade out over 100ms `ease-exit` | Tooltips |
 
-Every transition class pairs with `motion-reduce:transition-none`; motions honor `reduceMotion()` by NSH's default.
+Transition classes use `motion-reduce:transition-none`. Entrance motions, stagger and layout glides honor `reduceMotion()`.
 
 ## The `ui` layer (`ui/`)
 
@@ -116,9 +130,9 @@ Written before the code; each line is checked in the running app before the work
 | Change | Motion |
 | --- | --- |
 | Buttons / fields pressed, hovered | `ui` press: scale 0.97 `fast` ease-settle; hover wash `instant` |
-| Mode switch Server ↔ Token (segmented) | One selection fill slides, `base` ease-move |
+| Mode switch Server ↔ Token (segmented) | The selection fill slides with `spring.snappy` and the form glides with `glideNextLayout` |
 | Sign in → working | Label swaps to spinner + "Signing in…" (fade, `fast`); button keeps its width |
-| Error appears | Banner rises 4pt and fades in, `base` ease-enter |
+| Error appears | Banner rises 4pt and fades in over 180ms, ease-out |
 | Signed in → timeline | Shell cross-fades (`fadeIn`, `slow`) |
 | Reduced motion | Everything instant; spinner rotates (it is progress, not decoration) |
 
@@ -128,26 +142,27 @@ Written before the code; each line is checked in the running app before the work
 | --- | --- |
 | Card hover (desktop) | Background wash `instant`; no lift |
 | Card pressed | Scale 0.98 `fast` ease-settle |
-| First load | Skeleton cards pulse (`opacity` 0.5↔1, 1.2s), cross-fade to content `base` |
-| First page arrives | Rows rise 8pt and fade in, 40ms stagger capped at the first 8 rows, `slower` total; once per feed |
-| New memo created | Row inserted with `LayoutAnimation` (`base`), new card fades and rises 8pt |
-| Memo removed (delete / archive / unarchive) | `LayoutAnimation` delete fade + neighbors glide, `base` |
-| Pin toggled | Card moves to/from the pinned group with `LayoutAnimation`, pin glyph swaps (scale 0.6→1 + fade, `base`) |
+| First load | Skeleton cards pulse (`opacity` 0.45↔0.85, 1.3s) |
+| First page arrives | The first eight rows rise 8pt, fade in and scale 0.985→1 over 280ms, with the `waveDelay` stagger |
+| New memo created | `glideNextLayout` fades in the inserted row and springs neighboring rows into place |
+| Memo removed (delete / archive / unarchive) | `glideNextLayout` fades out the removed row and springs neighboring rows into place |
+| Pin toggled | `glideNextLayout` moves the card to or from the pinned group. The open memo’s pin glyph pops 0.78→1.05→1 over 180ms on toggle. The Pinned badge fades and pops 0.84→1.04→1 over 180ms when pinned |
+| All tasks completed | The task count turns Memos Blue and pops 0.88→1.06→1 over 180ms |
 | Pull to refresh (phone) | System refresh control |
 | Loading more | Footer spinner rotates; fades out `fast` when done |
 | Loading more fails | Banner with Retry at the list's foot, where the user scrolled; the list keeps its memos |
 | Error banner | Rises 4pt and fades in, `base` |
-| Reduced motion | No waves, swaps or glides; skeleton rests at 0.7 opacity |
+| Reduced motion | No waves, swaps or glides; skeleton stays still |
 
 ### Composer (inline on desktop, page on phone)
 
 | Change | Motion |
 | --- | --- |
-| Focus | Card border tints to `ring` `instant` |
+| Focus | Inline card border tints to `ring` and a small shadow appears over 120ms |
 | Save disabled ↔ enabled | Fill fades `fast` |
 | Saving | Save label → spinner glyph swap, `base` |
 | Saved | Editor clears; on phones the page pops (system transition) |
-| Visibility menu opens | Popup grows from the trigger's corner, from 0.97 + 8pt slide, `slow` ease-enter; leaves `base` ease-exit |
+| Visibility menu opens | Anchored popup follows `popupStartingFor` and `popupMotion`. The Compose bar places it above the trigger |
 | File added (picked, pasted, dropped) | Its tile or chip appears at once, the picture fading in `base`; a spinner over it while it uploads |
 | File removed | Leaves at once (the × is the user's own act) |
 | Files dragged over (desktop) | The composer's edge and wash turn primary `instant` |
@@ -157,15 +172,15 @@ Written before the code; each line is checked in the running app before the work
 
 | Change | Motion |
 | --- | --- |
-| Opens in place | `LayoutAnimation` (`base`): the card grows, the cards below glide down; its body fades in `base`. Its text grows up to 60% of the window (at most 560pt), then scrolls inside the card; the editor takes the same limit |
-| Long text scrolls inside the card | A fade at the box's foot while more is below, its opacity bound to the scroll offset on the UI thread (`scrollValue` → `interpolate`), clearing over the last 48pt |
-| Folds back (Esc, chevron) | `LayoutAnimation` (`base`): the card shrinks, neighbours glide up |
+| Opens in place | `glideNextLayout` grows the card and springs the cards below down. its body fades in `base`. Its text grows up to 60% of the window (at most 560pt), then scrolls inside the card; the editor takes the same limit |
+| Long text scrolls inside the card | Top fade builds over the first 24pt of scroll. Bottom fade clears over the last 48pt. Both opacities follow `scrollValue` → `interpolate` on the UI thread |
+| Folds back (Esc, chevron) | `glideNextLayout` shrinks the card and springs neighboring cards up |
 | Another memo opens | The previous one folds as the next grows, one layout pass |
 | Task checkbox toggled | Native `TextView` check; the store updates optimistically |
 | Actions menu | As the composer's popup |
-| Edit mode ↔ read mode | Cross-fade `base` |
-| Comments load | Skeleton rows → rows fade in `base` |
-| Comment sent | New row rises 8pt + fades in `slow` |
+| Edit mode ↔ read mode | Incoming mode fades in over 180ms, ease-out, as `glideNextLayout` springs the desktop layout into place |
+| Comments load | Skeleton rows give way to rows that rise 8pt and fade in over 240ms with `waveDelay` |
+| Comment sent | New row rises 8pt and fades in over 240ms |
 | Reduced motion | All instant |
 
 ### Spaces
@@ -183,18 +198,18 @@ section, the page header's subtitle. Phone: the home title and a checked section
 
 | Change | Motion |
 | --- | --- |
-| Hidden / shown (⌃⌘S, its toggle; below 820pt the window starts without it) | `LayoutAnimation` glide `base`: the timeline widens into its place |
+| Hidden / shown (⌃⌘S, its toggle; below 820pt the window starts without it) | `glideNextLayout` springs the timeline into the available width |
 | Row hover / press | Wash `instant`; press deepens wash (rows do not scale) |
 | Current destination changes | The row's selection wash cross-fades (`instant`). Deviation: a single sliding fill was deferred because the tag rows scroll; revisit with `scrollValue` |
-| Tags section loads | Rows fade in `base` |
+| Tags section loads | Rows fade in over 180ms |
 | Reduced motion | Selection jumps |
 
 ### Settings, tags, archive (pages)
 
 | Change | Motion |
 | --- | --- |
-| Switch toggled | Thumb slides `fast` ease-settle, track color fades `fast` |
-| Appearance segmented | Selection fill slides `base` |
+| Switch toggled | Thumb slides with `ease-spring-[500,36]` and track color fades over 180ms `ease-settle` |
+| Appearance segmented | Selection fill slides with `spring.snappy` |
 | Navigation (phone) | System push / pop |
 | Sign out | `confirm` alert (system); shell cross-fades to Sign in |
 | Reduced motion | Instant |
@@ -209,6 +224,7 @@ from object URLs kept for the session (120 at most). Other files stay listed by 
 | Thumbnail loading → loaded | Skeleton pulse, then the picture fades in `base` |
 | Thumbnail pressed / hovered | Scale 0.97 `fast` ease-settle; hover dims to 0.9 |
 | Lightbox opens / closes | Fade (`Dialog` `animation="fade"`); the thumbnail stands in until the whole picture arrives, which fades in `base` |
+| Lightbox steps between photos | Incoming photo fades in and settles from scale 0.985→1 over 180ms, ease-out |
 | Reduced motion | No press scale; fades instant |
 
 One lightbox for the app (`PictureViewer`, mounted beside the toasts), never inside a list cell: recycled cells
@@ -225,6 +241,9 @@ and "Save to Downloads". `nsh.json` declares the capabilities this needs, and so
 | Toast arrives / leaves | `ToastStack`'s Sonner motion: rises from the bottom edge, leaves faster |
 
 ## Platform notes
+
+- On iOS, `ui/haptics.ts` gives selections a tick, actions such as Pin a light impact, and outcomes
+  success, warning or error feedback. The helper also enables Android and is silent on desktop.
 
 - Desktop draws its own title bar (`window.titleBar.style: "hidden"`): the sidebar and the content carry their own
   backgrounds up to the window's top edge, the traffic lights sit in the sidebar's top row (`titleBar().left`).
@@ -265,4 +284,5 @@ screens captured with `nsh test --target macos` and `--target ios` in light and 
 Motion lines verified so far: press scale and hover washes (desktop), the segmented control's sliding fill, the
 timeline's entrance wave, the in-place open / fold glide, the folded preview's fade, toast enter / exit, the
 lightbox's fade and the thumbnail's fade-in. Not yet verified by hand: reduced-motion on device,
-the pin glyph swap (implemented as an icon change, no swap animation yet), VoiceOver pass.
+the updated pin and badge pops, the read/edit transition, the sign-in layout glide, both scroll-edge fades,
+photo stepping, haptics and a VoiceOver pass.

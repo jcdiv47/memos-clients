@@ -1,6 +1,6 @@
 import { Text, View } from "nsh";
 import { Tooltip as BaseTooltip } from "nsh/base";
-import { popupMotion } from "./motion";
+import { tooltipMotion } from "./motion";
 
 /** The app's tooltip bubble, for an element's `tooltip` prop: `tooltip={hint("Pin")}`. Shown on the desktops when the
  * pointer rests on the element or the keyboard focuses it; phones show none, so it never carries what a touch user
@@ -10,9 +10,12 @@ export function hint(text: string, placement: "top" | "bottom" | "left" | "right
     <BaseTooltip
       placement={placement}
       offset={6}
-      class={`rounded-(--radius-tight) border border-border bg-popover px-2 py-1 shadow-md shadow-shadow ${popupMotion.base}`}
-      startingClass="opacity-0 scale-97"
-      endingClass="opacity-0"
+      // A beat of intent before the first one; the system then shows its neighbours at once as the pointer moves on.
+      delay={400}
+      style={{ borderCurve: "continuous" }}
+      class={`rounded-(--radius-tight) border border-border bg-popover px-2 py-1 shadow-md shadow-shadow ${tooltipMotion.base}`}
+      startingClass={tooltipMotion.starting}
+      endingClass={tooltipMotion.ending}
     >
       <View class="flex-row items-baseline gap-2">
         <Text class="text-xs text-popover-foreground">{text}</Text>

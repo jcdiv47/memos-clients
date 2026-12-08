@@ -1,14 +1,14 @@
 // The user's tags with how many memos carry each, most used first: the desktop sidebar's section and the phone's
 // Tags page.
 
-import { effect, Text, View } from "nsh";
+import { createMotion, effect, type JSX, Text, View } from "nsh";
 import { destination, openTag } from "../nav";
 import { areTagsLoaded, refreshTags, tags } from "../store/memos";
 import { backend } from "../store/session";
 import { selectedSpace } from "../store/spaces";
-import { ListRow, pointer, Skeleton } from "../ui";
+import { duration, haptics, ListRow, pointer, Skeleton } from "../ui";
 
-export function TagList(props: { class?: string }) {
+export function TagList(props: { class?: string; /** Each row's extra classes (the sidebar's softer corners). */ rowClass?: string }) {
   effect(() => {
     selectedSpace();
     if (backend()) void refreshTags();
@@ -30,19 +30,38 @@ export function TagList(props: { class?: string }) {
           Tags appear here when you write #something in a memo.
         </Text>
       </If>
-      <Each of={tags()} key={(t) => t.tag}>
-        {(entry) => (
-          <ListRow
-            label={entry().tag}
-            icon="hash"
-            detail={String(entry().count)}
-            selected={current() === entry().tag}
-            chevron={!pointer}
-            onPress={() => openTag(entry().tag)}
-            testID={`tag-${entry().tag}`}
-          />
-        )}
-      </Each>
+      <If when={areTagsLoaded() && tags().length > 0}>
+        <Settle>
+          <Each of={tags()} key={(t) => t.tag}>
+            {(entry) => (
+              <ListRow
+                label={entry().tag}
+                icon="hash"
+                detail={String(entry().count)}
+                selected={current() === entry().tag}
+                chevron={!pointer}
+                onPress={() => {
+                  haptics.selection();
+                  openTag(entry().tag);
+                }}
+                testID={`tag-${entry().tag}`}
+                class={props.rowClass}
+              />
+            )}
+          </Each>
+        </Settle>
+      </If>
+    </View>
+  );
+}
+
+/** The tags settling in once known, instead of snapping in over the placeholder: its motion is made, and so plays,
+ * when it mounts. */
+function Settle(props: { children: JSX.Element }) {
+  const settle = createMotion({ enter: { keyframes: { opacity: [0, 1] }, duration: duration.fast, easing: "easeOut" } });
+  return (
+    <View class="gap-0.5" style={settle.style}>
+      {props.children}
     </View>
   );
 }

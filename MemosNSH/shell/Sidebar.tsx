@@ -31,6 +31,7 @@ function DestinationRow(props: { to: Destination; label: string; icon: IconName;
       selected={destination().kind === props.to.kind}
       onPress={() => go(props.to)}
       testID={props.testID}
+      class="rounded-(--radius-inner)"
     />
   );
 }
@@ -44,7 +45,7 @@ export function Sidebar() {
       <GlassPanel class="flex-1 overflow-hidden" accessibilityLabel="Sidebar">
         <View
           desktop={{ windowDrag: true }}
-          class="flex-row items-center justify-end px-2"
+          class="flex-row items-center justify-end px-2.5"
           style={{ minHeight: (win.titleBar().height || TITLE_BAR_HEIGHT) - INSET * 2, paddingLeft: win.titleBar().left }}
         >
           <IconButton icon="panel-left" label="Hide sidebar" shape="round" shortcut={keymap.label("ctrl+mod+s")} onPress={toggleSidebar} testID="toggle-sidebar" />
@@ -71,6 +72,7 @@ export function Sidebar() {
                     selected={!selectedSpace()}
                     onPress={() => chooseSpace(null)}
                     testID="space-all"
+                    class="rounded-(--radius-inner)"
                   />
                   <Each of={spaces()} key={(s) => s.name}>
                     {(space) => (
@@ -86,6 +88,7 @@ export function Sidebar() {
                         selected={selectedSpace() === space().name}
                         onPress={() => chooseSpace(space().name)}
                         testID={`space-${space().name.replace("spaces/", "")}`}
+                        class="rounded-(--radius-inner)"
                       />
                     )}
                   </Each>
@@ -94,7 +97,7 @@ export function Sidebar() {
             </If>
             <View class="gap-1">
               <SectionHeader title="Tags" class="px-2" />
-              <TagList />
+              <TagList rowClass="rounded-(--radius-inner)" />
             </View>
           </If>
         </Scroll>
@@ -106,6 +109,8 @@ export function Sidebar() {
             onPress={() => go({ kind: "settings" })}
             leading={<Avatar name={user().displayName || user().username} src={user().avatarUrl ? resolveUrl(user().avatarUrl!) : null} size="sm" />}
             testID="nav-settings"
+            // Concentric with the pane's bottom corners: its 24-point radius less the footer's 8-point inset.
+            class="rounded-(--radius-card)"
           />
         </View>
       </GlassPanel>

@@ -12,7 +12,7 @@ import {
 } from "nsh/base";
 import { Icon, type IconName } from "./Icon";
 import { glass, liquidGlass } from "./glass";
-import { popupMotion } from "./motion";
+import { popupMotion, popupStartingFor } from "./motion";
 import { dimensions, pointer } from "./size";
 
 /** The surface every popup shares (menus, selects, popovers): Liquid Glass floating over the window, a solid popover
@@ -20,8 +20,8 @@ import { dimensions, pointer } from "./size";
 export const popupSurface = `min-w-48 rounded-(--radius-inner) p-1 ${liquidGlass ? "" : "border border-border bg-popover shadow-lg shadow-shadow"} ${popupMotion.base}`;
 /** The surface of a popup shown as a sheet on phones: glass rounded at its top, clear of the home indicator. */
 export const sheetSurface = `rounded-t-(--radius-panel) px-2 pt-3 pb-[env(safe-area-inset-bottom)] ${liquidGlass ? "" : "bg-popover"}`;
-/** The material of popups and sheets. */
-export const popupMaterial = liquidGlass ? glass() : undefined;
+/** The material of popups and sheets: Liquid Glass where the system draws it, with continuous (squircle) corners. */
+export const popupMaterial = liquidGlass ? [{ borderCurve: "continuous" as const }, glass()] : { borderCurve: "continuous" as const };
 const popupProps = {
   popupStartingClass: popupMotion.starting,
   popupEndingClass: popupMotion.ending,
@@ -46,6 +46,8 @@ export function Menu(props: {
       popupStyle={popupMaterial}
       onOpenChange={({ open }) => props.onOpenChange?.(open)}
       {...popupProps}
+      // It emerges from its trigger: a menu that opens upward rises out of it rather than dropping.
+      popupStartingClass={popupStartingFor(props.placement ?? "bottom")}
     >
       {props.children}
     </BaseMenu>

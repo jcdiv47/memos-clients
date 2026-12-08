@@ -2,7 +2,7 @@
 // size), `Lightbox` (one picture over everything). In the composer, thumbnails and chips show their upload and take a
 // remove button.
 
-import { createMotion, Image, type JSX, keymap, platform, signal, Text, View, WebView } from "nsh";
+import { createMotion, effect, Image, type JSX, keymap, platform, signal, Text, untracked, View, WebView } from "nsh";
 import { Button as BaseButton, Dialog as BaseDialog } from "nsh/base";
 import { IconButton } from "./Button";
 import { Skeleton, Spinner } from "./feedback";
@@ -159,8 +159,18 @@ export function fileSize(size: string | number | undefined): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
+/** A picture that fades in as it arrives, and again (with a slight settle from 0.985) each time its `src` changes, as
+ * the lightbox steps to the next picture. */
 function FadingImage(props: { src: string; class: string; fit: "cover" | "contain"; passThrough?: boolean }) {
   const fade = createMotion({ enter: { keyframes: { opacity: [0, 1] }, duration: duration.base, easing: "easeOut" } });
+  let shown: string | undefined;
+  effect(() => {
+    const src = props.src;
+    if (shown !== undefined && src !== shown) {
+      untracked(() => void fade.play({ keyframes: { opacity: [0, 1], scale: [0.985, 1] }, duration: duration.fast, easing: "easeOut" }));
+    }
+    shown = src;
+  });
   return (
     <View class={props.class} style={[fade.style, props.passThrough ? { pointerEvents: "none" } : {}]}>
       <Image src={props.src} class="size-full" style={{ objectFit: props.fit }} accessibilityElementsHidden />
@@ -276,6 +286,12 @@ export function DocumentViewer(props: {
   testID?: string;
 }) {
   const failed = signal<string | null>(null);
+  // A failure belongs to one document: opening another (or this one again) starts clean.
+  effect(() => {
+    void props.src;
+    void props.open;
+    untracked(() => failed.set(null));
+  });
   return (
     <BaseDialog
       open={props.open}
@@ -295,7 +311,7 @@ export function DocumentViewer(props: {
       <View class={`flex-row items-center gap-2 border-b border-border ${pointer ? "px-4 py-2" : "px-4 pt-4 pb-3"}`}>
         <Text class="flex-1 truncate text-sm font-semibold text-foreground">{props.title}</Text>
         {props.actions}
-        <IconButton icon="x" label="Close" shortcut="Esc" variant="glass" onPress={() => props.onOpenChange(false)} testID="document-close" />
+        <IconButton icon="x" label="Close" shortcut="Esc" variant="ghost" onPress={() => props.onOpenChange(false)} testID="document-close" />
       </View>
       <If when={props.src && props.open}>
         <If

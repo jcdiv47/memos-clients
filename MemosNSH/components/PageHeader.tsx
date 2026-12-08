@@ -9,7 +9,7 @@ import { GlassBar, IconButton } from "../ui";
 /** Height of the window's top row, the hidden title bar's (nsh.json `window.titleBar.height`). */
 export const TITLE_BAR_HEIGHT = 52;
 /** The room a floating header takes over its page's content. */
-export const PAGE_HEADER_HEIGHT = TITLE_BAR_HEIGHT + 8;
+export const PAGE_HEADER_HEIGHT = TITLE_BAR_HEIGHT + 12;
 
 export function PageHeader(props: {
   title: string;
@@ -31,11 +31,11 @@ export function PageHeader(props: {
   return (
     <View
       desktop={{ windowDrag: true }}
-      class={`flex-row items-center gap-2 px-4 ${
-        props.floating ? "absolute top-0 right-0 left-0 z-10 bg-linear-to-b from-background via-background/85 to-background/0" : "border-b border-border"
+      class={`flex-row items-center gap-2 px-6 ${
+        props.floating ? "absolute top-0 right-0 left-0 z-10 pb-2 bg-linear-to-b from-background from-72% via-background/92 to-background/0" : "border-b border-border"
       } ${props.class ?? ""}`}
       style={{
-        minHeight: (win.titleBar().height || TITLE_BAR_HEIGHT) + (props.floating ? 8 : 0),
+        minHeight: (win.titleBar().height || TITLE_BAR_HEIGHT) + (props.floating ? 12 : 0),
         paddingLeft: props.insetStart || bare() ? win.titleBar().left + 8 : undefined,
       }}
     >
@@ -46,7 +46,7 @@ export function PageHeader(props: {
       </If>
       {props.leading}
       <View class="flex-1 gap-0.5">
-        <Text role="header" class="truncate text-base font-semibold text-foreground">
+        <Text role="header" class="truncate font-serif text-xl font-semibold tracking-tight text-foreground">
           {props.title}
         </Text>
         <If when={props.subtitle}>

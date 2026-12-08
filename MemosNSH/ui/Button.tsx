@@ -27,11 +27,20 @@ const surfaces: Record<ButtonVariant, string> = {
   glassProminent: `rounded-full ${glassProminentFill} active:opacity-90`,
 };
 
-/** The material of the glass variants (none for the others). */
-function surfaceStyle(variant: ButtonVariant) {
+/** The material of the glass variants (none for the others), with continuous (squircle) corners where the outline is a
+ * rounded rectangle; a circle or a capsule is exact as it is. */
+function surfaceStyle(variant: ButtonVariant, round = false) {
   if (variant === "glass") return glass();
   if (variant === "glassProminent") return glass("regular", "primary");
-  return undefined;
+  return round ? undefined : continuous;
+}
+
+const continuous = { borderCurve: "continuous" } as const;
+
+/** The disabled look: a filled commit stays legible (it dims less, its fill and label intact); the rest fade back. */
+function disabledLook(variant: ButtonVariant, icon = false) {
+  if (variant === "primary" || variant === "glassProminent") return "disabled:opacity-60";
+  return icon ? "disabled:opacity-40" : "disabled:opacity-50";
 }
 
 const labels: Record<ButtonVariant, string> = {
@@ -106,7 +115,7 @@ export function Button(props: ButtonProps) {
       testID={props.testID}
       hitSlop={props.size === "sm" ? touchSlop : undefined}
       style={surfaceStyle(variant())}
-      class={`flex-row items-center justify-center rounded-(--radius) ${dims().box} ${surfaces[variant()]} ${transition.press} active:scale-97 motion-reduce:active:scale-100 disabled:opacity-50 ${focusRing} ${props.selected ? "bg-primary-wash" : ""} ${props.class ?? ""}`}
+      class={`flex-row items-center justify-center rounded-(--radius) ${dims().box} ${surfaces[variant()]} ${transition.press} active:scale-97 motion-reduce:active:scale-100 ${disabledLook(variant())} ${focusRing} ${props.selected ? "bg-primary-wash" : ""} ${props.class ?? ""}`}
     >
       <If when={props.loading} else={props.icon ? <Icon name={props.icon} size={dims().icon} tone={iconTones[variant()]} /> : null}>
         <Spinner size={dims().icon} tone={iconTones[variant()]} label={props.label} />
@@ -163,8 +172,8 @@ export function IconButton(props: IconButtonProps) {
       testID={props.testID}
       hitSlop={touchSlop}
       tooltip={pointer && props.tooltip !== false ? hint(props.label, "bottom", props.shortcut) : undefined}
-      style={surfaceStyle(variant())}
-      class={`items-center justify-center ${radius()} ${dims().square} ${surfaces[variant()]} ${transition.press} active:scale-95 motion-reduce:active:scale-100 disabled:opacity-40 ${focusRing} ${props.selected || props.expanded ? "bg-pressed" : ""} ${props.class ?? ""}`}
+      style={surfaceStyle(variant(), (props.shape ?? surfaceShape) === "round")}
+      class={`items-center justify-center ${radius()} ${dims().square} ${surfaces[variant()]} ${transition.press} active:scale-95 motion-reduce:active:scale-100 ${disabledLook(variant(), true)} ${focusRing} ${props.selected || props.expanded ? "bg-pressed" : ""} ${props.class ?? ""}`}
     >
       <If when={props.loading} else={<Icon name={props.icon} size={dims().icon} tone={props.tone ?? (props.selected ? "primary" : iconTones[variant()])} />}>
         <Spinner size={dims().icon} tone={props.tone ?? iconTones[variant()]} label={props.label} />

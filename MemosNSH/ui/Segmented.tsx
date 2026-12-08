@@ -1,7 +1,8 @@
 import { createAnimatedValue, effect, reduceMotion, signal, Text, untracked, View } from "nsh";
 import { Toggle, ToggleGroup } from "nsh/base";
 import { Icon, type IconName } from "./Icon";
-import { duration } from "./motion";
+import { haptics } from "./haptics";
+import { spring } from "./motion";
 import { pointer } from "./size";
 
 export interface SegmentedOption<T extends string> {
@@ -12,7 +13,9 @@ export interface SegmentedOption<T extends string> {
 
 /**
  * A choice of a few equal options in one silhouette (Server / Token, Light / Dark / System). One selection fill, raised
- * off the well (lighter than it in both appearances), slides to the chosen segment (`base`, ease-in-out; it jumps with reduced motion). The arrow keys move between
+ * off the well (lighter than it in both appearances), springs to the chosen segment (`spring.snappy`, critically damped
+ * and interruptible: rapid changes carry their momentum and reverse without a stutter; it jumps with reduced motion).
+ * The arrow keys move between
  * segments; Space or Return chooses.
  */
 export function Segmented<T extends string>(props: {
@@ -37,7 +40,7 @@ export function Segmented<T extends string>(props: {
       placedWidth = w;
       x.set(to);
     } else {
-      void x.timing(to, { duration: duration.base, easing: "easeInOut" });
+      void x.spring(to, spring.snappy);
     }
   });
   return (
@@ -45,19 +48,24 @@ export function Segmented<T extends string>(props: {
       axis="horizontal"
       accessibilityLabel={props.label}
       onLayout={({ bounds }) => width.set(bounds.size.width)}
+      style={{ borderCurve: "continuous" }}
       class={`flex-row rounded-(--radius) bg-well p-0.5 ${props.class ?? ""}`}
     >
       <View
         accessibilityElementsHidden
-        class="absolute top-0.5 bottom-0.5 left-0.5 rounded-(--radius-tight) bg-raised shadow-sm shadow-shadow"
-        style={{ width: segment(), opacity: width() > 0 ? 1 : 0, transform: [{ translateX: x }] }}
+        // A hairline edge in place of a heavy shadow: the pill reads raised without a shadow clipped at the well's top.
+        class="absolute top-0.5 bottom-0.5 left-0.5 rounded-(--radius-tight) border border-border/40 bg-raised shadow-xs shadow-shadow"
+        style={{ borderCurve: "continuous", width: segment(), opacity: width() > 0 ? 1 : 0, transform: [{ translateX: x }] }}
       />
       <Each of={props.options} key={(o) => o.value}>
         {(option) => (
           <Toggle
             pressed={props.value === option().value}
             onChange={() => {
-              if (props.value !== option().value) props.onChange(option().value);
+              if (props.value !== option().value) {
+                haptics.selection();
+                props.onChange(option().value);
+              }
             }}
             accessibilityLabel={option().label}
             class={`group flex-1 flex-row items-center justify-center gap-1.5 rounded-(--radius-tight) px-3 ${pointer ? "min-h-7" : "min-h-9"} focus-visible:outline-2 focus-visible:outline-ring`}

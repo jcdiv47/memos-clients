@@ -1,14 +1,34 @@
 // One memo, whole: its text (selectable), when and who can see it, its files, its tags, and its comments. The desktop
 // shows it opened in place in the timeline; phones on its own page.
 
-import { batch, createAnimatedValue, createMotion, type JSX, keymap, resource, Scroll, signal, Text, View, windowSize } from "nsh";
+import { batch, createAnimatedValue, createMotion, effect, type JSX, keymap, reduceMotion, resource, Scroll, signal, Text, untracked, View, windowSize } from "nsh";
 import type { Memo } from "../api/types";
+import { extractTags } from "../lib/markdown";
 import { fullTime } from "../lib/time";
 import { editingMemo, openTag, stopEditing } from "../nav";
 import { describe, memoByName, reloadMemo } from "../store/memos";
 import { account, backend } from "../store/session";
 import { spaceByName, spaceLabel } from "../store/spaces";
-import { Badge, Banner, Button, Card, Chip, duration, Empty, Icon, IconButton, Menu, pointer, SectionHeader, Separator, Skeleton, TextArea, toastError } from "../ui";
+import {
+  Badge,
+  Banner,
+  Button,
+  Card,
+  Chip,
+  duration,
+  Empty,
+  haptics,
+  Icon,
+  IconButton,
+  Menu,
+  pointer,
+  SectionHeader,
+  Separator,
+  Skeleton,
+  TextArea,
+  toastError,
+  waveDelay,
+} from "../ui";
 import { Composer } from "./Composer";
 import { visibilityIcon, visibilityLabel } from "./visibility";
 import { isOwn, MemoContent } from "./MemoContent";
@@ -44,6 +64,7 @@ function Comments(props: { memo: string }) {
         added.update((list) => [...list, comment]);
         draft.set("");
       });
+      haptics.notify("success");
     } catch (error) {
       toastError("Couldn’t send the comment.", describe(error));
     } finally {
@@ -68,9 +89,10 @@ function Comments(props: { memo: string }) {
         </View>
       </If>
       <Each of={all()} key={(c) => c.name}>
-        {(comment) => {
+        {(comment, index) => {
+          // The first comments cascade in; one sent later (past the wave) rises at once.
           const rise = createMotion({
-            enter: { keyframes: { opacity: [0, 1], translateY: [8, 0] }, duration: duration.base, easing: "easeOut" },
+            enter: { keyframes: { opacity: [0, 1], translateY: [8, 0] }, duration: duration.base, easing: "easeOut", delay: waveDelay(untracked(index)) },
           });
           return (
             <View class="gap-1 rounded-(--radius-inner) bg-well px-3 py-2" style={rise.style}>
@@ -97,7 +119,7 @@ function Comments(props: { memo: string }) {
           testID="comment-input"
           class="flex-1 max-h-40"
         />
-        <Button label="Send" variant="secondary" icon="arrow-up" loading={sending()} disabled={!draft().trim()} onPress={() => void send()} />
+        <Button label="Send" variant={draft().trim() ? "primary" : "secondary"} icon="arrow-up" loading={sending()} disabled={!draft().trim()} onPress={() => void send()} />
       </View>
     </View>
   );
@@ -115,18 +137,30 @@ export function MemoActions(props: { memo: Memo; onClose: () => void; /** The fo
   keymap.bind("mod+shift+a", () => run("archive"), { when: "notEditing" });
   keymap.bind("mod+backspace", () => run("delete"), { when: "notEditing" });
   const has = (id: MemoCommand["id"]) => commands().some((c) => c.id === id);
+  // The pin glyph swapping lands with a crisp pop (`fast`, so a second quick press meets a settled button): on a toggle only, never when the actions first show.
+  const pinPop = createMotion();
+  let wasPinned: boolean | undefined;
+  effect(() => {
+    const pinned = props.memo.pinned;
+    if (wasPinned !== undefined && pinned !== wasPinned && !untracked(reduceMotion)) {
+      void pinPop.play({ keyframes: { scale: [0.78, 1.05, 1] }, duration: duration.fast, easing: "easeOut" });
+    }
+    wasPinned = pinned;
+  });
   return (
     <View class="flex-row items-center gap-0.5">
-      <IconButton
-        icon={props.memo.pinned ? "pin-off" : "pin"}
-        label={props.memo.pinned ? "Unpin" : "Pin"}
-        shortcut={keymap.label("mod+shift+p")}
-        selected={props.memo.pinned}
-        disabled={!has("pin")}
-        size="sm"
-        onPress={() => run("pin")}
-        testID="open-memo-pin"
-      />
+      <View style={pinPop.style}>
+        <IconButton
+          icon={props.memo.pinned ? "pin-off" : "pin"}
+          label={props.memo.pinned ? "Unpin" : "Pin"}
+          shortcut={keymap.label("mod+shift+p")}
+          selected={props.memo.pinned}
+          disabled={!has("pin")}
+          size="sm"
+          onPress={() => run("pin")}
+          testID="open-memo-pin"
+        />
+      </View>
       <IconButton
         icon="pencil"
         label="Edit"
@@ -164,6 +198,15 @@ function BoundedText(props: { children: JSX.Element }) {
         <View onLayout={({ bounds }) => contentHeight.set(bounds.size.height)}>{props.children}</View>
       </Scroll>
       <If when={overflow() > 0}>
+        {/* Scrolled down: the text dissolves under the card's header over the first 24 points instead of clipping. */}
+        <View
+          accessibilityElementsHidden
+          class="absolute top-0 right-0 left-0 h-6 bg-linear-to-b from-card to-card/0"
+          style={{
+            pointerEvents: "none",
+            opacity: offset.interpolate({ inputRange: [0, 24], outputRange: [0, 1], extrapolate: "clamp" }),
+          }}
+        />
         {/* More below: the text fades into the card at the box's foot, and the fade clears over the last 48 points. */}
         <View
           accessibilityElementsHidden
@@ -175,6 +218,16 @@ function BoundedText(props: { children: JSX.Element }) {
           }}
         />
       </If>
+    </View>
+  );
+}
+
+/** One side of the read/edit switch, fading in as it takes the other's place. */
+function ModeFade(props: { children: JSX.Element; class?: string }) {
+  const fade = createMotion({ enter: { keyframes: { opacity: [0, 1] }, duration: duration.fast, easing: "easeOut" } });
+  return (
+    <View class={props.class} style={fade.style}>
+      {props.children}
     </View>
   );
 }
@@ -194,6 +247,11 @@ export function MemoDetail(props: { name: string; variant: "page" | "inline" }) 
   if (!memo()) load();
   const fade = createMotion({ enter: { keyframes: { opacity: [0, 1] }, duration: duration.base, easing: "easeOut" } });
   const editing = () => pointer && editingMemo() === props.name;
+  // The tags the text does not already show as chips (MemoContent renders each inline `#tag`).
+  const extraTags = (memo: Memo) => {
+    const inline = new Set(extractTags(memo.content).map((t) => t.toLowerCase()));
+    return (memo.tags ?? []).filter((t) => !inline.has(t.toLowerCase()));
+  };
   const server = () => account()?.kind === "server";
   const inline = props.variant === "inline";
 
@@ -214,7 +272,7 @@ export function MemoDetail(props: { name: string; variant: "page" | "inline" }) 
       {(m) => (
         <View class={inline ? "gap-4" : "gap-5"} style={fade.style}>
           <If when={!inline}>
-            <View class="flex-row flex-wrap items-center gap-x-3 gap-y-1">
+            <View class="flex-row flex-wrap items-center gap-x-3 gap-y-1 px-2">
               <If when={!isOwn(m())}>
                 <View class="flex-row items-center gap-1">
                   <Icon name="user-round" size={12} tone="muted" />
@@ -229,37 +287,33 @@ export function MemoDetail(props: { name: string; variant: "page" | "inline" }) 
                 </View>
               </If>
               <If when={m().pinned}>
-                <View class="flex-row items-center gap-1">
-                  <Icon name="pin" size={12} tone="primary" />
-                  <Text class="text-sm text-primary">Pinned</Text>
-                </View>
+                <Badge icon="pin" label="Pinned" tone="primary" />
               </If>
               <If when={spaceByName(m().space)}>
                 <Badge label={spaceLabel(spaceByName(m().space))} />
               </If>
               <If when={m().state === "ARCHIVED"}>
-                <View class="flex-row items-center gap-1">
-                  <Icon name="archive" size={12} tone="muted" />
-                  <Text class="text-sm text-muted-foreground">Archived</Text>
-                </View>
+                <Badge icon="archive" label="Archived" />
               </If>
             </View>
           </If>
           <If
             when={editing()}
             else={
-              inline ? (
-                <BoundedText>
-                  <MemoContent memo={m().name} content={m().content} selectable readOnly={!isOwn(m())} />
-                </BoundedText>
-              ) : (
-                <Card class="px-5 py-4">
-                  <MemoContent memo={m().name} content={m().content} selectable readOnly={!isOwn(m())} />
-                </Card>
-              )
+              <ModeFade>
+                {inline ? (
+                  <BoundedText>
+                    <MemoContent memo={m().name} content={m().content} selectable readOnly={!isOwn(m())} />
+                  </BoundedText>
+                ) : (
+                  <Card class="px-5 py-4">
+                    <MemoContent memo={m().name} content={m().content} selectable readOnly={!isOwn(m())} />
+                  </Card>
+                )}
+              </ModeFade>
             }
           >
-            <View class={inline ? "" : "rounded-(--radius-card) border border-border bg-card p-3"}>
+            <ModeFade class={inline ? "" : "rounded-(--radius-card) border border-border bg-card p-3"}>
               <Composer
                 memo={m()}
                 variant="page"
@@ -267,14 +321,14 @@ export function MemoDetail(props: { name: string; variant: "page" | "inline" }) 
                 maxHeight={inline ? Math.min(MAX_TEXT_HEIGHT, Math.round(windowSize().height * MAX_TEXT_SHARE)) : undefined}
                 onDone={() => stopEditing()}
               />
-            </View>
+            </ModeFade>
           </If>
           <If when={(m().attachments ?? []).length > 0}>
             <Attachments attachments={m().attachments ?? []} />
           </If>
-          <If when={!inline && (m().tags ?? []).length > 0}>
+          <If when={!inline && extraTags(m()).length > 0}>
             <View class="flex-row flex-wrap gap-1.5">
-              <Each of={m().tags ?? []}>{(tag) => <Chip label={`#${tag()}`} onPress={() => openTag(tag())} />}</Each>
+              <Each of={extraTags(m())}>{(tag) => <Chip label={`#${tag()}`} onPress={() => openTag(tag())} />}</Each>
             </View>
           </If>
           <If when={server() && !m().parent}>
