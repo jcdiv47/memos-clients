@@ -6,7 +6,7 @@ import { currentWindow } from "nsh/desktop";
 import { TITLE_BAR_HEIGHT } from "../components/PageHeader";
 import { TagList } from "../components/TagList";
 import { closeMemo, compose, type Destination, destination, go, toggleSidebar } from "../nav";
-import { selectedSpace, selectSpace, spaces } from "../store/spaces";
+import { areSpacesLoaded, selectedSpace, selectSpace, spaces } from "../store/spaces";
 import { currentUser, resolveUrl, serverLabel } from "../store/session";
 import { Avatar, GlassPanel, Icon, IconButton, type IconName, ListRow, SectionHeader } from "../ui";
 
@@ -47,9 +47,10 @@ export function Sidebar() {
           class="flex-row items-center justify-end px-2"
           style={{ minHeight: (win.titleBar().height || TITLE_BAR_HEIGHT) - INSET * 2, paddingLeft: win.titleBar().left }}
         >
-          <IconButton icon="panel-left" label="Hide sidebar" shortcut={keymap.label("ctrl+mod+s")} onPress={toggleSidebar} testID="toggle-sidebar" />
+          <IconButton icon="panel-left" label="Hide sidebar" shape="round" shortcut={keymap.label("ctrl+mod+s")} onPress={toggleSidebar} testID="toggle-sidebar" />
           <View class="flex-1" />
-          <IconButton icon="square-pen" label="New memo" shortcut={keymap.label("mod+n")} onPress={compose} testID="new-memo" />
+          {/* Round, so its wash keeps clear of the pane's rounded corner. */}
+          <IconButton icon="square-pen" label="New memo" shape="round" shortcut={keymap.label("mod+n")} onPress={compose} testID="new-memo" />
         </View>
         <Scroll class="flex-1" contentClass="gap-5 px-2 pb-4">
           <View class="gap-0.5">
@@ -57,41 +58,45 @@ export function Sidebar() {
             <DestinationRow to={{ kind: "search" }} label="Search" icon="search" testID="nav-search" />
             <DestinationRow to={{ kind: "archive" }} label="Archive" icon="archive" testID="nav-archive" />
           </View>
-          <If when={spaces().length > 0}>
-            <View class="gap-1" accessibilityLabel="Spaces">
-              <SectionHeader title="Spaces" class="px-2" />
-              <View class="gap-0.5">
-                <ListRow
-                  label="All Spaces"
-                  icon="layers"
-                  selected={!selectedSpace()}
-                  onPress={() => chooseSpace(null)}
-                  testID="space-all"
-                />
-                <Each of={spaces()} key={(s) => s.name}>
-                  {(space) => (
-                    <ListRow
-                      label={space().title}
-                      leading={
-                        space().icon?.emoji ? (
-                          <Text class="w-4 text-center text-sm" accessibilityElementsHidden>{space().icon!.emoji}</Text>
-                        ) : (
-                          <Icon name="users-round" tone="muted" />
-                        )
-                      }
-                      selected={selectedSpace() === space().name}
-                      onPress={() => chooseSpace(space().name)}
-                      testID={`space-${space().name.replace("spaces/", "")}`}
-                    />
-                  )}
-                </Each>
+          {/* Spaces and Tags come in together once the Spaces are known (from the last run's list at once), so the
+              Spaces arriving never push the Tags down. */}
+          <If when={areSpacesLoaded()}>
+            <If when={spaces().length > 0}>
+              <View class="gap-1" accessibilityLabel="Spaces">
+                <SectionHeader title="Spaces" class="px-2" />
+                <View class="gap-0.5">
+                  <ListRow
+                    label="All Spaces"
+                    icon="layers"
+                    selected={!selectedSpace()}
+                    onPress={() => chooseSpace(null)}
+                    testID="space-all"
+                  />
+                  <Each of={spaces()} key={(s) => s.name}>
+                    {(space) => (
+                      <ListRow
+                        label={space().title}
+                        leading={
+                          space().icon?.emoji ? (
+                            <Text class="w-4 text-center text-sm" accessibilityElementsHidden>{space().icon!.emoji}</Text>
+                          ) : (
+                            <Icon name="users-round" tone="muted" />
+                          )
+                        }
+                        selected={selectedSpace() === space().name}
+                        onPress={() => chooseSpace(space().name)}
+                        testID={`space-${space().name.replace("spaces/", "")}`}
+                      />
+                    )}
+                  </Each>
+                </View>
               </View>
+            </If>
+            <View class="gap-1">
+              <SectionHeader title="Tags" class="px-2" />
+              <TagList />
             </View>
           </If>
-          <View class="gap-1">
-            <SectionHeader title="Tags" class="px-2" />
-            <TagList />
-          </View>
         </Scroll>
         <View class="border-t border-sidebar-border/60 p-2">
           <ListRow

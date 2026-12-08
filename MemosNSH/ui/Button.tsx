@@ -1,4 +1,4 @@
-import { Text, View } from "nsh";
+import { context, Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import { Spinner } from "./feedback";
 import { Icon, type IconName, type IconTone } from "./Icon";
@@ -57,6 +57,13 @@ const iconTones: Record<ButtonVariant, IconTone> = {
 };
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+
+/** The shape of an icon button: `square` (the app's control radius) or `round`, where the button sits in something
+ * round itself (a glass capsule, a pane's rounded corner), so its wash keeps the curve around it. */
+export type IconButtonShape = "square" | "round";
+
+/** The shape icon buttons take inside a surface: a glass capsule provides `round`. */
+export const IconButtonShapeContext = context<IconButtonShape>("square");
 
 export interface ButtonProps {
   label: string;
@@ -129,15 +136,19 @@ export interface IconButtonProps {
   shortcut?: string;
   /** No tooltip (its meaning is obvious, or a menu shows it). */
   tooltip?: boolean;
+  /** Its outline; by default the surface's (`IconButtonShapeContext`), square elsewhere. */
+  shape?: IconButtonShape;
   testID?: string;
   class?: string;
   onPress?: () => void;
 }
 
-/** A square button showing one icon, with a tooltip on the desktops. */
+/** A square (or round) button showing one icon, with a tooltip on the desktops. */
 export function IconButton(props: IconButtonProps) {
   const variant = () => props.variant ?? "ghost";
   const dims = () => dimensions(props.size);
+  const surfaceShape = IconButtonShapeContext();
+  const radius = () => ((props.shape ?? surfaceShape) === "round" ? "rounded-full" : "rounded-(--radius)");
   return (
     <BaseButton
       onPress={() => {
@@ -151,9 +162,9 @@ export function IconButton(props: IconButtonProps) {
       accessibilityLabel={props.label}
       testID={props.testID}
       hitSlop={touchSlop}
-      tooltip={pointer && props.tooltip !== false ? hint(props.shortcut ? `${props.label}  ${props.shortcut}` : props.label) : undefined}
+      tooltip={pointer && props.tooltip !== false ? hint(props.label, "bottom", props.shortcut) : undefined}
       style={surfaceStyle(variant())}
-      class={`items-center justify-center rounded-(--radius) ${dims().square} ${surfaces[variant()]} ${transition.press} active:scale-95 motion-reduce:active:scale-100 disabled:opacity-40 ${focusRing} ${props.selected || props.expanded ? "bg-pressed" : ""} ${props.class ?? ""}`}
+      class={`items-center justify-center ${radius()} ${dims().square} ${surfaces[variant()]} ${transition.press} active:scale-95 motion-reduce:active:scale-100 disabled:opacity-40 ${focusRing} ${props.selected || props.expanded ? "bg-pressed" : ""} ${props.class ?? ""}`}
     >
       <If when={props.loading} else={<Icon name={props.icon} size={dims().icon} tone={props.tone ?? (props.selected ? "primary" : iconTones[variant()])} />}>
         <Spinner size={dims().icon} tone={props.tone ?? iconTones[variant()]} label={props.label} />

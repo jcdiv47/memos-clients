@@ -92,16 +92,16 @@ export function MemoCard(props: { memo: Memo; enterDelay?: number; class?: strin
   const long = () =>
     !expandLongMemos() && (props.memo.content.length > LONG_MEMO || props.memo.content.split("\n").length > LONG_MEMO_LINES);
   const open = () => pointer && openedMemo() === props.memo.name;
-  const rise = createMotion(
+  // Only the wave's rows get a motion: a card that never moves costs no animated values.
+  const rise =
     props.enterDelay === undefined
-      ? {}
-      : {
+      ? undefined
+      : createMotion({
           enter: { keyframes: { opacity: [0, 1], translateY: [8, 0] }, duration: duration.slow, easing: "easeOut" },
           delay: props.enterDelay,
-        },
-  );
+        });
   return (
-    <View class={props.class} style={rise.style}>
+    <View class={props.class} style={rise?.style}>
       <If
         when={open()}
         else={

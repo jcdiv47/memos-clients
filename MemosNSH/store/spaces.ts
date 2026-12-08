@@ -10,6 +10,8 @@ const loaded = signal(false);
 const selected = signal<string | null>(null);
 /** Bumped by every choice the user (or a link) makes, so a load that ends later does not undo it. */
 let choices = 0;
+/** The latest of those choices, kept apart from `selected`, which a list without it (the last run's) clears. */
+let chosen: string | null = null;
 
 /** The user's Spaces, as the server lists them (tracked). Empty on the device and on servers without Spaces. */
 export const spaces = () => list();
@@ -33,7 +35,22 @@ function key(): string | null {
   return a?.kind === "server" ? `space.${a.session.server}.${a.session.user.name}` : null;
 }
 
-/** Reads the user's Spaces and the saved choice (after signing in). A failure keeps All Spaces. */
+/** Where the last list of Spaces is kept for an account's next launch (`key` keeps the choice). */
+const listKey = (storageKey: string) => `spaces.${storageKey.slice("space.".length)}`;
+
+function parseList(saved: string | null): Space[] | null {
+  if (!saved) return null;
+  try {
+    const parsed: unknown = JSON.parse(saved);
+    return Array.isArray(parsed) ? (parsed as Space[]) : null;
+  } catch {
+    return null; // A damaged cache is ignored.
+  }
+}
+
+/** Reads the user's Spaces and the saved choice (after signing in). The last run's list shows at once, so the sidebar
+ * and the chosen Space's timeline are right from the first frame; the server's list replaces it. A failure keeps
+ * what is shown (All Spaces when nothing was kept). */
 export async function loadSpaces(): Promise<void> {
   const source = untracked(backend);
   const storageKey = key();
@@ -46,26 +63,36 @@ export async function loadSpaces(): Promise<void> {
     return;
   }
   const choicesBefore = choices;
-  const saved = await Storage.getItem(storageKey);
-  let fetched: Space[] = [];
+  const [saved, cachedText] = await Promise.all([Storage.getItem(storageKey), Storage.getItem(listKey(storageKey))]);
+  if (storageKey !== key()) return;
+  // A Space chosen while the list loaded (a `memos://space/…` link) wins over the saved one.
+  const wanted = () => (choices !== choicesBefore ? chosen : saved);
+  const show = (spaces: Space[]) =>
+    batch(() => {
+      list.set(spaces);
+      const name = wanted();
+      selected.set(name && spaces.some((s) => s.name === name) ? name : null);
+      loaded.set(true);
+    });
+  const cached = parseList(cachedText);
+  if (cached) show(cached);
+  let fetched: Space[];
   try {
     fetched = await source.listSpaces();
   } catch {
-    // Without the list, the timelines show All Spaces.
+    // Without the list, the timelines show what was kept, or All Spaces.
+    if (storageKey === key() && !untracked(loaded)) show([]);
+    return;
   }
   if (storageKey !== key()) return;
-  batch(() => {
-    list.set(fetched);
-    // A Space chosen while the list loaded (a `memos://space/…` link) wins over the saved one.
-    const wanted = choices !== choicesBefore ? untracked(selected) : saved;
-    selected.set(wanted && fetched.some((s) => s.name === wanted) ? wanted : null);
-    loaded.set(true);
-  });
+  show(fetched);
+  void Storage.setItem(listKey(storageKey), JSON.stringify(fetched));
 }
 
 /** Shows `name`'s memos in the timelines, or every Space's with null. */
 export function selectSpace(name: string | null) {
   choices += 1;
+  chosen = name;
   if (untracked(selectedSpace) === name) return;
   selected.set(name);
   const storageKey = key();

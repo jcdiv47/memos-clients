@@ -276,6 +276,44 @@ test("a memo of only files shows its files", async () => {
   await app.waitFor("role:dialog[receipt.pdf]", { state: "gone" });
 });
 
+test("mac: the sidebar keeps the last run's Spaces, so it has its shape before the server answers", async () => {
+  const server = fakeServer({ memos: SPACE_MEMOS, spaces: SPACES });
+  const first = await open("./App.tsx", { ...desktop, network: server.routes, storage: server.signedInStorage() });
+  await first.waitFor("id:space-studio");
+  await first.press("id:space-studio");
+  await first.waitFor("text:/^Kiln/");
+  const kept = first.storage();
+  expect(JSON.parse(kept[`spaces.${SERVER}.users/you`]!).map((s: { name: string }) => s.name)).toEqual(["spaces/studio", "spaces/family"]);
+  first.dispose();
+  // The next launch, offline for the Spaces: the kept list and the chosen Space still show.
+  const offline = Object.fromEntries(
+    Object.entries(server.routes).map(([key, handler]) => [
+      key,
+      key.includes("ListSpaces") ? () => ({ status: 503, headers: { "content-type": "application/json" }, body: "{}" }) : handler,
+    ]),
+  ) as typeof server.routes;
+  const app = await open("./App.tsx", { ...desktop, network: offline, storage: kept });
+  await app.waitFor("text:/^Kiln/");
+  expect(app.shows("id:space-family")).toBe(true);
+  expect(app.shows("text:TAGS")).toBe(true);
+});
+
+test("mac: a link to a Space the last run's list lacks still opens it once the server lists it", async () => {
+  const server = fakeServer({ memos: SPACE_MEMOS, spaces: SPACES });
+  const stale = JSON.stringify([SPACES[0]]);
+  const app = await open("./App.tsx", { ...desktop, network: server.routes, storage: { [`spaces.${SERVER}.users/you`]: stale } });
+  // Opened while signed out: it waits for the sign-in, then comes while the Spaces load.
+  await app.openWithUrl("memos://space/family");
+  await app.type("label:Server", SERVER);
+  await app.type("label:Username", "you");
+  await app.type("label:Password", "memos-dev");
+  await app.press("id:sign-in");
+  await app.waitFor("id:space-family");
+  // The Family timeline: its memo, and not the memo in no Space that All Spaces shows.
+  await app.waitFor("text:/^Grandma/");
+  await app.waitFor("text:/^A note in no Space/", { state: "gone" });
+});
+
 test("mac: the sidebar shows tags and the archive", async () => {
   const server = fakeServer({ memos: SEED });
   const app = await open("./App.tsx", { ...desktop, network: server.routes, storage: server.signedInStorage() });

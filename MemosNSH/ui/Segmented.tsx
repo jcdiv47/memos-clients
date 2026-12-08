@@ -11,8 +11,8 @@ export interface SegmentedOption<T extends string> {
 }
 
 /**
- * A choice of a few equal options in one silhouette (Server / Token, Light / Dark / System). One selection fill
- * slides to the chosen segment (`base`, ease-in-out; it jumps with reduced motion). The arrow keys move between
+ * A choice of a few equal options in one silhouette (Server / Token, Light / Dark / System). One selection fill, raised
+ * off the well (lighter than it in both appearances), slides to the chosen segment (`base`, ease-in-out; it jumps with reduced motion). The arrow keys move between
  * segments; Space or Return chooses.
  */
 export function Segmented<T extends string>(props: {
@@ -49,7 +49,7 @@ export function Segmented<T extends string>(props: {
     >
       <View
         accessibilityElementsHidden
-        class="absolute top-0.5 bottom-0.5 left-0.5 rounded-(--radius-tight) bg-card shadow-sm shadow-shadow"
+        class="absolute top-0.5 bottom-0.5 left-0.5 rounded-(--radius-tight) bg-raised shadow-sm shadow-shadow"
         style={{ width: segment(), opacity: width() > 0 ? 1 : 0, transform: [{ translateX: x }] }}
       />
       <Each of={props.options} key={(o) => o.value}>
@@ -66,7 +66,8 @@ export function Segmented<T extends string>(props: {
               <Icon name={option().icon!} size={14} tone={props.value === option().value ? "default" : "muted"} />
             </If>
             <Text
-              class={`truncate text-sm transition-colors duration-180 motion-reduce:transition-none ${props.value === option().value ? "font-medium text-foreground" : "text-muted-foreground"}`}
+              // One weight for both states: only the color changes, so a label never reflows as the selection moves.
+              class={`truncate text-sm font-medium transition-colors duration-180 motion-reduce:transition-none ${props.value === option().value ? "text-foreground" : "text-muted-foreground"}`}
             >
               {option().label}
             </Text>

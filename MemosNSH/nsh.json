@@ -22,7 +22,11 @@
     },
     "titleBar": {
       "style": "hidden",
-      "height": 52
+      "height": 52,
+      "controlsOffset": {
+        "x": 20,
+        "y": 19
+      }
     }
   },
   "tailwind": {

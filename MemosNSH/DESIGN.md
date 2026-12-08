@@ -35,6 +35,7 @@ Colors are the iOS app's asset colors, in `theme.json` (light and dark):
 | `background` | Paper | Behind every screen |
 | `card` | Card | Memos, composer, grouped rows |
 | `well` / `muted` | Well | Recessed boxes in a card, chips, inputs on cards |
+| `raised` | | A selection raised off a well (the segmented control's fill): lighter than `well` in both appearances |
 | `paper-2` / `sidebar` | Paper 2 | Code blocks; the desktop sidebar |
 | `border` | Hairline | Card edges, separators |
 | `foreground` / `muted-foreground` / `faint` | Ink / Ink 2 / Ink 3 | Text: primary / metadata / disabled and chevrons |
@@ -61,7 +62,7 @@ surface takes no fill, border or shadow of its own where the system draws it, an
 
 | Where | macOS | iOS |
 | --- | --- | --- |
-| Navigation | The sidebar: a pane of glass inset 8pt from the window's edges, the traffic lights in its top row | The system header's bar buttons (`ios.headerRightItems`: SF Symbols, one glass capsule) |
+| Navigation | The sidebar: a pane of glass inset 8pt from the window's edges, the traffic lights inside its top row (`titleBar.controlsOffset` 20, 19), its buttons round so their washes keep clear of its corners | The system header's bar buttons (`ios.headerRightItems`: SF Symbols, one glass capsule) |
 | Toolbar | Page headers float over the content, which scrolls under them (the paper fades out below the title); their buttons sit in glass capsules (`GlassBar shape="capsule"`) | — |
 | Bars at the foot | — | The capture bar, the compose page's controls and the search field: `GlassBar` over a scroll edge (the paper rising behind it, so text passing under the glass never competes with its words) |
 | Menus | Drawn menus, selects and popovers on glass (`popupMaterial`) | The system's menus (`UIMenu`): the header's ⋯, a memo's ⋯ (`SystemMenu`), and a held finger on a memo, which lifts it over the blurred timeline (`ContextMenu items`) |
@@ -69,6 +70,16 @@ surface takes no fill, border or shadow of its own where the system draws it, an
 | Transient | Toasts, the lightbox's close button | Toasts, the lightbox's close button |
 
 Settings, cards, the composer on the Mac and every memo stay paper: they are what you wrote, or read like a form.
+
+Icon buttons in a glass capsule are round (`IconButtonShapeContext`), concentric with its ends.
+
+## Layout stability
+
+Nothing moves that the user did not move. A selection changes color and wash, never weight, so its label never
+reflows (sidebar rows, the segmented control). The sidebar's Spaces and Tags come in together once the Spaces are
+known, from the last run's list at once (`spaces.{server}.{user}`), so the chosen Space's timeline and the sidebar's
+shape are right from the first frame. Numbers that update use `tabular-nums`. A tooltip's shortcut is its own, quieter
+part.
 
 
 

@@ -2,6 +2,7 @@
 
 import { type JSX, Text, View } from "nsh";
 import { Avatar as BaseAvatar, Button as BaseButton } from "nsh/base";
+import { IconButtonShapeContext } from "./Button";
 import { Icon, type IconName } from "./Icon";
 import { glass, glassFill } from "./glass";
 import { transition } from "./motion";
@@ -72,7 +73,7 @@ export function ListRow(props: {
       </If>
       <Text
         class={`flex-1 truncate ${pointer ? "text-sm" : "text-base"} ${
-          props.destructive ? "text-destructive" : props.selected ? "font-medium text-foreground" : "text-foreground"
+          props.destructive ? "text-destructive" : "text-foreground"
         }`}
       >
         {props.label}
@@ -177,7 +178,8 @@ export function GlassBar(props: { children: JSX.Element; shape?: "panel" | "caps
       style={[{ borderCurve: "continuous" }, glass()]}
       testID={props.testID}
     >
-      {props.children}
+      {/* A capsule is round: so are the buttons in it, concentric with its ends. */}
+      <IconButtonShapeContext.Provider value={props.shape === "capsule" ? "round" : "square"}>{props.children}</IconButtonShapeContext.Provider>
     </View>
   );
 }
