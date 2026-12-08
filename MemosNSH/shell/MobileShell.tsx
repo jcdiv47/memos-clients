@@ -1,11 +1,12 @@
 // The phone: a navigation stack with the system's header and back gesture, and the floating capture bar over the
 // timeline.
 
-import { computed, effect, type JSX, Scroll, signal, untracked, View } from "nsh";
+import { computed, effect, type JSX, keyboardFrame, safeArea, Scroll, signal, untracked, View } from "nsh";
 import { NavPage, NavStack } from "nsh/base";
+import type { MenuItem as DesktopMenuItem } from "nsh/desktop";
 import { Composer } from "../components/Composer";
 import { MemoDetail } from "../components/MemoDetail";
-import { MemoMenuItems } from "../components/memoCommands";
+import { headerMenuItems, MemoMenuItems } from "../components/memoCommands";
 import { SettingsContent } from "../components/SettingsContent";
 import { TagList } from "../components/TagList";
 import { Timeline } from "../components/Timeline";
@@ -21,18 +22,62 @@ const header = { headerClass: "bg-background text-foreground tint-primary", head
  * own material shows the paper beneath it). */
 const largeTitleHeader = { headerClass: "text-foreground tint-primary", headerShadowVisible: false } as const;
 
+/** Under a bar floating at the foot: the paper fading in toward the screen's edge. */
+const scrollEdge = "bg-linear-to-t from-background from-55% to-background/0";
+
 /** Room under the last memo for the capture bar. */
 const CAPTURE_CLEARANCE = 88;
+/** Room under the last result for the search bar. */
+const SEARCH_CLEARANCE = 80;
 
 function CaptureBar() {
   return (
-    <View class="absolute right-4 bottom-0 left-4 pb-[env(safe-area-inset-bottom)]" style={{ pointerEvents: "box-none" }}>
-      <GlassBar class="mb-2">
+    // The scroll edge (iOS 26): the paper rises behind the bar, so the memos passing under its glass never compete
+    // with its words.
+    <View class={`absolute right-0 bottom-0 left-0 px-4 pt-10 pb-[env(safe-area-inset-bottom)] ${scrollEdge}`} style={{ pointerEvents: "box-none" }}>
+      {/* Liquid Glass over the timeline; the commit inside is a solid primary, never glass on glass. */}
+      <GlassBar class="mb-2" testID="capture-bar">
         <Button label="Capture a thought…" variant="prompt" accessibilityLabel="New memo" onPress={compose} class="flex-1 rounded-(--radius-panel)" testID="capture" />
         <IconButton icon="plus" label="New memo" variant="primary" class="rounded-full" onPress={compose} />
       </GlassBar>
     </View>
   );
+}
+
+/** The home page's header menu, the system's (`UIMenu` in Liquid Glass): the Spaces as one choice, then the places. */
+function homeMenu(): DesktopMenuItem[] {
+  const spaceItems: DesktopMenuItem[] =
+    spaces().length > 0
+      ? [
+          {
+            label: "Spaces",
+            inline: true,
+            submenu: [
+              { label: "All Spaces", symbol: "square.stack", checked: !selectedSpace(), onSelect: () => selectSpace(null) },
+              ...spaces().map(
+                (space): DesktopMenuItem => ({
+                  label: spaceLabel(space),
+                  symbol: space.icon?.emoji ? undefined : "person.2",
+                  checked: selectedSpace() === space.name,
+                  onSelect: () => selectSpace(space.name),
+                }),
+              ),
+            ],
+          },
+        ]
+      : [];
+  return [
+    ...spaceItems,
+    {
+      label: "Go",
+      inline: true,
+      submenu: [
+        { label: "Tags", symbol: "number", onSelect: () => nav.push({ name: "tags" }) },
+        { label: "Archive", symbol: "archivebox", onSelect: () => go({ kind: "archive" }) },
+      ],
+    },
+    { label: "Settings", symbol: "gearshape", onSelect: () => go({ kind: "settings" }) },
+  ];
 }
 
 function HomePage() {
@@ -41,6 +86,14 @@ function HomePage() {
       {...largeTitleHeader}
       title={selectedSpace() ? (spaceByName(selectedSpace())?.title ?? "Memos") : "Memos"}
       headerLargeTitle
+      // iOS: the system's bar buttons, in Liquid Glass, the ⋯ opening the system's menu. `headerRight` stays the
+      // header of the other phones.
+      ios={{
+        headerRightItems: [
+          { key: "home-more", symbol: "ellipsis", label: "More", menu: homeMenu() },
+          { key: "open-search", symbol: "magnifyingglass", label: "Search", onPress: () => search() },
+        ],
+      }}
       headerRight={
         <View class="flex-row items-center">
           <IconButton icon="search" label="Search" onPress={() => search()} testID="open-search" />
@@ -108,29 +161,37 @@ function SearchPage(props: { query?: string }) {
     return () => clearTimeout(timer);
   });
   const feed = computed(() => feedFor(scoped({ state: "NORMAL", text: settled() })));
+  // iOS 26's search: the field floats at the foot in Liquid Glass, over the results and above the keyboard.
+  const bottom = () => Math.max(safeArea().bottom, keyboardFrame().height);
   return (
     <NavPage {...header} title="Search">
-      <View class="flex-1 gap-2 bg-background pt-2 pb-[env(safe-area-inset-bottom)]">
-        <SearchField
-          value={text()}
-          onChange={text.set}
-          placeholder="Search memos"
-          label="Search memos"
-          autoFocus
-          class="mx-4"
-          testID="search-field"
-        />
+      <View class="flex-1 bg-background">
         {() => {
           const query = settled().trim();
           if (!query) return <Empty icon="search" title="Search your memos" description="Find memos by any word they contain." class="flex-1" />;
           return (
             <Timeline
               feed={feed()}
+              bottomInset={SEARCH_CLEARANCE}
               empty={{ icon: "search", title: "No matches", description: `Nothing you wrote contains “${query}”.` }}
               testID="search-results"
             />
           );
         }}
+        <View class={`absolute right-0 left-0 bottom-0 px-4 pt-10 ${scrollEdge}`} style={{ paddingBottom: bottom() + 8, pointerEvents: "box-none" }}>
+          <GlassBar>
+            <SearchField
+              value={text()}
+              onChange={text.set}
+              placeholder="Search memos"
+              label="Search memos"
+              autoFocus
+              bare
+              class="flex-1"
+              testID="search-field"
+            />
+          </GlassBar>
+        </View>
       </View>
     </NavPage>
   );
@@ -142,6 +203,9 @@ function MemoPage(props: { memo: string }) {
     <NavPage
       {...header}
       title="Memo"
+      ios={{
+        headerRightItems: memo() ? [{ key: "memo-page-more", symbol: "ellipsis", label: "Memo actions", menu: headerMenuItems(memo()!) }] : [],
+      }}
       headerRight={
         <If when={memo()}>
           {(m) => (

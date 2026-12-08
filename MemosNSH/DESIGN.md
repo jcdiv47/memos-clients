@@ -52,7 +52,25 @@ titles. Memo bodies are `text-base` (16) with `leading-relaxed` on both families
 
 Icons: Lucide 1.61 SVGs in `assets/icons`, drawn by `ui/Icon` with a token tint. No glyph characters as icons.
 
-## Motion tokens (`ui/motion.ts`)
+## Glass (`ui/glass.ts`)
+
+Paper for what you wrote, Liquid Glass for what you do. On iOS 26 and macOS 26 and later the system draws the
+material (`glassEffect`); elsewhere `glassFill` stands in (a translucent card with an edge and a blur). A glass
+surface takes no fill, border or shadow of its own where the system draws it, and its controls are plain (`ghost`,
+`prompt`, a solid `primary` commit): never glass on glass, never glass on content.
+
+| Where | macOS | iOS |
+| --- | --- | --- |
+| Navigation | The sidebar: a pane of glass inset 8pt from the window's edges, the traffic lights in its top row | The system header's bar buttons (`ios.headerRightItems`: SF Symbols, one glass capsule) |
+| Toolbar | Page headers float over the content, which scrolls under them (the paper fades out below the title); their buttons sit in glass capsules (`GlassBar shape="capsule"`) | — |
+| Bars at the foot | — | The capture bar, the compose page's controls and the search field: `GlassBar` over a scroll edge (the paper rising behind it, so text passing under the glass never competes with its words) |
+| Menus | Drawn menus, selects and popovers on glass (`popupMaterial`) | The system's menus (`UIMenu`): the header's ⋯, a memo's ⋯ (`SystemMenu`), and a held finger on a memo, which lifts it over the blurred timeline (`ContextMenu items`) |
+| Sheets | — | Drawn sheets (selects) on glass, rounded at the top |
+| Transient | Toasts, the lightbox's close button | Toasts, the lightbox's close button |
+
+Settings, cards, the composer on the Mac and every memo stay paper: they are what you wrote, or read like a form.
+
+
 
 | Token | Value | For |
 | --- | --- | --- |

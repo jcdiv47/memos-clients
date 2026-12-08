@@ -78,14 +78,15 @@ test("phone: deleting asks first, and only Delete deletes", async () => {
   const app = await open("./App.tsx", { network: server.routes, storage: server.signedInStorage() });
   await app.waitFor("text:/^A quote I liked\./");
   app.onDialog(() => "Cancel");
-  await app.press("id:memo-menu-memos/seed2");
+  await app.press("id:memo-card-memos/seed2");
+  await app.press("id:memo-page-more");
   await app.press("Delete…");
   expect(app.shows("text:/^A quote I liked\./")).toBe(true);
   app.onDialog((dialog) => {
     expect(dialog.title).toBe("Delete “A quote I liked.”?");
     return "Delete";
   });
-  await app.press("id:memo-menu-memos/seed2");
+  await app.press("id:memo-page-more");
   await app.press("Delete…");
   await app.waitFor("text:/^A quote I liked\./", { state: "gone" });
   expect(server.memos.some((m) => m.name === "memos/seed2")).toBe(false);

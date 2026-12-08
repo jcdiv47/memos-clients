@@ -33,6 +33,8 @@ export function Timeline(props: {
   empty: { icon: IconName; title: string; description?: string; action?: JSX.Element };
   /** Room under the last memo for a bar floating over the list (the phone's capture bar). */
   bottomInset?: number;
+  /** Room over the first memo for a header floating over the list (the desktop's toolbar). */
+  topInset?: number;
   testID?: string;
 }) {
   effect(() => props.feed.ensureLoaded());
@@ -40,7 +42,7 @@ export function Timeline(props: {
   const memos = () => props.feed.memos();
 
   const Header = () => (
-    <View class={`w-full gap-3 pb-3 ${READABLE}`}>
+    <View class={`w-full gap-3 pb-3 ${READABLE}`} style={{ paddingTop: props.topInset ?? 0 }}>
       {props.header}
       <If when={status() === "error" && memos().length > 0}>
         <Banner

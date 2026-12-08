@@ -2,6 +2,7 @@ import { Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import { Spinner } from "./feedback";
 import { Icon, type IconName, type IconTone } from "./Icon";
+import { glass, glassFill, glassProminentFill } from "./glass";
 import { transition } from "./motion";
 import { dimensions, pointer, type Size, touchSlop } from "./size";
 import { hint } from "./Tooltip";
@@ -10,9 +11,10 @@ import { hint } from "./Tooltip";
  * `primary`: the one default commit of a decision area (Save, Sign in). `secondary`: an ordinary visible action.
  * `ghost`: a quiet toolbar or inline action. `outline`: an action that needs an edge with less weight. `danger`: a
  * destructive action outside an alert. `prompt`: an invitation that reads like an empty field ("Capture a thought…")
- * and opens where the writing happens.
+ * and opens where the writing happens. `glass`: a control floating over content (a toolbar's, a bar's), on Liquid
+ * Glass; `glassProminent`: the one commit among floating controls, on glass tinted with the primary color.
  */
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "outline" | "danger" | "prompt";
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "outline" | "danger" | "prompt" | "glass" | "glassProminent";
 
 const surfaces: Record<ButtonVariant, string> = {
   primary: "bg-primary hover:bg-primary-hover active:bg-primary-active disabled:bg-primary",
@@ -21,7 +23,16 @@ const surfaces: Record<ButtonVariant, string> = {
   outline: "border border-border bg-transparent hover:bg-hover active:bg-pressed disabled:bg-transparent",
   danger: "bg-destructive-wash hover:bg-destructive/15 active:bg-destructive/25 disabled:bg-destructive-wash",
   prompt: "justify-start bg-transparent hover:bg-hover active:bg-pressed disabled:bg-transparent",
+  glass: `rounded-full ${glassFill} hover:bg-hover active:bg-pressed`,
+  glassProminent: `rounded-full ${glassProminentFill} active:opacity-90`,
 };
+
+/** The material of the glass variants (none for the others). */
+function surfaceStyle(variant: ButtonVariant) {
+  if (variant === "glass") return glass();
+  if (variant === "glassProminent") return glass("regular", "primary");
+  return undefined;
+}
 
 const labels: Record<ButtonVariant, string> = {
   primary: "text-primary-foreground",
@@ -30,6 +41,8 @@ const labels: Record<ButtonVariant, string> = {
   outline: "text-foreground",
   danger: "text-destructive",
   prompt: "text-muted-foreground font-normal",
+  glass: "text-foreground",
+  glassProminent: "text-primary-foreground",
 };
 
 const iconTones: Record<ButtonVariant, IconTone> = {
@@ -39,6 +52,8 @@ const iconTones: Record<ButtonVariant, IconTone> = {
   outline: "default",
   danger: "destructive",
   prompt: "muted",
+  glass: "default",
+  glassProminent: "onPrimary",
 };
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
@@ -83,6 +98,7 @@ export function Button(props: ButtonProps) {
       accessibilityHint={props.accessibilityHint}
       testID={props.testID}
       hitSlop={props.size === "sm" ? touchSlop : undefined}
+      style={surfaceStyle(variant())}
       class={`flex-row items-center justify-center rounded-(--radius) ${dims().box} ${surfaces[variant()]} ${transition.press} active:scale-97 motion-reduce:active:scale-100 disabled:opacity-50 ${focusRing} ${props.selected ? "bg-primary-wash" : ""} ${props.class ?? ""}`}
     >
       <If when={props.loading} else={props.icon ? <Icon name={props.icon} size={dims().icon} tone={iconTones[variant()]} /> : null}>
@@ -136,6 +152,7 @@ export function IconButton(props: IconButtonProps) {
       testID={props.testID}
       hitSlop={touchSlop}
       tooltip={pointer && props.tooltip !== false ? hint(props.shortcut ? `${props.label}  ${props.shortcut}` : props.label) : undefined}
+      style={surfaceStyle(variant())}
       class={`items-center justify-center rounded-(--radius) ${dims().square} ${surfaces[variant()]} ${transition.press} active:scale-95 motion-reduce:active:scale-100 disabled:opacity-40 ${focusRing} ${props.selected || props.expanded ? "bg-pressed" : ""} ${props.class ?? ""}`}
     >
       <If when={props.loading} else={<Icon name={props.icon} size={dims().icon} tone={props.tone ?? (props.selected ? "primary" : iconTones[variant()])} />}>

@@ -4,7 +4,7 @@
 import { computed, effect, type InputRef, keymap, type JSX, Scroll, signal, untracked, View } from "nsh";
 import { Menu as AppMenu } from "nsh/desktop";
 import { Composer } from "../components/Composer";
-import { PageHeader } from "../components/PageHeader";
+import { PAGE_HEADER_HEIGHT, PageHeader } from "../components/PageHeader";
 import { SettingsContent } from "../components/SettingsContent";
 import { Timeline } from "../components/Timeline";
 import { Gallery } from "../pages/Gallery";
@@ -23,7 +23,7 @@ import { MemoActions, MemoDetail } from "../components/MemoDetail";
 import { READABLE } from "../components/Timeline";
 import { archiveFeed, type Feed, feedFor, homeFeed, memoByName, scoped } from "../store/memos";
 import { selectedSpace, spaceByName, spaceLabel } from "../store/spaces";
-import { Empty, IconButton, SearchField } from "../ui";
+import { Empty, GlassBar, IconButton, SearchField } from "../ui";
 import { Sidebar } from "./Sidebar";
 
 function refreshButton(feed: () => Feed) {
@@ -42,17 +42,18 @@ function refreshButton(feed: () => Feed) {
 function TimelinePage(props: { title: string; feed: () => Feed; header?: JSX.Element; empty: Parameters<typeof Timeline>[0]["empty"] }) {
   return (
     <View class="flex-1">
+      <Timeline feed={props.feed()} header={props.header} empty={props.empty} topInset={PAGE_HEADER_HEIGHT} testID="timeline" />
       <PageHeader
+        floating
         title={props.title}
         subtitle={selectedSpace() ? spaceLabel(spaceByName(selectedSpace())) : undefined}
         trailing={
-          <>
+          <GlassBar shape="capsule">
             <IconButton icon="search" label="Search" shortcut={keymap.label("mod+f")} onPress={() => search()} />
             {refreshButton(props.feed)}
-          </>
+          </GlassBar>
         }
       />
-      <Timeline feed={props.feed()} header={props.header} empty={props.empty} testID="timeline" />
     </View>
   );
 }
@@ -73,7 +74,22 @@ function SearchPage() {
   const feed = computed(() => feedFor(scoped({ state: "NORMAL", text: settled() })));
   return (
     <View class="flex-1">
+      {() => {
+        const text = settled().trim();
+        if (!text) {
+          return <Empty icon="search" title="Search your memos" description="Find memos by any word they contain." class="flex-1" />;
+        }
+        return (
+          <Timeline
+            feed={feed()}
+            topInset={PAGE_HEADER_HEIGHT}
+            empty={{ icon: "search", title: "No matches", description: `Nothing you wrote contains “${text}”.` }}
+            testID="search-results"
+          />
+        );
+      }}
       <PageHeader
+        floating
         title="Search"
         subtitle={selectedSpace() ? spaceLabel(spaceByName(selectedSpace())) : undefined}
         trailing={
@@ -89,19 +105,6 @@ function SearchPage() {
           />
         }
       />
-      {() => {
-        const text = settled().trim();
-        if (!text) {
-          return <Empty icon="search" title="Search your memos" description="Find memos by any word they contain." class="flex-1" />;
-        }
-        return (
-          <Timeline
-            feed={feed()}
-            empty={{ icon: "search", title: "No matches", description: `Nothing you wrote contains “${text}”.` }}
-            testID="search-results"
-          />
-        );
-      }}
     </View>
   );
 }
@@ -109,12 +112,12 @@ function SearchPage() {
 function SettingsPage() {
   return (
     <View class="flex-1">
-      <PageHeader title="Settings" />
-      <Scroll class="flex-1" contentClass="items-center px-6 py-6">
+      <Scroll class="flex-1" contentClass="items-center px-6 pb-6" contentStyle={{ paddingTop: PAGE_HEADER_HEIGHT + 16 }}>
         <View class="w-full max-w-xl">
           <SettingsContent />
         </View>
       </Scroll>
+      <PageHeader floating title="Settings" />
     </View>
   );
 }
@@ -125,16 +128,29 @@ function MemoPage(props: { memo: string }) {
   keymap.bind("escape", leaveMemoPage, { when: "notEditing" });
   return (
     <View class="flex-1">
-      <PageHeader
-        title="Memo"
-        leading={<IconButton icon="arrow-left" label="Back" shortcut="Esc" onPress={leaveMemoPage} testID="memo-page-back" />}
-        trailing={<If when={memo()}>{(m) => <MemoActions memo={m()} onClose={leaveMemoPage} collapsible={false} />}</If>}
-      />
-      <Scroll class="flex-1" contentClass="items-center px-6 py-6">
+      <Scroll class="flex-1" contentClass="items-center px-6 pb-6" contentStyle={{ paddingTop: PAGE_HEADER_HEIGHT + 16 }}>
         <View class={`w-full ${READABLE}`}>
           <MemoDetail name={props.memo} variant="page" />
         </View>
       </Scroll>
+      <PageHeader
+        floating
+        title="Memo"
+        leading={
+          <GlassBar shape="capsule">
+            <IconButton icon="arrow-left" label="Back" shortcut="Esc" onPress={leaveMemoPage} testID="memo-page-back" />
+          </GlassBar>
+        }
+        trailing={
+          <If when={memo()}>
+            {(m) => (
+              <GlassBar shape="capsule">
+                <MemoActions memo={m()} onClose={leaveMemoPage} collapsible={false} />
+              </GlassBar>
+            )}
+          </If>
+        }
+      />
     </View>
   );
 }

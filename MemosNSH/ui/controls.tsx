@@ -3,7 +3,7 @@
 import { Text, View } from "nsh";
 import { Select as BaseSelect, Switch as BaseSwitch } from "nsh/base";
 import { Icon, type IconName } from "./Icon";
-import { sheetSurface } from "./Menu";
+import { popupMaterial, popupSurface, sheetSurface } from "./Menu";
 import { popupMotion } from "./motion";
 import { pointer } from "./size";
 
@@ -70,7 +70,8 @@ export function Select<T extends string>(props: {
       disabled={props.disabled}
       testID={props.testID}
       offset={4}
-      popupClass={pointer ? `min-w-44 rounded-(--radius) border border-border bg-popover p-1 shadow-lg shadow-shadow ${popupMotion.base}` : sheetSurface}
+      popupClass={pointer ? popupSurface : sheetSurface}
+      popupStyle={popupMaterial}
       popupStartingClass={popupMotion.starting}
       popupEndingClass={popupMotion.ending}
       backdropClass="bg-scrim"

@@ -3,6 +3,7 @@
 import { type JSX, Text, View } from "nsh";
 import { Avatar as BaseAvatar, Button as BaseButton } from "nsh/base";
 import { Icon, type IconName } from "./Icon";
+import { glass, glassFill } from "./glass";
 import { transition } from "./motion";
 import { pointer } from "./size";
 
@@ -164,13 +165,30 @@ export function Separator(props: { vertical?: boolean; class?: string }) {
   return <View accessibilityElementsHidden class={`${props.vertical ? "w-px self-stretch" : "h-px"} bg-border ${props.class ?? ""}`} />;
 }
 
-/** Glass for what you do: a floating bar of controls over content (the phone's capture bar). Apple's Liquid Glass on
- * iOS and macOS 26, a blurred translucent card elsewhere. Never glass on glass, never glass on content. */
-export function GlassBar(props: { children: JSX.Element; class?: string }) {
+/** Glass for what you do: a floating bar of controls over content (the phone's capture bar, a toolbar's group of
+ * buttons). Apple's Liquid Glass on iOS and macOS 26, a blurred translucent card elsewhere. Its controls are plain
+ * (`ghost`, `prompt`, a `primary` commit): never glass on glass, never glass on content. `capsule` hugs a row of
+ * icon buttons (a toolbar group); `panel` is a bar with room for a field. */
+export function GlassBar(props: { children: JSX.Element; shape?: "panel" | "capsule"; class?: string; testID?: string }) {
+  const shape = () => (props.shape === "capsule" ? "rounded-full p-0.5 gap-0.5" : "rounded-(--radius-panel) p-1 gap-1");
   return (
     <View
-      class={`flex-row items-center gap-1 rounded-(--radius-panel) border border-border/60 bg-card/70 p-1 shadow-lg shadow-shadow ${props.class ?? ""}`}
-      style={{ borderCurve: "continuous", glassEffect: "regular", backdropFilter: "blur(20px)" }}
+      class={`flex-row items-center ${shape()} ${glassFill} ${props.class ?? ""}`}
+      style={[{ borderCurve: "continuous" }, glass()]}
+      testID={props.testID}
+    >
+      {props.children}
+    </View>
+  );
+}
+
+/** A floating panel of glass (the desktop's sidebar): its rows sit on the material. */
+export function GlassPanel(props: { children: JSX.Element; class?: string; accessibilityLabel?: string }) {
+  return (
+    <View
+      class={`rounded-(--radius-panel) ${glassFill} ${props.class ?? ""}`}
+      style={[{ borderCurve: "continuous" }, glass()]}
+      accessibilityLabel={props.accessibilityLabel}
     >
       {props.children}
     </View>

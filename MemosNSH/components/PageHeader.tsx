@@ -6,6 +6,8 @@ import { currentWindow } from "nsh/desktop";
 
 /** Height of the window's top row, the hidden title bar's (nsh.json `window.titleBar.height`). */
 export const TITLE_BAR_HEIGHT = 52;
+/** The room a floating header takes over its page's content. */
+export const PAGE_HEADER_HEIGHT = TITLE_BAR_HEIGHT + 8;
 
 export function PageHeader(props: {
   title: string;
@@ -16,15 +18,20 @@ export function PageHeader(props: {
   trailing?: JSX.Element;
   /** Room for the window's controls at the start. */
   insetStart?: boolean;
+  /** Over the page's scrolling content, which passes under it (macOS 26's toolbar): no rule, the paper fading out
+   * below the title so it stays legible; the page leaves `PAGE_HEADER_HEIGHT` of room at its top. */
+  floating?: boolean;
   class?: string;
 }) {
   const win = currentWindow();
   return (
     <View
       desktop={{ windowDrag: true }}
-      class={`flex-row items-center gap-2 border-b border-border px-4 ${props.class ?? ""}`}
+      class={`flex-row items-center gap-2 px-4 ${
+        props.floating ? "absolute top-0 right-0 left-0 z-10 bg-linear-to-b from-background via-background/85 to-background/0" : "border-b border-border"
+      } ${props.class ?? ""}`}
       style={{
-        minHeight: win.titleBar().height || TITLE_BAR_HEIGHT,
+        minHeight: (win.titleBar().height || TITLE_BAR_HEIGHT) + (props.floating ? 8 : 0),
         paddingLeft: props.insetStart ? win.titleBar().left + 8 : undefined,
       }}
     >

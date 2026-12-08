@@ -72,12 +72,14 @@ export function SearchField(props: {
   onSubmit?: () => void;
   autoFocus?: boolean;
   ref?: (input: InputRef) => void;
+  /** On a glass bar: no well of its own, the bar is the field (iOS 26's search). */
+  bare?: boolean;
   testID?: string;
   class?: string;
 }) {
   return (
     <View
-      class={`flex-row items-center gap-2 rounded-(--radius) bg-well ${pointer ? "min-h-8 px-2.5" : "min-h-10 px-3"} ${props.class ?? ""}`}
+      class={`flex-row items-center gap-2 rounded-(--radius) ${props.bare ? "" : "bg-well"} ${pointer ? "min-h-8 px-2.5" : "min-h-10 px-3"} ${props.class ?? ""}`}
     >
       <Icon name="search" size={pointer ? 14 : 16} tone="muted" />
       <Input

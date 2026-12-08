@@ -9,12 +9,12 @@ import { closeMemo, openMemo, openedMemo } from "../nav";
 import { account, currentUser } from "../store/session";
 import { selectedSpace, spaceByName, spaceLabel } from "../store/spaces";
 import { expandLongMemos } from "../store/settings";
-import { Badge, Card, ContextMenu, duration, hint, Icon, IconButton, Menu, pointer } from "../ui";
+import { Badge, Card, ContextMenu, duration, hint, Icon, IconButton, Menu, pointer, SystemMenu } from "../ui";
 import { Attachments } from "./Attachments";
 import { MemoActions, MemoDetail } from "./MemoDetail";
 import { visibilityIcon, visibilityLabel } from "./visibility";
 import { isOwn, MemoContent } from "./MemoContent";
-import { MemoMenuItems } from "./memoCommands";
+import { MemoMenuItems, runCommand, systemMenuItems } from "./memoCommands";
 
 
 /** What a screen reader says for a card: what it is about, then when, so a timeline can be skimmed by ear. */
@@ -106,6 +106,9 @@ export function MemoCard(props: { memo: Memo; enterDelay?: number; class?: strin
         when={open()}
         else={
           <ContextMenu
+            // Phones: the system's menu, the card lifting over the blurred timeline.
+            items={pointer ? undefined : systemMenuItems(props.memo)}
+            onSelect={(id) => runCommand(props.memo, id)}
             trigger={
               <Card
                 onPress={() => openMemo(props.memo.name)}
@@ -115,11 +118,24 @@ export function MemoCard(props: { memo: Memo; enterDelay?: number; class?: strin
               >
                 <View class="flex-row items-center justify-between gap-2">
                   <MemoMeta memo={props.memo} />
-                  <Menu
-                    trigger={<IconButton icon="ellipsis" label="Memo actions" size="sm" hasPopup tooltip={false} testID={`memo-menu-${props.memo.name}`} />}
+                  <If
+                    when={pointer}
+                    else={
+                      <SystemMenu
+                        items={systemMenuItems(props.memo)}
+                        onSelect={(id) => runCommand(props.memo, id)}
+                        label="Memo actions"
+                        icon="ellipsis"
+                        testID={`memo-menu-${props.memo.name}`}
+                      />
+                    }
                   >
-                    <MemoMenuItems memo={props.memo} />
-                  </Menu>
+                    <Menu
+                      trigger={<IconButton icon="ellipsis" label="Memo actions" size="sm" hasPopup tooltip={false} testID={`memo-menu-${props.memo.name}`} />}
+                    >
+                      <MemoMenuItems memo={props.memo} />
+                    </Menu>
+                  </If>
                 </View>
                 <If when={props.memo.content.trim()}>
                   <View class={long() ? "max-h-72 overflow-hidden" : ""}>

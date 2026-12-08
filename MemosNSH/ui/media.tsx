@@ -5,6 +5,7 @@ import { Button as BaseButton, Dialog as BaseDialog } from "nsh/base";
 import { IconButton } from "./Button";
 import { Skeleton } from "./feedback";
 import { Icon } from "./Icon";
+import { liquidGlass } from "./glass";
 import { duration, transition } from "./motion";
 import { pointer } from "./size";
 
@@ -83,7 +84,16 @@ export function Lightbox(props: {
       <View class="flex-row items-center gap-2 px-2" style={{ pointerEvents: "box-none" }}>
         <Text class="flex-1 truncate text-sm font-medium text-lightbox-foreground">{props.title}</Text>
         {props.actions}
-        <IconButton icon="x" label="Close" shortcut="Esc" tone="inverse" onPress={() => props.onOpenChange(false)} testID="lightbox-close" />
+        <IconButton
+          icon="x"
+          label="Close"
+          shortcut="Esc"
+          variant="glass"
+          // Glass over the dark ground takes light content; the fallback card keeps the ink.
+          tone={liquidGlass ? "inverse" : "default"}
+          onPress={() => props.onOpenChange(false)}
+          testID="lightbox-close"
+        />
       </View>
       <View class="flex-1 items-center justify-center" style={{ pointerEvents: "box-none" }}>
         <If

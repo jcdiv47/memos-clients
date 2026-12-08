@@ -6,7 +6,7 @@ import type { Memo, Visibility } from "../api/types";
 import { createMemo, describe, updateMemo } from "../store/memos";
 import { account, accountKey } from "../store/session";
 import { defaultVisibility } from "../store/settings";
-import { Badge, Button, glideNextLayout, pointer, Select, type SelectOption, TextArea, toastError } from "../ui";
+import { Badge, Button, GlassBar, glideNextLayout, pointer, Select, type SelectOption, TextArea, toastError } from "../ui";
 import { selectedSpace, spaceByName, spaceLabel } from "../store/spaces";
 import { initialVisibility, visibilityIcon, visibilityLabel } from "./visibility";
 
@@ -130,6 +130,46 @@ export function Composer(props: ComposerProps) {
 
   const server = () => account()?.kind === "server";
   const inline = props.variant === "inline";
+  const floatingBar = !pointer && props.variant === "page";
+  /** Who can see it, where it goes, and Save. */
+  const controls = () => (
+    <>
+      <If when={server()}>
+        <Select
+          label="Who can see it"
+          variant="ghost"
+          value={visibility()}
+          options={visibilityOptions(!!space)}
+          onChange={(v) => visibility.set(v)}
+          testID="composer-visibility"
+        />
+      </If>
+      <If when={space}>
+        {/* Where the memo goes: the Space the timeline shows. */}
+        <View accessibilityLabel={`In ${spaceLabel(spaceByName(space))}`} class="shrink">
+          {/* A Space's emoji is its icon; without one, the people glyph. */}
+          <Badge icon={spaceByName(space)?.icon?.emoji ? undefined : "users-round"} label={spaceLabel(spaceByName(space))} />
+        </View>
+      </If>
+      <View class="flex-1" />
+      <If when={pointer}>
+        <Text class="text-xs text-faint">{keymap.label("mod+enter")}</Text>
+      </If>
+      <If when={editing}>
+        <Button label="Cancel" variant="ghost" size={pointer ? "md" : "sm"} onPress={() => props.onDone?.(null)} />
+      </If>
+      <Button
+        label="Save"
+        variant="primary"
+        size={pointer ? "md" : "sm"}
+        icon={editing ? "check" : "arrow-up"}
+        loading={saving()}
+        disabled={empty() || !changed()}
+        onPress={() => void save()}
+        testID="composer-save"
+      />
+    </>
+  );
 
   return (
     <View
@@ -157,42 +197,8 @@ export function Composer(props: ComposerProps) {
         maxHeight={props.maxHeight}
         class={inline ? "min-h-16 max-h-80" : props.maxHeight ? "min-h-24" : "flex-1 min-h-40"}
       />
-      <View class="flex-row items-center gap-2">
-        <If when={server()}>
-          <Select
-            label="Who can see it"
-            variant="ghost"
-            value={visibility()}
-            options={visibilityOptions(!!space)}
-            onChange={(v) => visibility.set(v)}
-            testID="composer-visibility"
-          />
-        </If>
-        <If when={space}>
-          {/* Where the memo goes: the Space the timeline shows. */}
-          <View accessibilityLabel={`In ${spaceLabel(spaceByName(space))}`} class="shrink">
-            {/* A Space's emoji is its icon; without one, the people glyph. */}
-            <Badge icon={spaceByName(space)?.icon?.emoji ? undefined : "users-round"} label={spaceLabel(spaceByName(space))} />
-          </View>
-        </If>
-        <View class="flex-1" />
-        <If when={pointer}>
-          <Text class="text-xs text-faint">{keymap.label("mod+enter")}</Text>
-        </If>
-        <If when={editing}>
-          <Button label="Cancel" variant="ghost" size={pointer ? "md" : "sm"} onPress={() => props.onDone?.(null)} />
-        </If>
-        <Button
-          label="Save"
-          variant="primary"
-          size={pointer ? "md" : "sm"}
-          icon={editing ? "check" : "arrow-up"}
-          loading={saving()}
-          disabled={empty() || !changed()}
-          onPress={() => void save()}
-          testID="composer-save"
-        />
-      </View>
+      {/* Phones: the composer's controls float over the page in Liquid Glass, above the keyboard. */}
+      {floatingBar ? <GlassBar class="mb-2 pr-1.5">{controls()}</GlassBar> : <View class="flex-row items-center gap-2">{controls()}</View>}
     </View>
   );
 }

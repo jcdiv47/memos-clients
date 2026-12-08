@@ -2,7 +2,7 @@
 // reviewed before features use them (Settings → Component gallery).
 
 import { type JSX, Scroll, signal, Text, View } from "nsh";
-import { PageHeader } from "../components/PageHeader";
+import { PAGE_HEADER_HEIGHT, PageHeader } from "../components/PageHeader";
 import {
   Avatar,
   Badge,
@@ -173,12 +173,12 @@ export function GalleryContent() {
 export function Gallery() {
   return (
     <View class="flex-1">
-      <PageHeader title="Component gallery" />
-      <Scroll class="flex-1" contentClass="items-center px-6 py-6">
+      <Scroll class="flex-1" contentClass="items-center px-6 pb-6" contentStyle={{ paddingTop: PAGE_HEADER_HEIGHT + 16 }}>
         <View class="w-full max-w-2xl">
           <GalleryContent />
         </View>
       </Scroll>
+      <PageHeader floating title="Component gallery" />
     </View>
   );
 }

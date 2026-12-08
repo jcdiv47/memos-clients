@@ -5,17 +5,23 @@ import { type JSX, Text, View } from "nsh";
 import {
   ContextMenu as BaseContextMenu,
   Menu as BaseMenu,
+  MenuButton as BaseMenuButton,
+  type MenuButtonItem,
   MenuItem as BaseMenuItem,
   MenuSeparator as BaseMenuSeparator,
 } from "nsh/base";
 import { Icon, type IconName } from "./Icon";
+import { glass, liquidGlass } from "./glass";
 import { popupMotion } from "./motion";
-import { pointer } from "./size";
+import { dimensions, pointer } from "./size";
 
-/** The surface every popup shares: menus, selects, popovers. */
-export const popupSurface = `min-w-48 rounded-(--radius) border border-border bg-popover p-1 shadow-lg shadow-shadow ${popupMotion.base}`;
-/** The surface of a popup shown as a sheet on phones: rounded at its top, clear of the home indicator. */
-export const sheetSurface = "rounded-t-(--radius-card) bg-popover px-2 pt-2 pb-[env(safe-area-inset-bottom)]";
+/** The surface every popup shares (menus, selects, popovers): Liquid Glass floating over the window, a solid popover
+ * card where the system draws no glass. */
+export const popupSurface = `min-w-48 rounded-(--radius-inner) p-1 ${liquidGlass ? "" : "border border-border bg-popover shadow-lg shadow-shadow"} ${popupMotion.base}`;
+/** The surface of a popup shown as a sheet on phones: glass rounded at its top, clear of the home indicator. */
+export const sheetSurface = `rounded-t-(--radius-panel) px-2 pt-3 pb-[env(safe-area-inset-bottom)] ${liquidGlass ? "" : "bg-popover"}`;
+/** The material of popups and sheets. */
+export const popupMaterial = liquidGlass ? glass() : undefined;
 const popupProps = {
   popupStartingClass: popupMotion.starting,
   popupEndingClass: popupMotion.ending,
@@ -37,6 +43,7 @@ export function Menu(props: {
       align={props.align ?? "end"}
       offset={4}
       popupClass={pointer ? popupSurface : sheetSurface}
+      popupStyle={popupMaterial}
       onOpenChange={({ open }) => props.onOpenChange?.(open)}
       {...popupProps}
     >
@@ -45,10 +52,28 @@ export function Menu(props: {
   );
 }
 
-/** Commands for the object under the pointer (a right click) or a held finger. */
-export function ContextMenu(props: { trigger: JSX.Element; children: JSX.Element; disabled?: boolean }) {
+/** Commands for the object under the pointer (a right click) or a held finger. With `items`, phones show the
+ * system's own menu instead (iOS: the object lifts over the blurred screen, the menu in Liquid Glass), reporting the
+ * chosen item's id to `onSelect`; the children stay the menu of the desktops. */
+export function ContextMenu(props: {
+  trigger: JSX.Element;
+  children: JSX.Element;
+  disabled?: boolean;
+  items?: MenuButtonItem[];
+  onSelect?: (id: string) => void;
+}) {
   return (
-    <BaseContextMenu trigger={props.trigger} disabled={props.disabled} popupClass={pointer ? popupSurface : sheetSurface} {...popupProps}>
+    <BaseContextMenu
+      trigger={props.trigger}
+      disabled={props.disabled}
+      items={pointer ? undefined : props.items}
+      onSelect={(e: { id?: string }) => {
+        if (e.id) props.onSelect?.(e.id);
+      }}
+      popupClass={pointer ? popupSurface : sheetSurface}
+      popupStyle={popupMaterial}
+      {...popupProps}
+    >
       {props.children}
     </BaseContextMenu>
   );
@@ -101,5 +126,33 @@ export function MenuLabel(props: { label: string }) {
     <Text role="header" class={`px-2 pt-1.5 pb-1 text-xs font-medium text-muted-foreground ${pointer ? "" : "px-3"}`}>
       {props.label}
     </Text>
+  );
+}
+
+/** A button that opens the system's own menu: on iOS a `UIMenu` in Liquid Glass, with the system's motion, checks,
+ * sections and destructive items (SF Symbols as icons); the platform's menu at the pointer on the desktops, which use
+ * `Menu` instead. The chosen item's id goes to `onSelect`. */
+export function SystemMenu(props: {
+  items: MenuButtonItem[];
+  onSelect: (id: string) => void;
+  /** What the button does, for screen readers. */
+  label: string;
+  icon: IconName;
+  title?: string;
+  testID?: string;
+}) {
+  // A full touch target on phones, pulled into the row so it lays out as a small button.
+  const dims = dimensions(pointer ? "sm" : "md");
+  return (
+    <BaseMenuButton
+      items={props.items}
+      title={props.title}
+      onSelect={({ id }) => props.onSelect(id)}
+      accessibilityLabel={props.label}
+      testID={props.testID}
+      class={`${dims.square} items-center justify-center rounded-full ${pointer ? "" : "-m-1.5"}`}
+    >
+      <Icon name={props.icon} size={pointer ? dims.icon : 18} tone="muted" />
+    </BaseMenuButton>
   );
 }

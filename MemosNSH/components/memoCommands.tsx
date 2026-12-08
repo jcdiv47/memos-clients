@@ -2,6 +2,8 @@
 // shortcuts all run these, with the same labels, icons and shortcuts.
 
 import { Clipboard, keymap } from "nsh";
+import type { MenuButtonItem } from "nsh/base";
+import type { MenuItem as DesktopMenuItem } from "nsh/desktop";
 import type { Memo } from "../api/types";
 import { closeMemo, editMemo, nav } from "../nav";
 import { archiveMemo, deleteMemo, describe, restoreMemo, togglePinned, updateMemo } from "../store/memos";
@@ -13,6 +15,8 @@ export interface MemoCommand {
   id: "pin" | "edit" | "copy" | "archive" | "restore" | "delete";
   label: string;
   icon: IconName;
+  /** The SF Symbol of the iOS system menus (a memo's ⋯ and its held-finger menu, the page's header menu). */
+  symbol: string;
   /** The keystroke, as `keymap.bind` takes it (while the memo is open on the desktop). */
   keystroke?: string;
   destructive?: boolean;
@@ -36,6 +40,7 @@ export function memoCommands(memo: Memo): MemoCommand[] {
         id: "copy",
         label: "Copy text",
         icon: "copy",
+        symbol: "doc.on.doc",
         keystroke: "mod+shift+c",
         run: () => {
           void Clipboard.writeText(memo.content).then(() => toast({ title: "Copied" }));
@@ -48,18 +53,20 @@ export function memoCommands(memo: Memo): MemoCommand[] {
       id: "pin",
       label: memo.pinned ? "Unpin" : "Pin",
       icon: memo.pinned ? "pin-off" : "pin",
+      symbol: memo.pinned ? "pin.slash" : "pin",
       keystroke: "mod+shift+p",
       run: () => {
         glideNextLayout();
         togglePinned(memo).catch((e) => toastError(memo.pinned ? "Couldn’t unpin the memo." : "Couldn’t pin the memo.", describe(e)));
       },
     });
-    commands.push({ id: "edit", label: "Edit", icon: "pencil", keystroke: "mod+e", run: () => editMemo(memo.name) });
+    commands.push({ id: "edit", label: "Edit", icon: "pencil", symbol: "pencil", keystroke: "mod+e", run: () => editMemo(memo.name) });
   }
   commands.push({
     id: "copy",
     label: "Copy text",
     icon: "copy",
+        symbol: "doc.on.doc",
     keystroke: "mod+shift+c",
     run: () => {
       void Clipboard.writeText(memo.content).then(() => toast({ title: "Copied" }));
@@ -70,6 +77,7 @@ export function memoCommands(memo: Memo): MemoCommand[] {
       id: "restore",
       label: "Restore",
       icon: "archive-restore",
+      symbol: "tray.and.arrow.up",
       run: () => {
         glideNextLayout();
         leave(memo);
@@ -84,6 +92,7 @@ export function memoCommands(memo: Memo): MemoCommand[] {
       id: "archive",
       label: "Archive",
       icon: "archive",
+      symbol: "archivebox",
       keystroke: "mod+shift+a",
       run: () => {
         glideNextLayout();
@@ -112,6 +121,7 @@ export function memoCommands(memo: Memo): MemoCommand[] {
     id: "delete",
     label: "Delete…",
     icon: "trash-2",
+    symbol: "trash",
     keystroke: "mod+backspace",
     destructive: true,
     run: () => {
@@ -172,4 +182,34 @@ function menuItems(commands: MemoCommand[], shortcuts?: boolean) {
       ))}
     </>
   );
+}
+
+/** The memo's commands as a system menu's items (iOS's `UIMenu`: a memo's ⋯, its held-finger menu): the reversible
+ * ones, then the destructive ones in a section of their own. */
+export function systemMenuItems(memo: Memo): MenuButtonItem[] {
+  const commands = memoCommands(memo);
+  const item = (c: MemoCommand): MenuButtonItem => ({ id: c.id, label: c.label, icon: c.symbol, destructive: c.destructive });
+  const destructive = commands.filter((c) => c.destructive);
+  return [
+    ...commands.filter((c) => !c.destructive).map(item),
+    ...(destructive.length > 0 ? [{ id: "destructive", label: "", inline: true, items: destructive.map(item) }] : []),
+  ];
+}
+
+/** Runs the command a system menu chose (`systemMenuItems`'s ids). */
+export function runCommand(memo: Memo, id: string) {
+  memoCommands(memo)
+    .find((c) => c.id === id)
+    ?.run();
+}
+
+/** The memo's commands as the iOS header's menu (`HeaderItem.menu`). */
+export function headerMenuItems(memo: Memo): DesktopMenuItem[] {
+  const commands = memoCommands(memo);
+  const item = (c: MemoCommand): DesktopMenuItem => ({ label: c.label, symbol: c.symbol, destructive: c.destructive, onSelect: c.run });
+  const destructive = commands.filter((c) => c.destructive);
+  return [
+    ...commands.filter((c) => !c.destructive).map(item),
+    ...(destructive.length > 0 ? [{ label: "", inline: true, submenu: destructive.map(item) }] : []),
+  ];
 }

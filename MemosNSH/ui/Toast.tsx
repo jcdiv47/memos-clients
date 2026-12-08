@@ -3,6 +3,7 @@
 
 import { Overlay, safeArea, signal, Text, View } from "nsh";
 import { Button as BaseButton, Toast as BaseToast, type ToastEntry, ToastManager, ToastStack } from "nsh/base";
+import { glass, liquidGlass } from "./glass";
 import { Icon } from "./Icon";
 import { pointer } from "./size";
 
@@ -75,7 +76,9 @@ function Item(props: { entry: ToastEntry }) {
       accessibilityLabel={[content().title, content().description].filter(Boolean).join(". ")}
       onDismissRequest={() => dismiss(props.entry.id)}
       swipeDirection={pointer ? "right" : "down"}
-      class={`flex-row items-center gap-3 border border-border bg-popover px-4 py-3 shadow-lg shadow-shadow transition-all duration-240 ease-enter motion-reduce:transition-none ${pointer ? "rounded-(--radius-inner)" : "rounded-full"}`}
+      // Glass floating over the content, as every transient control.
+      style={glass()}
+      class={`flex-row items-center gap-3 ${liquidGlass ? "" : "border border-border bg-popover shadow-lg shadow-shadow"} px-4 py-3 transition-all duration-240 ease-enter motion-reduce:transition-none ${pointer ? "rounded-(--radius-inner)" : "rounded-full"}`}
       startingClass="opacity-0 translate-y-4"
       endingClass="opacity-0 scale-95"
       swipingClass="transition-none"
