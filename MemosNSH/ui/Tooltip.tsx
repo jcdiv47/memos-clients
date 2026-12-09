@@ -13,7 +13,7 @@ export function hint(text: string, placement: "top" | "bottom" | "left" | "right
       // A beat of intent before the first one; the system then shows its neighbours at once as the pointer moves on.
       delay={400}
       style={{ borderCurve: "continuous" }}
-      class={`rounded-(--radius-tight) border border-border bg-popover px-2 py-1 shadow-md shadow-shadow ${tooltipMotion.base}`}
+      class={`rounded-(--radius-tight) border border-popover-border bg-popover px-2 py-1 shadow-md shadow-shadow ${tooltipMotion.base}`}
       startingClass={tooltipMotion.starting}
       endingClass={tooltipMotion.ending}
     >

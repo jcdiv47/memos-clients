@@ -61,6 +61,9 @@ Paper for what you wrote, Liquid Glass for what you do. On iOS 26 and macOS 26 a
 material (`glassEffect`); elsewhere `glassFill` stands in (a translucent card with an edge and a blur). A glass
 surface takes no fill, border or shadow of its own where the system draws it, and its controls are plain (`ghost`,
 `prompt`, a solid `primary` commit): never glass on glass, never glass on content.
+The one exception is a popup over content (a menu, a select's list): it keeps 95% of the `popover` fill, a
+`popover-border` hairline and a shadow, because the clear material alone lets the text under it show through its
+items, and a dark popup over a dark card needs its edge drawn.
 
 | Where | macOS | iOS |
 | --- | --- | --- |
@@ -102,7 +105,10 @@ part.
 - **Search marks matches** in the warm `highlight` without changing the text's own color, so a match inside a link
   stays a link (blue, underlined).
 - **Dark mode** separates surfaces by luminance, not strokes: cards are a step lighter than the page, their edge a
-  7% white hairline (`card-border`).
+  7% white hairline (`card-border`). Inputs follow the same rule: one standing on the page (the composer, search,
+  the comment box) is `card`, a step up; one inside a card (sign-in, settings) is the recessed `field`.
+- **A disabled commit recedes** (Save with nothing to save, Send with nothing written): a faint well at half strength
+  with a faint label, lighter than any enabled secondary button, so it never reads as an action.
 
 ## Motion tokens (`ui/motion.ts`)
 

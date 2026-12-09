@@ -70,11 +70,11 @@ export function SignIn() {
     >
       <View
         desktop={{ windowDrag: true }}
-        class={`w-full ${pointer ? "max-w-96 gap-5 rounded-(--radius-card) border border-border bg-card p-7 shadow-md shadow-shadow/60" : "max-w-96 gap-6"}`}
+        class={`w-full ${pointer ? "max-w-96 gap-5 rounded-(--radius-card) border border-card-border bg-card p-7 shadow-md shadow-shadow/60" : "max-w-96 gap-6"}`}
         style={[{ borderCurve: "continuous" }, enter.style]}
       >
         <View class="items-center gap-3">
-          <Image src={appIcon} accessibilityElementsHidden class="size-16 rounded-(--radius-card)" />
+          <Image src={appIcon} accessibilityElementsHidden style={{ borderCurve: "continuous" }} class="size-16 rounded-(--radius-card)" />
           <View class="items-center gap-1">
             <Text role="header" class="font-serif text-3xl font-semibold text-foreground">Memos</Text>
             <Text class="text-center text-sm text-muted-foreground">Sign in to your Memos server.</Text>

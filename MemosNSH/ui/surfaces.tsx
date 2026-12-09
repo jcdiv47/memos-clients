@@ -91,7 +91,7 @@ export function ListRow(props: {
       </If>
       <View class="flex-1 min-w-0">
         <Text
-          class={`truncate ${pointer ? (props.dense ? "text-[13px]" : "text-sm") : "text-base"} ${props.subtitle ? "font-medium" : ""} ${
+          class={`truncate ${pointer ? "text-[13px]" : "text-base"} ${props.subtitle ? "font-medium" : ""} ${
             props.destructive ? "text-destructive" : "text-foreground"
           }`}
         >
@@ -102,7 +102,7 @@ export function ListRow(props: {
         </If>
       </View>
       <If when={props.detail}>
-        <Text class={`text-xs tabular-nums ${props.selected ? "text-primary" : "text-muted-foreground"}`}>{props.detail}</Text>
+        <Text class="text-xs text-muted-foreground tabular-nums">{props.detail}</Text>
       </If>
       <If when={props.checked}>
         <Icon name="check" size={pointer ? 14 : 16} tone="primary" />
@@ -220,8 +220,8 @@ export function Avatar(props: { name: string; src?: string | null; size?: "xs" |
 }
 
 /** A hairline between regions; the region's owner draws it once. */
-export function Separator(props: { vertical?: boolean; class?: string }) {
-  return <View accessibilityElementsHidden class={`${props.vertical ? "w-px self-stretch" : "h-px"} bg-border ${props.class ?? ""}`} />;
+export function Separator(props: { vertical?: boolean; /** Between rows inside a card: quieter than the card's own edge. */ quiet?: boolean; class?: string }) {
+  return <View accessibilityElementsHidden class={`${props.vertical ? "w-px self-stretch" : "h-px"} ${props.quiet ? "bg-card-border" : "bg-border"} ${props.class ?? ""}`} />;
 }
 
 /** Glass for what you do: a floating bar of controls over content (the phone's capture bar, a toolbar's group of

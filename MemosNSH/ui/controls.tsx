@@ -27,7 +27,7 @@ export function Switch(props: {
       }}
       accessibilityLabel={props.label}
       testID={props.testID}
-      class={`flex-row-reverse items-center gap-3 ${pointer ? "min-h-8" : "min-h-11"} disabled:opacity-50`}
+      class={`flex-row-reverse items-center gap-3 ${pointer ? "min-h-8" : "min-h-11"} ${props.description && !pointer ? "py-1" : ""} disabled:opacity-50`}
       trackClass={`rounded-full bg-switch-track p-0.5 transition-colors duration-180 ease-settle motion-reduce:transition-none checked:bg-primary-solid ${pointer ? "w-9.5" : "w-12"}`}
       // The thumb springs across (critically damped, ζ ≈ 0.8): quick to leave, landing without a wobble.
       thumbClass={`rounded-full bg-switch-thumb shadow-sm shadow-shadow transition-transform ease-spring-[500,36] motion-reduce:transition-none ${pointer ? "size-4.5 checked:translate-x-4" : "size-7 checked:translate-x-4"}`}
@@ -81,13 +81,14 @@ export function Select<T extends string>(props: {
       placement={props.placement}
       // A list beside its trigger, never over it: the trigger keeps saying what is chosen while the list is open.
       cover={false}
+      // Anchored to its trigger, as AppKit's pop-up menus are, over whatever lies below (the composer's edge included).
       offset={6}
       popupClass={pointer ? `${popupSurface} ${described() ? "min-w-60 gap-0.5" : ""}` : sheetSurface}
       popupStyle={popupMaterial}
       popupStartingClass={popupStartingFor(props.placement ?? "bottom")}
       popupEndingClass={popupMotion.ending}
       backdropClass="bg-scrim"
-      itemClass={`group flex-row items-center gap-2 rounded-(--radius-tight) ${pointer ? `px-2 ${described() ? "min-h-9 py-1" : "min-h-7"}` : "min-h-11 px-3"} hover:bg-hover focus-visible:bg-hover active:bg-pressed disabled:opacity-50 transition-colors duration-120 ease-out motion-reduce:transition-none`}
+      itemClass={`group flex-row items-center gap-2 rounded-(--radius-tight) ${pointer ? `px-2 ${described() ? "min-h-10 py-1.5" : "min-h-7"}` : "min-h-11 px-3"} hover:bg-hover focus-visible:bg-hover active:bg-pressed disabled:opacity-50 transition-colors duration-120 ease-out motion-reduce:transition-none`}
       renderItem={(entry) => {
         const option = props.options.find((o) => o.value === entry.value);
         return (
@@ -97,7 +98,7 @@ export function Select<T extends string>(props: {
                 <Icon name={option!.icon!} size={pointer ? 14 : 18} tone="muted" />
               </View>
             </If>
-            <View class="flex-1 gap-px">
+            <View class="flex-1 gap-0.5">
               <Text class={`text-popover-foreground ${pointer ? "text-[13px]" : "text-base"}`}>{entry.title}</Text>
               <If when={option?.description}>
                 <Text class={`text-muted-foreground ${pointer ? "text-[11px]" : "text-xs"}`}>{option!.description}</Text>
@@ -121,7 +122,7 @@ export function Select<T extends string>(props: {
           <If when={current()?.icon}>
             <Icon name={current()!.icon!} size={pointer ? 14 : 16} tone="muted" />
           </If>
-          <Text class={`truncate ${ghost() ? "" : "flex-1"} ${pointer ? (ghost() ? "text-[13px]" : "text-sm") : "text-base"} ${ghost() ? "text-muted-foreground" : "text-foreground"}`}>
+          <Text class={`truncate ${ghost() ? "" : "flex-1"} ${pointer ? "text-[13px]" : "text-base"} ${ghost() ? "text-muted-foreground" : "text-foreground"}`}>
             {current()?.label ?? ""}
           </Text>
           {/* A field on the desktop is a pop-up button: up-and-down chevrons, as AppKit draws them. */}

@@ -17,7 +17,9 @@ import { dimensions, pointer } from "./size";
 
 /** The surface every popup shares (menus, selects, popovers): Liquid Glass floating over the window, a solid popover
  * card where the system draws no glass. */
-export const popupSurface = `min-w-48 rounded-(--radius-inner) p-1.5 ${liquidGlass ? "border border-popover-border bg-popover/95 shadow-lg shadow-shadow" : "border border-popover-border bg-popover shadow-lg shadow-shadow"} ${popupMotion.base}`;
+// Over Liquid Glass it keeps nearly all of a popover's fill and a hairline edge: the clear material alone lets the
+// text under a menu show through its items, and a dark popup over a dark card needs its edge drawn.
+export const popupSurface = `min-w-48 rounded-(--radius-inner) p-1.5 ${liquidGlass ? "border border-popover-border bg-popover/95 shadow-lg shadow-shadow/60" : "border border-popover-border bg-popover shadow-lg shadow-shadow"} ${popupMotion.base}`;
 /** The surface of a popup shown as a sheet on phones: glass rounded at its top, clear of the home indicator. */
 export const sheetSurface = `rounded-t-(--radius-panel) px-2 pt-3 pb-[env(safe-area-inset-bottom)] ${liquidGlass ? "" : "bg-popover"}`;
 /** The material of popups and sheets: Liquid Glass where the system draws it, with continuous (squircle) corners. */
@@ -105,7 +107,7 @@ export function MenuItem(props: {
       checked={props.checked}
       accessibilityLabel={props.label}
       testID={props.testID}
-      class={`group flex-row items-center gap-2 rounded-(--radius-tight) outline-none ${pointer ? "min-h-7 px-2" : "min-h-12 px-3"} hover:bg-hover focus:bg-hover active:bg-pressed data-destructive:hover:bg-destructive-wash data-destructive:focus:bg-destructive-wash disabled:opacity-50 transition-colors duration-120 motion-reduce:transition-none`}
+      class={`group flex-row items-center gap-2 rounded-(--radius-tight) outline-none ${pointer ? "min-h-7 px-2" : "min-h-12 px-3"} hover:bg-hover focus-visible:bg-hover active:bg-pressed data-destructive:hover:bg-destructive-wash data-destructive:focus-visible:bg-destructive-wash disabled:opacity-50 transition-colors duration-120 motion-reduce:transition-none`}
     >
       <View class={`items-center justify-center ${pointer ? "w-4" : "w-6"}`}>
         <If
@@ -134,7 +136,7 @@ export function MenuItem(props: {
 
 /** A line between groups of a menu. */
 export function MenuSeparator() {
-  return <BaseMenuSeparator class="mx-1.5 my-1.5 h-px bg-border" />;
+  return <BaseMenuSeparator class="mx-1.5 my-1 h-px bg-popover-border" />;
 }
 
 /** A title over a flat group of a menu's items; not an item itself. */

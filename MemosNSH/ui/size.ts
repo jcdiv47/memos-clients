@@ -21,7 +21,7 @@ interface Dimensions {
 
 const desktop: Record<Size, Dimensions> = {
   sm: { box: "min-h-6 px-2 gap-1", square: "size-6", text: "text-xs", icon: 14 },
-  md: { box: "min-h-8 px-3 gap-1.5", square: "size-8", text: "text-sm", icon: 16 },
+  md: { box: "min-h-8 px-3 gap-1.5", square: "size-8", text: "text-[13px]", icon: 16 },
   lg: { box: "min-h-9 px-4 gap-2", square: "size-9", text: "text-sm", icon: 16 },
 };
 

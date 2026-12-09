@@ -29,7 +29,7 @@ const LONG_MEMO_LINES = 14;
 /** A quiet separator between a meta line's clusters. */
 function Dot() {
   return (
-    <Text accessibilityElementsHidden class="text-xs text-faint/70">
+    <Text accessibilityElementsHidden class="text-xs text-faint">
       ·
     </Text>
   );
@@ -79,18 +79,20 @@ export function MemoMeta(props: { memo: Memo }) {
         </View>
         <Dot />
       </If>
-      <Text
-        class="text-xs text-muted-foreground tabular-nums"
-        tooltip={pointer ? hint(fullTime(props.memo.displayTime ?? props.memo.createTime)) : undefined}
-      >
-        {relativeTime(props.memo.displayTime ?? props.memo.createTime, now())}
-      </Text>
-      <If when={account()?.kind === "server"}>
-        {/* With the time, not apart from it: its own icon is separator enough. */}
-        <View class="flex-row items-center gap-1 pl-0.5" accessibilityLabel={visibilityLabel[props.memo.visibility]}>
-          <Icon name={visibilityIcon[props.memo.visibility] ?? "lock"} size={12} tone="muted" />
-        </View>
-      </If>
+      {/* The time and its audience, one cluster: the icon belongs to the time, not to what follows. */}
+      <View class="flex-row items-center gap-1">
+        <Text
+          class="text-xs text-muted-foreground tabular-nums"
+          tooltip={pointer ? hint(fullTime(props.memo.displayTime ?? props.memo.createTime)) : undefined}
+        >
+          {relativeTime(props.memo.displayTime ?? props.memo.createTime, now())}
+        </Text>
+        <If when={account()?.kind === "server"}>
+          <View accessibilityLabel={visibilityLabel[props.memo.visibility]}>
+            <Icon name={visibilityIcon[props.memo.visibility] ?? "lock"} size={12} tone="muted" />
+          </View>
+        </If>
+      </View>
       <If when={progress().total > 0}>
         <Dot />
         {/* Inline with the rest of the line, no pill: an icon and the count, Memos Blue once all are done. */}
@@ -181,7 +183,7 @@ export function MemoCard(props: { memo: Memo; enterDelay?: number; class?: strin
                       // Out of sight at rest so the writing leads (Things, Mail): it shows with the pointer over the card,
                       // or the keyboard on it.
                       // Pulled into the line (-my-1.5) so its 28-point box does not make the 16-point line taller.
-                      class="-my-1.5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity duration-120 motion-reduce:transition-none"
+                      class="-my-1.5 -mr-1.5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity duration-120 motion-reduce:transition-none"
                     />}
                 >
                   <MemoMenuItems memo={props.memo} />

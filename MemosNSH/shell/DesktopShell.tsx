@@ -5,7 +5,7 @@ import { cleanup, computed, effect, type InputRef, keymap, type JSX, Scroll, sig
 import { Menu as AppMenu } from "nsh/desktop";
 import { Composer } from "../components/Composer";
 import { SearchHighlight } from "../components/MemoContent";
-import { ACCESSORY_HEADER_HEIGHT, HEADER_ACCESSORY_HEIGHT, PAGE_CONTENT_TOP, PAGE_HEADER_HEIGHT, PageHeader, TITLE_BAR_HEIGHT } from "../components/PageHeader";
+import { ACCESSORY_HEADER_HEIGHT, PAGE_CONTENT_TOP, PAGE_HEADER_HEIGHT, PageHeader } from "../components/PageHeader";
 import { SettingsContent } from "../components/SettingsContent";
 import { emptyTop, READABLE, Timeline } from "../components/Timeline";
 import { Gallery } from "../pages/Gallery";
@@ -136,11 +136,11 @@ function SearchPage() {
         if (!text) {
           return (
             // Where a timeline's empty message sits: under the header's room and the list's top padding.
-            <View class={`w-full ${READABLE}`} style={{ paddingTop: SEARCH_TOP + emptyTop(height(), SEARCH_TOP) }}>
+            <View class={`w-full ${READABLE}`} style={{ paddingTop: SEARCH_TOP + Math.max(24, emptyTop(height(), SEARCH_TOP) - 48) }}>
               <Empty
                 icon="search"
                 title="Search your memos"
-                description={`Find memos by any word they contain, in ${selectedSpace() ? spaceLabel(spaceByName(selectedSpace())) : "all your Spaces"}.`}
+                description={`Find any word you remember, or a #tag, in ${selectedSpace() ? spaceLabel(spaceByName(selectedSpace())) : "all your Spaces"}.`}
                 action={
                   // A way in without typing: this session's searches again, or else the most used tags.
                   <If
@@ -149,7 +149,7 @@ function SearchPage() {
                       // The sidebar lists the tags already: with it showing, a hint instead.
                       <If
                         when={tags().length > 0 && !sidebarVisible()}
-                        else={<Text class="pt-1 text-xs text-muted-foreground">Try a word you remember, or a #tag.</Text>}
+                        else={null}
                       >
                         <View class="items-center gap-2 pt-2">
                           <Text class="text-xs text-muted-foreground">Or browse a tag</Text>
@@ -181,12 +181,12 @@ function SearchPage() {
           <SearchHighlight.Provider value={text}>
             <Timeline
               feed={feed()}
-              topInset={TITLE_BAR_HEIGHT + HEADER_ACCESSORY_HEIGHT}
+              topInset={ACCESSORY_HEADER_HEIGHT - 4}
               headerKind="label"
               onScrolledChange={(s) => scrolled.set(s)}
               header={
                 <If when={count() > 0}>
-                  <Text class="px-4 text-xs text-muted-foreground tabular-nums">
+                  <Text class="px-1 text-xs text-muted-foreground tabular-nums">
                     {`${count()}${feed().hasMore() ? "+" : ""} ${count() === 1 ? "memo contains" : "memos contain"} “${text}”`}
                   </Text>
                 </If>

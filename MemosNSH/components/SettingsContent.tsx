@@ -24,7 +24,7 @@ function Group(props: { title: string; children: import("nsh").JSX.Element; /** 
       <SectionHeader title={props.title} class="px-4" />
       {/* System Settings' groups: a 10-point box, rows on 12-point gaps; looser and rounder on phones. */}
       {/* A form's group is flat (no lift): it is not a thing to press, as a timeline's card is. */}
-      <Card class={pointer ? `gap-2 rounded-(--radius-inner) border-card-border px-4 shadow-none ${props.roomy ? "py-3.5" : "py-2.5"}` : "gap-3 p-4"}>{props.children}</Card>
+      <Card class={pointer ? `gap-2 rounded-(--radius-inner) border-card-border px-4 shadow-none ${props.roomy ? "py-3.5" : "py-2"}` : "gap-3 p-4"}>{props.children}</Card>
     </View>
   );
 }
@@ -65,8 +65,8 @@ export function SettingsContent() {
           <View class="flex-1 flex-row items-center gap-3">
             <Avatar name={user().displayName || user().username} src={user().avatarUrl ? resolveUrl(user().avatarUrl!) : null} size="lg" />
             <View class="flex-1 gap-0.5">
-              <Text class="text-base font-semibold text-foreground">{user().displayName || user().username}</Text>
-              <Text class="text-sm text-muted-foreground">{server() ? `@${user().username} · ${serverLabel()}` : "On this device"}</Text>
+              <Text class={`font-semibold text-foreground ${pointer ? "text-[15px]" : "text-base"}`}>{user().displayName || user().username}</Text>
+              <Text class={`text-muted-foreground ${pointer ? "text-xs" : "text-sm"}`}>{server() ? `@${user().username} · ${serverLabel()}` : "On this device"}</Text>
             </View>
           </View>
           <If when={!pointer}>
@@ -106,7 +106,7 @@ export function SettingsContent() {
             class={pointer ? "w-68" : undefined}
           />
         </View>
-        <Separator />
+        <Separator quiet />
         <Switch
           label="Show long memos in full"
           description="Otherwise long memos fold in the timeline."

@@ -1,7 +1,7 @@
 // What someone wrote, rendered: Memos' Markdown with `#tags` as chips that open their timeline and task boxes that
 // check off in place.
 
-import { context, Text, View } from "nsh";
+import { context, Text, token, View } from "nsh";
 import { type MarkdownExtension, TextView } from "nsh/base";
 import { TAG_PATTERN_RUST, taskProgress } from "../lib/markdown";
 import { openTag } from "../nav";
@@ -58,12 +58,12 @@ const classes = {
 /** The open memo on the desktop: the same parts, its text a step larger for reading at length. */
 const readingClasses = {
   ...classes,
-  root: classes.root.replace("text-sm", "text-[15.5px]").replace("leading-relaxed", "leading-[1.65]"),
+  root: classes.root.replace("gap-2", "gap-3").replace("text-sm", "text-[15.5px]").replace("leading-relaxed", "leading-[1.65]"),
   heading1: "text-[22px] tracking-tight mt-0.5",
   heading2: "text-lg tracking-tight mt-1",
   listItem: "gap-2",
   // A box to match the larger reading text, centered on its first line.
-  taskMarker: "mt-1 size-[18px] items-center justify-center rounded-[4px] border border-faint/70",
+  taskMarker: "mt-0.5 size-[18px] items-center justify-center rounded-[4px] border border-faint/70",
 };
 
 /** Whether the signed-in user may change `memo` (a Space member's memo is theirs to change, not ours). */
@@ -93,6 +93,9 @@ export function MemoContent(props: {
       selectable={props.selectable}
       class={props.class}
       classes={props.reading && pointer ? readingClasses : classes}
+      // The done box's ✓ is drawn by the text view in its own color, not the class's: white on the solid blue, as
+      // every solid fill's label, in both appearances.
+      styles={{ taskMarkerChecked: { color: token("primary-solid-foreground") } }}
       renderCustom={(node) => {
         const tag = node.attributes?.["1"];
         if (node.name !== "tag" || !tag) return <Text>{node.text ?? ""}</Text>;

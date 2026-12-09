@@ -122,7 +122,7 @@ function Comments(props: { memo: string }) {
       {/* One field with its send button inside, at the end of its last line, as a message box. */}
       <View
         style={{ borderCurve: "continuous" }}
-        class={`flex-row ${draft().includes("\n") ? "items-end" : "items-center"} gap-2 min-h-9 rounded-(--radius-card) border bg-field py-1.5 pr-1.5 pl-3.5 transition-colors duration-120 ease-out motion-reduce:transition-none ${commentFocused() ? "border-ring/75 outline-3 outline-ring/15" : "border-input"}`}
+        class={`flex-row ${draft().includes("\n") ? "items-end" : "items-center"} gap-2 min-h-9 rounded-[18px] border bg-card py-1.5 pr-1.5 pl-3.5 transition-colors duration-120 ease-out motion-reduce:transition-none ${commentFocused() ? "border-ring/75 outline-3 outline-ring/15" : "border-card-border"}`}
       >
         <TextArea
           value={draft()}
@@ -140,13 +140,13 @@ function Comments(props: { memo: string }) {
         <IconButton
           icon="arrow-up"
           label="Send"
-          variant={draft().trim() ? "primary" : "secondary"}
+          variant="primary"
           size="sm"
           loading={sending()}
           disabled={!draft().trim()}
           tooltip={false}
           onPress={() => void send()}
-          // Round in the field's rounded end, so the two curves run together at one line's height.
+          // Round, concentric with the field's 18pt corner at its 6pt inset.
           shape="round"
           testID="comment-send"
         />
@@ -218,7 +218,7 @@ function ModeFade(props: { children: JSX.Element; class?: string }) {
 /** A quiet separator between a meta line's clusters. */
 function Dot() {
   return (
-    <Text accessibilityElementsHidden class="text-xs text-faint/70">
+    <Text accessibilityElementsHidden class="text-xs text-faint">
       ·
     </Text>
   );

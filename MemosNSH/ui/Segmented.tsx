@@ -75,7 +75,7 @@ export function Segmented<T extends string>(props: {
             </If>
             <Text
               // One weight for both states: only the color changes, so a label never reflows as the selection moves.
-              class={`truncate text-sm font-medium transition-colors duration-180 motion-reduce:transition-none ${props.value === option().value ? "text-foreground" : "text-muted-foreground"}`}
+              class={`truncate ${pointer ? "text-[13px]" : "text-sm"} font-medium transition-colors duration-180 motion-reduce:transition-none ${props.value === option().value ? "text-foreground" : "text-muted-foreground"}`}
             >
               {option().label}
             </Text>

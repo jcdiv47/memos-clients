@@ -14,9 +14,9 @@ export const PAGE_HEADER_HEIGHT = TITLE_BAR_HEIGHT + 4;
 /** Where a page's content starts under a floating header. */
 export const PAGE_CONTENT_TOP = PAGE_HEADER_HEIGHT + 8;
 /** The row a header's `accessory` (the search page's field) takes under the title. */
-export const HEADER_ACCESSORY_HEIGHT = 44;
+export const HEADER_ACCESSORY_HEIGHT = 52;
 /** The room a floating header with an accessory takes: the title bar, the accessory, and a short fade under it. */
-export const ACCESSORY_HEADER_HEIGHT = TITLE_BAR_HEIGHT + HEADER_ACCESSORY_HEIGHT + 16;
+export const ACCESSORY_HEADER_HEIGHT = TITLE_BAR_HEIGHT + HEADER_ACCESSORY_HEIGHT + 12;
 
 export function PageHeader(props: {
   /** Empty: no title shown (an open memo, whose own words lead); `accessibilityTitle` names the page instead. */
@@ -77,9 +77,7 @@ export function PageHeader(props: {
         // Over scrolling content: clear at the top; once the content scrolls under it, solid paper with a hairline at
         // its foot (the scroll edge), so text never half-shows under the title.
         props.floating
-          ? `absolute top-0 right-0 left-0 z-10 border-b ${
-              props.scrolled ? "border-border/80 bg-background" : "border-transparent bg-background/0"
-            }`
+          ? `absolute top-0 right-0 left-0 z-10 ${props.scrolled ? "bg-background" : "bg-background/0"}`
           : "border-b border-border"
       } ${props.class ?? ""}`}
       style={{ height: props.accessory ? ACCESSORY_HEADER_HEIGHT : props.floating ? PAGE_HEADER_HEIGHT : barHeight() }}
@@ -97,11 +95,6 @@ export function PageHeader(props: {
             when={props.title}
             else={<Text role="header" accessibilityLabel={props.accessibilityTitle} class="h-0 w-0 opacity-0">{props.accessibilityTitle ?? ""}</Text>}
           >
-            <If when={props.titleMark}>
-              <Text accessibilityElementsHidden class="-mr-1.5 font-serif text-[19px] font-medium text-faint">
-                {props.titleMark}
-              </Text>
-            </If>
             <If when={props.titleEmoji}>
               <Text accessibilityElementsHidden class="-mt-0.5 text-[19px] leading-none">{props.titleEmoji}</Text>
             </If>
@@ -111,6 +104,10 @@ export function PageHeader(props: {
                 props.compactTitle ? "text-[13px] font-semibold" : "font-serif text-[22px] font-medium tracking-tight"
               }`}
             >
+              {/* A tag's "#" in the title's own run, quieter, so the two set as one word. */}
+              <If when={props.titleMark}>
+                <Text class="text-faint">{props.titleMark}</Text>
+              </If>
               {props.title}
             </Text>
           </If>
@@ -121,9 +118,13 @@ export function PageHeader(props: {
         {props.trailing}
       </View>
       <If when={props.accessory}>
-        <View class={`w-full justify-center ${READABLE}`} style={{ height: HEADER_ACCESSORY_HEIGHT }}>
+        <View class={`w-full justify-center pt-2 ${READABLE}`} style={{ height: HEADER_ACCESSORY_HEIGHT }}>
           {props.accessory}
         </View>
+      </If>
+      {/* The scroll edge: a hairline across the pane, kept the sidebar's 8pt inset clear of it. */}
+      <If when={props.floating && props.scrolled}>
+        <View accessibilityElementsHidden class={`absolute right-0 bottom-0 h-px bg-border/80 ${bare() ? "left-0" : "left-2"}`} style={{ pointerEvents: "none" }} />
       </If>
       {/* The toolbar's items keep to the pane's edges, as macOS toolbars do; the title stays with the column. */}
       <View

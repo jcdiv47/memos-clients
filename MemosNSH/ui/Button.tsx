@@ -42,7 +42,7 @@ const continuous = { borderCurve: "continuous" } as const;
 function disabledLook(variant: ButtonVariant, icon = false) {
   if (variant === "glassProminent") return "disabled:opacity-60";
   // A commit with nothing to commit steps back to a neutral well (`Button` greys its label), rather than a dimmed blue.
-  if (variant === "primary") return icon ? "disabled:bg-well" : "";
+  if (variant === "primary") return icon ? "disabled:bg-well/55" : "";
   return icon ? "disabled:opacity-40" : "disabled:opacity-50";
 }
 
@@ -120,13 +120,13 @@ export function Button(props: ButtonProps) {
       testID={props.testID}
       hitSlop={props.size === "sm" ? touchSlop : undefined}
       style={surfaceStyle(variant())}
-      class={`flex-row items-center justify-center rounded-(--radius) ${dims().box} ${idle() ? "bg-primary-solid/35" : surfaces[variant()]} ${transition.press} active:scale-97 motion-reduce:active:scale-100 ${disabledLook(variant())} ${focusRing} ${props.selected ? "bg-primary-wash" : ""} ${props.class ?? ""}`}
+      class={`flex-row items-center justify-center rounded-(--radius) ${dims().box} ${idle() ? "bg-well/55" : surfaces[variant()]} ${transition.press} active:scale-97 motion-reduce:active:scale-100 ${disabledLook(variant())} ${focusRing} ${props.selected ? "bg-primary-wash" : ""} ${props.class ?? ""}`}
     >
       <If when={props.loading} else={props.icon ? <Icon name={props.icon} size={dims().icon} tone={iconTones[variant()]} /> : null}>
         <Spinner size={dims().icon} tone={iconTones[variant()]} label={props.label} />
       </If>
       <Text
-        class={`truncate ${dims().text} font-medium ${idle() ? "text-primary-solid-foreground/70" : props.selected ? "text-primary" : labels[variant()]}`}
+        class={`truncate ${dims().text} font-medium ${idle() ? "text-faint/80" : props.selected ? "text-primary" : labels[variant()]}`}
       >
         {props.label}
       </Text>

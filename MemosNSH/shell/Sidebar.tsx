@@ -44,7 +44,7 @@ function SpacePicker() {
   return (
     <Menu
       align="start"
-      popupWidth="w-52"
+      popupWidth="w-56"
       trigger={
         <ScopeButton
           label={current()?.title ?? "All Spaces"}
@@ -101,7 +101,7 @@ export function Sidebar() {
         <View
           desktop={{ windowDrag: true }}
           class="flex-row items-center"
-          style={{ minHeight: (win.titleBar().height || TITLE_BAR_HEIGHT) - INSET * 2, paddingLeft: Math.max(0, win.titleBar().left - INSET + 2) }}
+          style={{ minHeight: (win.titleBar().height || TITLE_BAR_HEIGHT) - INSET * 2, paddingLeft: Math.max(0, win.titleBar().left - INSET + 10) }}
         >
           <IconButton
             icon="panel-left"
@@ -119,7 +119,7 @@ export function Sidebar() {
           {/* The scope, set off from the destinations it governs by a hairline. */}
           <View class="gap-2 px-2 pt-1.5">
             <SpacePicker />
-            <View accessibilityElementsHidden class="mx-2 h-px bg-sidebar-border/70" />
+            <View accessibilityElementsHidden class="mx-2 h-px bg-sidebar-border" />
           </View>
         </If>
         {/* A little air under the traffic lights (or the Space) before the first destination. */}
@@ -137,7 +137,7 @@ export function Sidebar() {
           </If>
         </Scroll>
         {/* Set off from the Tags scrolling above it by an inset hairline. */}
-        <View class="mx-3 h-px bg-sidebar-border/50" />
+        <View class="mx-4 h-px bg-sidebar-border" />
         <View class="p-2">
           <ListRow
             label={user().displayName || user().username}
@@ -147,7 +147,7 @@ export function Sidebar() {
             accessory={<Icon name="settings" size={14} tone={destination().kind === "settings" ? "primary" : "faint"} />}
             testID="nav-settings"
             // Room around the avatar, and concentric with the pane's bottom corners: its 24-point radius less the footer's 8-point inset.
-            class="rounded-(--radius-card) py-1"
+            class="rounded-(--radius-card) py-1.5 pl-1.5 pr-2.5"
           />
         </View>
       </GlassPanel>

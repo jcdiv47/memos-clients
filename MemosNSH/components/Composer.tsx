@@ -185,17 +185,22 @@ export function Composer(props: ComposerProps) {
         {/* Where the memo goes: the Space the timeline shows. */}
         {/* Where it goes, said quietly (not a pill beside the audience menu, which would read as a second control),
             set apart from that menu by a hairline. */}
-        <View accessibilityElementsHidden class="h-4 w-px bg-border" />
-        <Text accessibilityLabel={`In ${spaceLabel(spaceByName(space))}`} class={`shrink truncate text-muted-foreground ${pointer ? "text-[13px]" : "text-xs"}`}>
-          {`in ${spaceLabel(spaceByName(space))}`}
-        </Text>
+        <View accessibilityElementsHidden class={`h-3.5 w-px bg-border/70 ${pointer ? "ml-0.5 mr-2" : ""}`} />
+        {/* Its emoji a step smaller, level with the words (as on cards). */}
+        <View accessibilityLabel={`In ${spaceLabel(spaceByName(space))}`} class="shrink flex-row items-center gap-1">
+          <Text class={`text-muted-foreground ${pointer ? "text-[13px]" : "text-xs"}`}>in</Text>
+          <If when={spaceByName(space)?.icon?.emoji}>
+            <Text accessibilityElementsHidden class={`leading-none ${pointer ? "text-[12px]" : "text-[11px]"}`}>{spaceByName(space)!.icon!.emoji}</Text>
+          </If>
+          <Text class={`shrink truncate text-muted-foreground ${pointer ? "text-[13px]" : "text-xs"}`}>{spaceByName(space)?.title ?? ""}</Text>
+        </View>
       </If>
       <View class="flex-1" />
       {/* The shortcut shows once there is something to save, beside Save, rather than at rest. */}
       <If when={pointer}>
-        {/* A keycap, quietly: the shortcut for Save. */}
-        <View class={`rounded-(--radius-tight) bg-well px-1.5 py-0.5 transition-opacity duration-180 ease-out motion-reduce:transition-none ${!empty() && changed() ? "opacity-100" : "opacity-0"}`}>
-          <Text class="text-[11px] text-muted-foreground">{keymap.label("mod+enter")}</Text>
+        {/* The shortcut for Save, quietly, as a menu writes it. */}
+        <View class={`pr-1 transition-opacity duration-180 ease-out motion-reduce:transition-none ${!empty() && changed() ? "opacity-100" : "opacity-0"}`}>
+          <Text class="text-xs text-faint">{keymap.label("mod+enter")}</Text>
         </View>
       </If>
       <If when={editing}>
@@ -268,9 +273,9 @@ export function Composer(props: ComposerProps) {
       ) : (
         // The paperclip's glyph lines up with the text above it, not its button's edge.
         // An input above, its controls below a hairline: the capture box reads as a form, not as another memo.
-        <View class={pointer ? "border-t border-border/70 pt-2" : ""}>
+        <View class={pointer ? "border-t border-card-border pt-2" : ""}>
           {/* The hairline spans the card's text width; the controls under it pull the paperclip's glyph onto the text's edge. */}
-          <View class={`flex-row items-center gap-2 ${pointer ? "-ml-2" : ""}`}>{controls()}</View>
+          <View class={`flex-row items-center ${pointer ? "-ml-2 gap-1" : "gap-2"}`}>{controls()}</View>
         </View>
       )}
     </View>
