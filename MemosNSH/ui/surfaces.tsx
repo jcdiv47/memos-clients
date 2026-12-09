@@ -22,7 +22,8 @@ export function Card(props: {
   class?: string;
 }) {
   const surface = () =>
-    `rounded-(--radius-card) border bg-card ${props.selected ? "border-primary/65" : "border-border"} ${props.elevated ? "shadow-md shadow-shadow" : ""} ${props.class ?? ""}`;
+    // A hairline a shade softer than a rule, and a whisper of shadow: paper resting on paper, not a wireframe box.
+    `group rounded-(--radius-card) border bg-card ${props.selected ? "border-primary/65" : "border-card-border"} ${props.elevated ? "shadow-md shadow-shadow" : "shadow-xs shadow-shadow/60"} ${props.class ?? ""}`;
   if (!props.onPress) {
     return (
       <View
@@ -41,7 +42,7 @@ export function Card(props: {
       accessibilityLabel={props.accessibilityLabel}
       testID={props.testID}
       style={continuous}
-      class={`${surface()} ${transition.press} hover:border-faint/60 active:scale-98 motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring`}
+      class={`${surface()} ${transition.press} hover:bg-card-hover active:scale-98 motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring`}
     >
       {props.children}
     </BaseButton>
@@ -61,8 +62,15 @@ export function ListRow(props: {
   detail?: string;
   /** Leads to another page: a chevron at the end. */
   chevron?: boolean;
-  /** The current destination (a sidebar). */
+  /** A second line under the label, muted (a server under a name). */
+  subtitle?: string;
+  /** The current destination (a sidebar): washed in the primary color. */
   selected?: boolean;
+  /** A desktop sidebar's row: 28 points and 13-point text, as macOS source lists. */
+  dense?: boolean;
+  /** The chosen one of a set of options that is not a destination (a sidebar's Space): its icon and a trailing check
+   * in the primary color, no wash, so it never competes with the current destination. */
+  checked?: boolean;
   destructive?: boolean;
   accessory?: JSX.Element;
   onPress?: () => void;
@@ -76,20 +84,28 @@ export function ListRow(props: {
         <View class={`items-center justify-center ${pointer ? "w-4" : "w-6"}`}>
           <Icon
             name={props.icon!}
-            size={pointer ? 16 : 20}
-            tone={props.destructive ? "destructive" : props.selected ? "primary" : "muted"}
+            size={pointer ? (props.dense ? 15 : 16) : 20}
+            tone={props.destructive ? "destructive" : props.selected || props.checked ? "primary" : "muted"}
           />
         </View>
       </If>
-      <Text
-        class={`flex-1 truncate ${pointer ? "text-sm" : "text-base"} ${
-          props.destructive ? "text-destructive" : "text-foreground"
-        }`}
-      >
-        {props.label}
-      </Text>
+      <View class="flex-1 min-w-0">
+        <Text
+          class={`truncate ${pointer ? (props.dense ? "text-[13px]" : "text-sm") : "text-base"} ${props.subtitle ? "font-medium" : ""} ${
+            props.destructive ? "text-destructive" : "text-foreground"
+          }`}
+        >
+          {props.label}
+        </Text>
+        <If when={props.subtitle}>
+          <Text class="truncate text-xs text-muted-foreground">{props.subtitle}</Text>
+        </If>
+      </View>
       <If when={props.detail}>
-        <Text class="text-xs text-muted-foreground tabular-nums">{props.detail}</Text>
+        <Text class={`text-xs tabular-nums ${props.selected ? "text-primary" : "text-muted-foreground"}`}>{props.detail}</Text>
+      </If>
+      <If when={props.checked}>
+        <Icon name="check" size={pointer ? 14 : 16} tone="primary" />
       </If>
       {props.accessory}
       <If when={props.chevron}>
@@ -97,17 +113,39 @@ export function ListRow(props: {
       </If>
     </>
   );
-  const box = `flex-row items-center gap-2.5 rounded-(--radius) ${pointer ? "min-h-8 px-2" : "min-h-11 px-3"} ${props.class ?? ""}`;
+  const box = `flex-row items-center gap-2.5 rounded-(--radius) ${pointer ? (props.dense ? "min-h-7 px-2" : "min-h-8 px-2") : "min-h-11 px-3"} ${props.class ?? ""}`;
   if (!props.onPress) return <View class={box}>{content}</View>;
   return (
     <BaseButton
       onPress={props.onPress}
-      selected={props.selected}
-      accessibilityLabel={props.detail ? `${props.label}, ${props.detail}` : props.label}
+      selected={props.selected || props.checked}
+      accessibilityLabel={[props.label, props.subtitle, props.detail].filter(Boolean).join(", ")}
       testID={props.testID}
-      class={`${box} ${transition.wash} hover:bg-hover active:bg-pressed selected:bg-primary-wash focus-visible:outline-2 focus-visible:outline-ring`}
+      // The current destination: a neutral fill with its icon in the accent color (macOS 26's source lists), kept under
+      // the pointer so the row just pressed still reads as chosen.
+      class={`${box} ${transition.wash} hover:bg-hover active:bg-pressed ${props.selected ? "bg-selection hover:bg-selection-hover active:bg-pressed" : ""} focus-visible:outline-2 focus-visible:outline-ring`}
     >
       {content}
+    </BaseButton>
+  );
+}
+
+/** A button that opens a menu choosing what a list shows (the sidebar's Space): its mark, its name, and up-and-down
+ * chevrons, as macOS's pop-up scope buttons. Pass it as a `Menu`'s trigger. */
+export function ScopeButton(props: { label: string; leading: JSX.Element; accessibilityLabel?: string; testID?: string; class?: string }) {
+  return (
+    <BaseButton
+      hasPopup
+      accessibilityLabel={props.accessibilityLabel ?? props.label}
+      testID={props.testID}
+      style={continuous}
+      // A source list's row that opens a menu: borderless at rest like the rows under it, its chevrons saying it opens;
+      // washed under the pointer and while its menu is open.
+      class={`flex-row items-center gap-2.5 rounded-(--radius-inner) ${pointer ? "min-h-8 px-2" : "min-h-11 px-3"} ${transition.wash} hover:bg-hover active:bg-pressed aria-expanded:bg-selection focus-visible:outline-2 focus-visible:outline-ring ${props.class ?? ""}`}
+    >
+      <View class={`items-center justify-center ${pointer ? "w-4" : "w-6"}`}>{props.leading}</View>
+      <Text class={`flex-1 truncate font-semibold text-foreground ${pointer ? "text-[13px]" : "text-base"}`}>{props.label}</Text>
+      <Icon name="chevrons-up-down" size={pointer ? 13 : 16} tone="faint" />
     </BaseButton>
   );
 }
@@ -116,7 +154,8 @@ export function ListRow(props: {
 export function SectionHeader(props: { title: string; trailing?: JSX.Element; class?: string }) {
   return (
     <View class={`flex-row items-center justify-between gap-2 ${props.class ?? ""}`}>
-      <Text role="header" class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+      {/* macOS 26's sidebar and settings group titles: small, bold, quiet, in sentence case. */}
+      <Text role="header" class="text-xs font-semibold text-muted-foreground">
         {props.title}
       </Text>
       {props.trailing}
@@ -125,9 +164,18 @@ export function SectionHeader(props: { title: string; trailing?: JSX.Element; cl
 }
 
 /** A tag, in the primary color on its wash. Pressable when it filters. */
-export function Chip(props: { label: string; selected?: boolean; onPress?: () => void; testID?: string }) {
-  const text = <Text class="text-xs font-medium text-primary">{props.label}</Text>;
-  const box = "flex-row items-center rounded-(--radius-tight) px-1.5 py-0.5";
+export function Chip(props: {
+  label: string;
+  selected?: boolean;
+  onPress?: () => void;
+  /** `md`: in larger reading text (the open memo), a step up so it sits on the line. */
+  size?: "sm" | "md";
+  testID?: string;
+}) {
+  const md = () => props.size === "md";
+  const text = <Text class={`font-medium text-primary ${md() ? "text-[13px]" : pointer ? "text-[12px]" : "text-xs"}`}>{props.label}</Text>;
+  // A slim label that sits in running text without boxing it in: the tight radius of tags, not a pill.
+  const box = `flex-row items-center rounded-(--radius-tight) ${md() ? "px-1.5 py-px" : "px-1.5 py-px"}`;
   if (!props.onPress) return <View class={`${box} bg-primary-wash`}>{text}</View>;
   return (
     <BaseButton
@@ -157,9 +205,9 @@ export function Badge(props: { label: string; icon?: IconName; tone?: "neutral" 
 }
 
 /** A person: their picture, or their initials on the primary wash. */
-export function Avatar(props: { name: string; src?: string | null; size?: "sm" | "md" | "lg" }) {
-  const size = () => ({ sm: "size-6", md: "size-8", lg: "size-12" })[props.size ?? "md"];
-  const text = () => ({ sm: "text-xs", md: "text-xs", lg: "text-base" })[props.size ?? "md"];
+export function Avatar(props: { name: string; src?: string | null; size?: "xs" | "sm" | "md" | "lg" }) {
+  const size = () => ({ xs: "size-[18px]", sm: "size-6", md: "size-8", lg: "size-12" })[props.size ?? "md"];
+  const text = () => ({ xs: "text-[9px]", sm: "text-xs", md: "text-xs", lg: "text-base" })[props.size ?? "md"];
   return (
     <BaseAvatar
       name={props.name}

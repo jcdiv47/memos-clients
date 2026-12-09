@@ -64,7 +64,9 @@ function openLink(url: string) {
 function SignedIn() {
   const enter = createMotion({ enter: { keyframes: { opacity: [0, 1] }, duration: duration.slow, easing: "easeOut" } });
   return (
-    <View class="flex-1" style={enter.style}>
+    // Opacity only: a transform here would make NSH host every text input's AppKit view at the window's root, over
+    // the desktop's open memo.
+    <View class="flex-1" style={{ opacity: enter.style.opacity }}>
       {platform.desktop ? <DesktopShell /> : <MobileShell />}
     </View>
   );

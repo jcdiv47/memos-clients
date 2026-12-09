@@ -1,15 +1,17 @@
-// One memo, whole: its text (selectable), when and who can see it, its files, its tags, and its comments. The desktop
-// shows it opened in place in the timeline; phones on its own page.
+// One memo, whole: its text (selectable), when and who can see it, its files, its tags, and its comments, on a page:
+// over the timeline on the desktop, pushed on phones.
 
-import { batch, createAnimatedValue, createMotion, effect, type JSX, keymap, reduceMotion, resource, Scroll, signal, Text, untracked, View, windowSize } from "nsh";
+import { batch, createMotion, effect, type JSX, keymap, reduceMotion, resource, signal, Text, untracked, View } from "nsh";
 import type { Memo } from "../api/types";
-import { extractTags } from "../lib/markdown";
-import { fullTime } from "../lib/time";
+import { extractTags, taskProgress } from "../lib/markdown";
+import { clockTime, dayTitle, fullTime, relativeTime } from "../lib/time";
+import { now } from "../store/clock";
 import { editingMemo, openTag, stopEditing } from "../nav";
 import { describe, memoByName, reloadMemo } from "../store/memos";
 import { account, backend } from "../store/session";
 import { spaceByName, spaceLabel } from "../store/spaces";
 import {
+  Avatar,
   Badge,
   Banner,
   Button,
@@ -18,6 +20,7 @@ import {
   duration,
   Empty,
   haptics,
+  hint,
   Icon,
   IconButton,
   Menu,
@@ -72,8 +75,10 @@ function Comments(props: { memo: string }) {
     }
   };
 
+  const commentFocused = signal(false);
   return (
-    <View class="gap-3">
+    <View class={all().length > 0 ? "gap-4" : "gap-2.5"}>
+      {/* With none yet, the header says so and the field below invites the first: no separate line. */}
       <SectionHeader title={all().length > 0 ? `Comments · ${all().length}` : "Comments"} />
       <If when={comments.state() === "errored"}>
         <Banner
@@ -95,31 +100,56 @@ function Comments(props: { memo: string }) {
             enter: { keyframes: { opacity: [0, 1], translateY: [8, 0] }, duration: duration.base, easing: "easeOut", delay: waveDelay(untracked(index)) },
           });
           return (
-            <View class="gap-1 rounded-(--radius-inner) bg-well px-3 py-2" style={rise.style}>
-              <Text class="text-xs text-muted-foreground">
-                {(comment().creator ?? "").replace("users/", "")} · {fullTime(comment().createTime)}
-              </Text>
-              <MemoContent memo={comment().name} content={comment().content} selectable readOnly />
+            // A conversation, not a stack of boxes: who, when, then what they said, beside their avatar.
+            <View class="flex-row gap-3" style={rise.style}>
+              <Avatar name={(comment().creator ?? "").replace("users/", "")} size="md" />
+              <View class="flex-1 gap-0.5">
+                <View class="flex-row items-baseline gap-2">
+                  <Text class="text-sm font-semibold text-foreground">{(comment().creator ?? "").replace("users/", "")}</Text>
+                  <Text
+                    class="text-xs text-muted-foreground tabular-nums"
+                    tooltip={pointer ? hint(fullTime(comment().createTime)) : undefined}
+                  >
+                    {relativeTime(comment().createTime, now())}
+                  </Text>
+                </View>
+                <MemoContent memo={comment().name} content={comment().content} selectable readOnly />
+              </View>
             </View>
           );
         }}
       </Each>
-      <If when={comments.state() === "ready" && all().length === 0}>
-        <Text class="text-sm text-muted-foreground">No comments yet.</Text>
-      </If>
-      <View class="flex-row items-end gap-2">
+      {/* One field with its send button inside, at the end of its last line, as a message box. */}
+      <View
+        style={{ borderCurve: "continuous" }}
+        class={`flex-row ${draft().includes("\n") ? "items-end" : "items-center"} gap-2 min-h-9 rounded-(--radius-card) border bg-field py-1.5 pr-1.5 pl-3.5 transition-colors duration-120 ease-out motion-reduce:transition-none ${commentFocused() ? "border-ring/75 outline-3 outline-ring/15" : "border-input"}`}
+      >
         <TextArea
-          variant="field"
           value={draft()}
           onChange={(value) => draft.set(value)}
-          placeholder="Write a comment…"
+          onFocus={() => commentFocused.set(true)}
+          onBlur={() => commentFocused.set(false)}
+          // With none yet, the field itself invites the first.
+          placeholder={comments.state() === "ready" && all().length === 0 ? "No comments yet. Write the first…" : "Write a comment…"}
           label="Comment"
           submitBehavior={pointer ? "submit" : "newline"}
           onSubmit={() => void send()}
           testID="comment-input"
-          class="flex-1 max-h-40"
+          class="flex-1 max-h-40 py-0.5"
         />
-        <Button label="Send" variant={draft().trim() ? "primary" : "secondary"} icon="arrow-up" loading={sending()} disabled={!draft().trim()} onPress={() => void send()} />
+        <IconButton
+          icon="arrow-up"
+          label="Send"
+          variant={draft().trim() ? "primary" : "secondary"}
+          size="sm"
+          loading={sending()}
+          disabled={!draft().trim()}
+          tooltip={false}
+          onPress={() => void send()}
+          // Round in the field's rounded end, so the two curves run together at one line's height.
+          shape="round"
+          testID="comment-send"
+        />
       </View>
     </View>
   );
@@ -127,7 +157,7 @@ function Comments(props: { memo: string }) {
 
 /** The commands of an open memo on the desktop: pin and edit at hand, the rest in its menu, and a way to close it.
  * Their shortcuts are bound while it shows. */
-export function MemoActions(props: { memo: Memo; onClose: () => void; /** The fold chevron (in place in the timeline). */ collapsible?: boolean }) {
+export function MemoActions(props: { memo: Memo }) {
   const commands = () => memoCommands(props.memo);
   const run = (id: MemoCommand["id"]) => commands().find((c) => c.id === id)?.run();
   // Not while typing (a comment, the composer): those keys belong to the text there.
@@ -156,7 +186,6 @@ export function MemoActions(props: { memo: Memo; onClose: () => void; /** The fo
           shortcut={keymap.label("mod+shift+p")}
           selected={props.memo.pinned}
           disabled={!has("pin")}
-          size="sm"
           onPress={() => run("pin")}
           testID="open-memo-pin"
         />
@@ -166,58 +195,12 @@ export function MemoActions(props: { memo: Memo; onClose: () => void; /** The fo
         label="Edit"
         shortcut={keymap.label("mod+e")}
         disabled={!has("edit")}
-        size="sm"
         onPress={() => run("edit")}
         testID="open-memo-edit"
       />
-      <Menu trigger={<IconButton icon="ellipsis" label="More actions" size="sm" hasPopup tooltip={false} testID="open-memo-more" />}>
+      <Menu trigger={<IconButton icon="ellipsis" label="More actions" hasPopup tooltip={false} testID="open-memo-more" />}>
         <MemoMenuItems memo={props.memo} shortcuts />
       </Menu>
-      <If when={props.collapsible !== false}>
-        <IconButton icon="chevron-up" label="Collapse" shortcut="Esc" size="sm" onPress={props.onClose} testID="open-memo-close" />
-      </If>
-    </View>
-  );
-}
-
-/** How tall an open memo's text grows in the timeline before it scrolls inside its card: most of the window, so the
- * card's header, its comments and the memos around it stay in reach. */
-const MAX_TEXT_SHARE = 0.6;
-const MAX_TEXT_HEIGHT = 560;
-/** An open memo's text in the timeline: as tall as it is, up to the limit, then scrolling inside the card. */
-function BoundedText(props: { children: JSX.Element }) {
-  const limit = () => Math.min(MAX_TEXT_HEIGHT, Math.round(windowSize().height * MAX_TEXT_SHARE));
-  const contentHeight = signal(0);
-  // How far the text scrolls: what is past the limit.
-  const overflow = () => contentHeight() - limit();
-  // The scroll offset, on the UI thread: the fade follows it with no JavaScript per frame.
-  const offset = createAnimatedValue(0);
-  return (
-    <View>
-      <Scroll scrollValue={offset} style={{ maxHeight: limit(), flexGrow: 0 }} contentClass="pr-1" testID="open-memo-text">
-        <View onLayout={({ bounds }) => contentHeight.set(bounds.size.height)}>{props.children}</View>
-      </Scroll>
-      <If when={overflow() > 0}>
-        {/* Scrolled down: the text dissolves under the card's header over the first 24 points instead of clipping. */}
-        <View
-          accessibilityElementsHidden
-          class="absolute top-0 right-0 left-0 h-6 bg-linear-to-b from-card to-card/0"
-          style={{
-            pointerEvents: "none",
-            opacity: offset.interpolate({ inputRange: [0, 24], outputRange: [0, 1], extrapolate: "clamp" }),
-          }}
-        />
-        {/* More below: the text fades into the card at the box's foot, and the fade clears over the last 48 points. */}
-        <View
-          accessibilityElementsHidden
-          testID="open-memo-fade"
-          class="absolute right-0 bottom-0 left-0 h-12 bg-linear-to-t from-card to-card/0"
-          style={{
-            pointerEvents: "none",
-            opacity: offset.interpolate({ inputRange: [Math.max(0, overflow() - 48), overflow()], outputRange: [1, 0] }),
-          }}
-        />
-      </If>
     </View>
   );
 }
@@ -232,11 +215,82 @@ function ModeFade(props: { children: JSX.Element; class?: string }) {
   );
 }
 
-/**
- * One memo, whole. `page` (phones) shows its time and audience above its text on a card; `inline` is the body of a
- * card opened in place in the desktop timeline, whose own header carries those, its text bounded in height.
- */
-export function MemoDetail(props: { name: string; variant: "page" | "inline" }) {
+/** A quiet separator between a meta line's clusters. */
+function Dot() {
+  return (
+    <Text accessibilityElementsHidden class="text-xs text-faint/70">
+      ·
+    </Text>
+  );
+}
+
+/** The head of an open memo, on its paper: when it was written, who can see it, its Space, and who wrote it (when
+ * not the user) and its states. Quiet, so the memo's own words lead. */
+function Meta(props: { memo: Memo }) {
+  const space = () => spaceByName(props.memo.space);
+  // Every task done: the count in Memos Blue, as on the memo's card.
+  const allDone = () => {
+    const p = taskProgress(props.memo.content);
+    return p.total > 0 && p.done === p.total;
+  };
+  const when = () => {
+    const iso = props.memo.displayTime ?? props.memo.createTime;
+    const time = Date.parse(iso ?? "");
+    return Number.isNaN(time) ? "" : `${dayTitle(iso)} at ${clockTime(new Date(time))}`;
+  };
+  // The same line as a card in the timeline: items set apart by space, not separators.
+  return (
+    <View class="flex-row flex-wrap items-center gap-x-1.5 gap-y-1">
+      <If when={!isOwn(props.memo)}>
+        <View class="flex-row items-center gap-1.5">
+          <Avatar name={props.memo.creator.replace(/^users\//, "")} size="sm" />
+          <Text class="text-xs font-medium text-foreground">{props.memo.creator.replace(/^users\//, "")}</Text>
+        </View>
+        <Dot />
+      </If>
+      <Text class="text-xs text-muted-foreground tabular-nums" tooltip={pointer ? hint(fullTime(props.memo.displayTime ?? props.memo.createTime)) : undefined}>
+        {when()}
+      </Text>
+      <If when={account()?.kind === "server"}>
+        <Dot />
+        <View class="flex-row items-center gap-1">
+          <Icon name={visibilityIcon[props.memo.visibility] ?? "lock"} size={12} tone="muted" />
+          <Text class="text-xs text-muted-foreground">{visibilityLabel[props.memo.visibility]}</Text>
+        </View>
+      </If>
+      <If when={taskProgress(props.memo.content).total > 0}>
+        <Dot />
+        <View class="flex-row items-center gap-1">
+          <Icon name="circle-check" size={12} tone={allDone() ? "primary" : "muted"} />
+          <Text class={`text-xs tabular-nums ${allDone() ? "text-primary" : "text-muted-foreground"}`}>
+            {`${taskProgress(props.memo.content).done}/${taskProgress(props.memo.content).total}`}
+          </Text>
+        </View>
+      </If>
+      <If when={space()}>
+        <Dot />
+        <View class="flex-row items-center gap-1">
+          <If when={space()!.icon?.emoji} else={<Icon name="users-round" size={12} tone="muted" />}>
+            <Text accessibilityElementsHidden class="text-[11px] leading-none">{space()!.icon!.emoji}</Text>
+          </If>
+          <Text class="text-xs text-muted-foreground">{space()!.title}</Text>
+        </View>
+      </If>
+      <If when={props.memo.pinned}>
+        <View class="w-1" />
+        <Badge icon="pin" label="Pinned" tone="primary" />
+      </If>
+      <If when={props.memo.state === "ARCHIVED"}>
+        <Badge icon="archive" label="Archived" />
+      </If>
+    </View>
+  );
+}
+
+
+
+/** One memo, whole: its time and audience above its text on a card, its files, tags and comments. */
+export function MemoDetail(props: { name: string }) {
   const memo = () => memoByName(props.name);
   const missing = signal<string | null>(null);
   // Opened from a link before any timeline loaded it.
@@ -253,7 +307,6 @@ export function MemoDetail(props: { name: string; variant: "page" | "inline" }) 
     return (memo.tags ?? []).filter((t) => !inline.has(t.toLowerCase()));
   };
   const server = () => account()?.kind === "server";
-  const inline = props.variant === "inline";
 
   return (
     <If
@@ -270,63 +323,44 @@ export function MemoDetail(props: { name: string; variant: "page" | "inline" }) 
       }
     >
       {(m) => (
-        <View class={inline ? "gap-4" : "gap-5"} style={fade.style}>
-          <If when={!inline}>
-            <View class="flex-row flex-wrap items-center gap-x-3 gap-y-1 px-2">
-              <If when={!isOwn(m())}>
-                <View class="flex-row items-center gap-1">
-                  <Icon name="user-round" size={12} tone="muted" />
-                  <Text class="text-sm font-medium text-foreground">{m().creator.replace(/^users\//, "")}</Text>
-                </View>
-              </If>
-              <Text class="text-sm text-muted-foreground tabular-nums">{fullTime(m().displayTime ?? m().createTime)}</Text>
-              <If when={server()}>
-                <View class="flex-row items-center gap-1">
-                  <Icon name={visibilityIcon[m().visibility] ?? "lock"} size={12} tone="muted" />
-                  <Text class="text-sm text-muted-foreground">{visibilityLabel[m().visibility]}</Text>
-                </View>
-              </If>
-              <If when={m().pinned}>
-                <Badge icon="pin" label="Pinned" tone="primary" />
-              </If>
-              <If when={spaceByName(m().space)}>
-                <Badge label={spaceLabel(spaceByName(m().space))} />
-              </If>
-              <If when={m().state === "ARCHIVED"}>
-                <Badge icon="archive" label="Archived" />
-              </If>
-            </View>
-          </If>
+        <View class="gap-6" style={fade.style}>
           <If
             when={editing()}
             else={
               <ModeFade>
-                {inline ? (
-                  <BoundedText>
-                    <MemoContent memo={m().name} content={m().content} selectable readOnly={!isOwn(m())} />
-                  </BoundedText>
-                ) : (
-                  <Card class="px-5 py-4">
-                    <MemoContent memo={m().name} content={m().content} selectable readOnly={!isOwn(m())} />
-                  </Card>
-                )}
+                {/* Desktop: the memo read as a page (Bear, Notes), straight on the paper, no card around it: its head (when,
+                    who can see it, where), then its words at a reading size. Phones keep it on a card. */}
+                <If
+                  when={pointer}
+                  else={
+                    <Card class="gap-4 px-5 pt-4 pb-5">
+                      <Meta memo={m()} />
+                      <MemoContent memo={m().name} content={m().content} selectable readOnly={!isOwn(m())} />
+                      <If when={(m().attachments ?? []).length > 0}>
+                        <Attachments attachments={m().attachments ?? []} />
+                      </If>
+                    </Card>
+                  }
+                >
+                  <View class="gap-5 pb-2">
+                    <Meta memo={m()} />
+                    <MemoContent memo={m().name} content={m().content} selectable readOnly={!isOwn(m())} reading />
+                    <If when={(m().attachments ?? []).length > 0}>
+                      <Attachments attachments={m().attachments ?? []} />
+                    </If>
+                  </View>
+                </If>
               </ModeFade>
             }
           >
-            <ModeFade class={inline ? "" : "rounded-(--radius-card) border border-border bg-card p-3"}>
-              <Composer
-                memo={m()}
-                variant="page"
-                autoFocus
-                maxHeight={inline ? Math.min(MAX_TEXT_HEIGHT, Math.round(windowSize().height * MAX_TEXT_SHARE)) : undefined}
-                onDone={() => stopEditing()}
-              />
+            <ModeFade class="rounded-(--radius-card) border border-border bg-card p-3">
+              <Composer memo={m()} variant="page" autoFocus onDone={() => stopEditing()} />
             </ModeFade>
           </If>
-          <If when={(m().attachments ?? []).length > 0}>
+          <If when={editing() && (m().attachments ?? []).length > 0}>
             <Attachments attachments={m().attachments ?? []} />
           </If>
-          <If when={!inline && extraTags(m()).length > 0}>
+          <If when={extraTags(m()).length > 0}>
             <View class="flex-row flex-wrap gap-1.5">
               <Each of={extraTags(m())}>{(tag) => <Chip label={`#${tag()}`} onPress={() => openTag(tag())} />}</Each>
             </View>

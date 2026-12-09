@@ -33,7 +33,7 @@ export function Field(props: {
   const message = () => props.error ?? props.help;
   return (
     <View class={`gap-1.5 ${props.class ?? ""}`}>
-      <Text class="text-sm font-medium text-foreground">{props.label}</Text>
+      <Text class={`font-medium text-foreground ${pointer ? "text-[13px]" : "text-sm"}`}>{props.label}</Text>
       <Input
         ref={props.ref}
         value={props.value}
@@ -52,8 +52,8 @@ export function Field(props: {
         accessibilityLabel={props.label}
         accessibilityState={{ invalid: !!props.error, disabled: !!props.disabled }}
         accessibilityDescribedBy={message() ? line() ?? null : null}
-        class={`rounded-(--radius) border bg-card text-foreground placeholder:text-faint ${inputBox} ${transition.wash} ${
-          props.error ? "border-destructive" : "border-input focus:border-ring"
+        class={`rounded-(--radius) border ${pointer ? "bg-field" : "bg-card"} text-foreground placeholder:text-faint ${inputBox} ${transition.wash} ${
+          props.error ? "border-destructive" : "border-input focus:border-ring/75 focus:outline-3 focus:outline-ring/15"
         } ${props.disabled ? "opacity-60" : ""}`}
       />
       <If when={message()}>
@@ -90,7 +90,7 @@ function ClearButton(props: { onPress: () => void }) {
         hitSlop={8}
         class="size-5 items-center justify-center rounded-full bg-faint/30 hover:bg-faint/45 active:bg-faint/60 active:scale-90 motion-reduce:active:scale-100 transition duration-120 ease-out motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-ring"
       >
-        <Icon name="x" size={12} tone="muted" />
+        <Icon name="x" size={12} tone="default" class="opacity-75" />
       </BaseButton>
     </View>
   );
@@ -108,14 +108,20 @@ export function SearchField(props: {
   ref?: (input: InputRef) => void;
   /** On a glass bar: no well of its own, the bar is the field (iOS 26's search). */
   bare?: boolean;
+  /** `lg`: a page's one field (the search page's), a step taller with larger text. */
+  size?: "md" | "lg";
   testID?: string;
   class?: string;
 }) {
+  const large = () => props.size === "lg";
+  const focused = signal(false);
   return (
     <View
-      class={`flex-row items-center gap-2 rounded-(--radius) ${props.bare ? "" : "bg-well"} ${pointer ? "min-h-8 px-2.5" : "min-h-10 px-3"} ${props.class ?? ""}`}
+      // A page's field (`lg`) is a card-white field with an edge that turns to the focus color as it takes the keys.
+      class={`flex-row items-center gap-2 rounded-(--radius) ${props.bare ? "" : large() ? `border bg-card ${transition.wash} ${focused() ? "border-ring/75 outline-3 outline-ring/15" : "border-input"}` : "bg-well"} ${large() ? (pointer ? "min-h-9 px-3" : "min-h-11 px-3") : pointer ? "min-h-8 px-2.5" : "min-h-10 px-3"} ${props.class ?? ""}`}
+      style={{ borderCurve: "continuous" }}
     >
-      <Icon name="search" size={pointer ? 14 : 16} tone="muted" />
+      <Icon name="search" size={large() || !pointer ? 16 : 14} tone="muted" />
       <Input
         ref={props.ref}
         value={props.value}
@@ -127,9 +133,11 @@ export function SearchField(props: {
         autoCapitalize="none"
         autoCorrect={false}
         autoFocus={props.autoFocus}
+        onFocus={() => focused.set(true)}
+        onBlur={() => focused.set(false)}
         accessibilityLabel={props.label}
         testID={props.testID}
-        class={`flex-1 bg-transparent text-foreground placeholder:text-faint ${pointer ? "text-sm" : "text-base"}`}
+        class={`flex-1 bg-transparent text-foreground placeholder:text-faint ${pointer ? (large() ? "text-[15px]" : "text-sm") : "text-base"}`}
       />
       <If when={props.value}>
         <ClearButton onPress={() => props.onChange("")} />

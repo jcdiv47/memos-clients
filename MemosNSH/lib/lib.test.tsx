@@ -3,6 +3,7 @@ import { expect, test } from "nsh/test";
 import { refreshCookie, normalizeServer, supportsVersion } from "../api/client";
 import { celFilter, compareMemos, matchesQuery } from "../store/backend";
 import { initialVisibility } from "../components/visibility";
+import { markMatches } from "../components/MemoContent";
 import type { Memo } from "../api/types";
 import { extractTags, matchesTag, memoTitle, setTask, taskProgress } from "./markdown";
 import { relativeTime } from "./time";
@@ -102,4 +103,15 @@ test("dates read relative while recent", () => {
   expect(relativeTime(new Date(Date.parse("2024-03-03T09:05:00")).toISOString(), now)).toBe("Mar 3, 2024");
   // A server's clock ahead of the device's: later today reads as its time, never a negative age.
   expect(relativeTime(new Date(now + 2 * 3600_000).toISOString(), now)).toBe("14:00");
+});
+
+test("search marks matches in the text, never in code, links' targets, URLs or tags", () => {
+  expect(markMatches("A Book and a book", "book")).toBe("A <mark>Book</mark> and a <mark>book</mark>");
+  expect(markMatches("`book` [book](https://x.io/book) #book book", "book")).toBe("`book` [<mark>book</mark>](https://x.io/book) #book <mark>book</mark>");
+  expect(markMatches("see https://book.io now", "book")).toBe("see https://book.io now");
+  expect(markMatches("a (b) c", "(b)")).toBe("a <mark>(b)</mark> c");
+});
+
+test("a searched word that looks like HTML is marked as text", () => {
+  expect(markMatches("x <b> y", "<b>")).toBe("x <mark>&lt;b&gt;</mark> y");
 });

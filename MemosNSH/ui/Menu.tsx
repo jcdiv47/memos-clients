@@ -17,7 +17,7 @@ import { dimensions, pointer } from "./size";
 
 /** The surface every popup shares (menus, selects, popovers): Liquid Glass floating over the window, a solid popover
  * card where the system draws no glass. */
-export const popupSurface = `min-w-48 rounded-(--radius-inner) p-1 ${liquidGlass ? "" : "border border-border bg-popover shadow-lg shadow-shadow"} ${popupMotion.base}`;
+export const popupSurface = `min-w-48 rounded-(--radius-inner) p-1.5 ${liquidGlass ? "border border-popover-border bg-popover/95 shadow-lg shadow-shadow" : "border border-popover-border bg-popover shadow-lg shadow-shadow"} ${popupMotion.base}`;
 /** The surface of a popup shown as a sheet on phones: glass rounded at its top, clear of the home indicator. */
 export const sheetSurface = `rounded-t-(--radius-panel) px-2 pt-3 pb-[env(safe-area-inset-bottom)] ${liquidGlass ? "" : "bg-popover"}`;
 /** The material of popups and sheets: Liquid Glass where the system draws it, with continuous (squircle) corners. */
@@ -34,6 +34,8 @@ export function Menu(props: {
   children: JSX.Element;
   placement?: "top" | "bottom" | "left" | "right";
   align?: "start" | "center" | "end";
+  /** Layout only: the popup's width (a menu as wide as its trigger, the sidebar's Space switcher). */
+  popupWidth?: string;
   onOpenChange?: (open: boolean) => void;
 }) {
   return (
@@ -42,7 +44,7 @@ export function Menu(props: {
       placement={props.placement}
       align={props.align ?? "end"}
       offset={4}
-      popupClass={pointer ? popupSurface : sheetSurface}
+      popupClass={pointer ? `${popupSurface} ${props.popupWidth ?? ""}` : sheetSurface}
       popupStyle={popupMaterial}
       onOpenChange={({ open }) => props.onOpenChange?.(open)}
       {...popupProps}
@@ -89,6 +91,9 @@ export function MenuItem(props: {
   destructive?: boolean;
   disabled?: boolean;
   checked?: boolean;
+  /** In the icon's slot, in place of an icon (a Space's emoji). The check of a `checked` item then goes to the end,
+   * as a `Select`'s does, so the labels stay in one column. */
+  leading?: JSX.Element;
   onSelect: () => void;
   testID?: string;
 }) {
@@ -100,16 +105,26 @@ export function MenuItem(props: {
       checked={props.checked}
       accessibilityLabel={props.label}
       testID={props.testID}
-      class={`group flex-row items-center gap-2 rounded-(--radius-tight) ${pointer ? "min-h-7 px-2" : "min-h-12 px-3"} hover:bg-hover focus:bg-hover active:bg-pressed data-destructive:hover:bg-destructive-wash data-destructive:focus:bg-destructive-wash disabled:opacity-50 transition-colors duration-120 motion-reduce:transition-none`}
+      class={`group flex-row items-center gap-2 rounded-(--radius-tight) outline-none ${pointer ? "min-h-7 px-2" : "min-h-12 px-3"} hover:bg-hover focus:bg-hover active:bg-pressed data-destructive:hover:bg-destructive-wash data-destructive:focus:bg-destructive-wash disabled:opacity-50 transition-colors duration-120 motion-reduce:transition-none`}
     >
       <View class={`items-center justify-center ${pointer ? "w-4" : "w-6"}`}>
-        <If when={props.checked !== undefined} else={props.icon ? <Icon name={props.icon} size={pointer ? 14 : 20} tone={props.destructive ? "destructive" : "muted"} /> : null}>
+        <If
+          when={props.checked !== undefined && !props.leading}
+          else={props.leading ?? (props.icon ? <Icon name={props.icon} size={pointer ? 14 : 20} tone={props.destructive ? "destructive" : "muted"} /> : null)}
+        >
           <If when={props.checked}>
             <Icon name="check" size={pointer ? 14 : 20} tone="primary" />
           </If>
         </If>
       </View>
-      <Text class={`flex-1 truncate ${pointer ? "text-sm" : "text-base"} ${props.destructive ? "text-destructive" : "text-popover-foreground"}`}>{props.label}</Text>
+      <Text class={`flex-1 truncate ${pointer ? "text-[13px]" : "text-base"} ${props.destructive ? "text-destructive" : "text-popover-foreground"}`}>{props.label}</Text>
+      <If when={props.leading && props.checked !== undefined}>
+        <View class={`items-center justify-center ${pointer ? "w-4" : "w-6"}`}>
+          <If when={props.checked}>
+            <Icon name="check" size={pointer ? 14 : 20} tone="primary" />
+          </If>
+        </View>
+      </If>
       <If when={pointer && props.shortcut}>
         <Text class="text-xs text-faint">{props.shortcut}</Text>
       </If>
@@ -119,7 +134,7 @@ export function MenuItem(props: {
 
 /** A line between groups of a menu. */
 export function MenuSeparator() {
-  return <BaseMenuSeparator class="mx-1 my-1 h-px bg-border" />;
+  return <BaseMenuSeparator class="mx-1.5 my-1.5 h-px bg-border" />;
 }
 
 /** A title over a flat group of a menu's items; not an item itself. */

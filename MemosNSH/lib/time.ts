@@ -45,3 +45,17 @@ export function fullTime(iso: string | undefined): string {
   const date = new Date(time);
   return `${MONTHS[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()} at ${clockTime(date)}`;
 }
+
+const LONG_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** The day a memo was written, as an open memo's title: "Tuesday, December 8", with the year when it is not this
+ * one ("March 3, 2024"). */
+export function dayTitle(iso: string | undefined, now: number = Date.now()): string {
+  if (!iso) return "";
+  const time = Date.parse(iso);
+  if (Number.isNaN(time)) return "";
+  const date = new Date(time);
+  return date.getFullYear() === new Date(now).getFullYear()
+    ? `${WEEKDAYS[date.getDay()]}, ${LONG_MONTHS[date.getMonth()]} ${date.getDate()}`
+    : `${LONG_MONTHS[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()}`;
+}

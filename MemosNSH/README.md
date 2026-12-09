@@ -2,7 +2,7 @@
 
 A second client for self-hosted [Memos](https://github.com/usememos/memos), written once in TSX on
 [Native Shell](https://nsh.dev) **0.8** and rendered with each platform's own views: two columns on macOS (sidebar
-and timeline, a memo opening in place, its long text scrolling inside its card),
+and timeline, a memo sliding in over the timeline and going back with a two-finger swipe),
 a navigation stack with the system header and a Liquid Glass capture bar on iOS. It sits beside the SwiftUI app in
 this repository and shares its look (`theme.json` is the iOS app's asset colors) and its server support.
 
@@ -26,9 +26,12 @@ this repository and shares its look (`theme.json` is the iOS app's asset colors)
 - Tags with counts, Archive, Search, Settings (appearance, default visibility, long-memo folding), `memos://` links
   (`memo/{uid}`, `new`, `search?q=`, `tag/{tag}`, `archive`, `space/{id}`, `settings`).
 - macOS: own title bar, a sidebar that steps aside in narrow windows (⌃⌘S), menu bar with shortcuts (⌘N, ⌘F, ⌘R, ⌘1–3, ⌘,), shortcuts on the open memo (⌘E, ⇧⌘P, ⇧⌘A,
-  ⌘⌫, Esc), context menus, tooltips.
+  ⌘⌫, Esc / ⌘[ or a two-finger swipe right to go back), context menus, tooltips.
 
 ## Run
+
+The app has a little Rust of its own (`ext/memos-native`: the trackpad's gesture phases for the Mac's swipe back), so
+it builds with the Rust toolchain (`rustup`, plus `rustup target add aarch64-apple-ios aarch64-apple-ios-sim` for iOS).
 
 ```sh
 cd MemosNSH

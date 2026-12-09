@@ -17,7 +17,7 @@ const draftKey = () => `draft.${untracked(accountKey) ?? "none"}`;
 const visibilityDescriptions: Record<Visibility, string> = {
   PRIVATE: "Only you",
   SPACE: "The Space’s members",
-  PROTECTED: "Everyone signed in to this server",
+  PROTECTED: "Everyone signed in here",
   PUBLIC: "Anyone with the link",
 };
 
@@ -183,14 +183,20 @@ export function Composer(props: ComposerProps) {
       </If>
       <If when={space}>
         {/* Where the memo goes: the Space the timeline shows. */}
-        <View accessibilityLabel={`In ${spaceLabel(spaceByName(space))}`} class="shrink">
-          {/* A Space's emoji is its icon; without one, the people glyph. */}
-          <Badge icon={spaceByName(space)?.icon?.emoji ? undefined : "users-round"} label={spaceLabel(spaceByName(space))} />
-        </View>
+        {/* Where it goes, said quietly (not a pill beside the audience menu, which would read as a second control),
+            set apart from that menu by a hairline. */}
+        <View accessibilityElementsHidden class="h-4 w-px bg-border" />
+        <Text accessibilityLabel={`In ${spaceLabel(spaceByName(space))}`} class={`shrink truncate text-muted-foreground ${pointer ? "text-[13px]" : "text-xs"}`}>
+          {`in ${spaceLabel(spaceByName(space))}`}
+        </Text>
       </If>
       <View class="flex-1" />
+      {/* The shortcut shows once there is something to save, beside Save, rather than at rest. */}
       <If when={pointer}>
-        <Text class="text-xs text-faint">{keymap.label("mod+enter")}</Text>
+        {/* A keycap, quietly: the shortcut for Save. */}
+        <View class={`rounded-(--radius-tight) bg-well px-1.5 py-0.5 transition-opacity duration-180 ease-out motion-reduce:transition-none ${!empty() && changed() ? "opacity-100" : "opacity-0"}`}>
+          <Text class="text-[11px] text-muted-foreground">{keymap.label("mod+enter")}</Text>
+        </View>
       </If>
       <If when={editing}>
         <Button label="Cancel" variant="ghost" size={pointer ? "md" : "sm"} class={pill} onPress={() => props.onDone?.(null)} />
@@ -199,7 +205,7 @@ export function Composer(props: ComposerProps) {
         label="Save"
         variant="primary"
         size={pointer ? "md" : "sm"}
-        icon={editing ? "check" : "arrow-up"}
+        icon={editing ? "check" : pointer ? undefined : "arrow-up"}
         loading={saving()}
         disabled={empty() || !changed() || uploads.busy()}
         class={pill}
@@ -224,7 +230,7 @@ export function Composer(props: ComposerProps) {
       onFileDragEnter={server() ? () => dragging.set(true) : undefined}
       onFileDragLeave={() => dragging.set(false)}
       onFileDrop={server() ? drop : undefined}
-      class={`gap-2 ${inline ? `rounded-(--radius-card) border bg-card p-3 transition duration-120 ease-out motion-reduce:transition-none ${dragging() ? "border-primary bg-primary-wash" : focused() ? "border-ring shadow-sm shadow-shadow" : "border-border"}` : "flex-1"}`}
+      class={`gap-2 ${inline ? `rounded-(--radius-card) border px-4 pt-3 pb-2.5 transition duration-120 ease-out motion-reduce:transition-none ${dragging() ? "border-primary bg-primary-wash" : focused() ? "border-ring/75 bg-card shadow-xs shadow-shadow/40 outline-3 outline-ring/15" : !empty() ? "border-ring/50 bg-card shadow-xs shadow-shadow/40" : "border-card-border bg-card shadow-xs shadow-shadow/40"}` : "flex-1"}`}
       style={inline ? { borderCurve: "continuous" } : undefined}
     >
       <TextArea
@@ -251,11 +257,22 @@ export function Composer(props: ComposerProps) {
         onPaste={(e) => {
           if (server() && e.files.length > 0) uploads.add(e.files.map(fromFile));
         }}
-        class={inline ? "min-h-16 max-h-80" : props.maxHeight ? "min-h-24" : "flex-1 min-h-40"}
+        // Inline at rest it is a line or two; it opens up once focused or holding a draft.
+        // The card's 16-point inset holds the text itself: the editor's own 4 points are pulled back out.
+        class={inline ? `-mx-1 ${focused() || !empty() ? "min-h-9" : "min-h-7"} max-h-80` : props.maxHeight ? "min-h-24" : "flex-1 min-h-40"}
       />
       <UploadTray uploads={uploads} />
       {/* Phones: the composer's controls float over the page in Liquid Glass, above the keyboard. */}
-      {floatingBar ? <GlassBar class="mb-2 pr-1.5">{controls()}</GlassBar> : <View class="flex-row items-center gap-2">{controls()}</View>}
+      {floatingBar ? (
+        <GlassBar class="mb-2 pr-1.5">{controls()}</GlassBar>
+      ) : (
+        // The paperclip's glyph lines up with the text above it, not its button's edge.
+        // An input above, its controls below a hairline: the capture box reads as a form, not as another memo.
+        <View class={pointer ? "border-t border-border/70 pt-2" : ""}>
+          {/* The hairline spans the card's text width; the controls under it pull the paperclip's glyph onto the text's edge. */}
+          <View class={`flex-row items-center gap-2 ${pointer ? "-ml-2" : ""}`}>{controls()}</View>
+        </View>
+      )}
     </View>
   );
 }

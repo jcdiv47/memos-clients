@@ -1,6 +1,6 @@
 // Where the user is, and the app's ways to go somewhere. Pages call these intents (`openMemo`, `openTag`, ...) and
 // never branch on the platform themselves: on phones they push pages onto the stack, on the desktops they change the
-// sidebar's destination and the memo open in place in the timeline.
+// sidebar's destination, and a memo opens on a page sliding in over the timeline.
 
 import { batch, signal, untracked, windowSize } from "nsh";
 import { createNavStack } from "nsh/base";
@@ -119,11 +119,22 @@ export function leaveMemoPage() {
   if (untracked(destination).kind === "memo") go(beforeMemoPage);
 }
 
-/** Opens a memo: in place in the timeline (desktop) or on its page (phone). */
+/** A box in the window's coordinates. */
+export type Frame = { x: number; y: number; width: number; height: number };
+
+/** Plays the open memo's page leaving, then calls `finishClosingMemo`; set while the page shows. */
+let dismissOpenMemo: (() => void) | null = null;
+/** How the open memo's page leaves (Esc, Back): through `dismiss`. Returns the unregistration. */
+export function setMemoDismiss(dismiss: () => void): () => void {
+  dismissOpenMemo = dismiss;
+  return () => {
+    if (dismissOpenMemo === dismiss) dismissOpenMemo = null;
+  };
+}
+
+/** Opens a memo: on a page sliding in over the timeline (desktop), or on its page (phone). */
 export function openMemo(name: string) {
   if (pointer) {
-    // Expanding in place changes the timeline's layout: the cards around glide to make room.
-    glideNextLayout();
     batch(() => {
       if (untracked(editingMemo) !== name) editing.set(null);
       opened.set(name);
@@ -131,13 +142,21 @@ export function openMemo(name: string) {
   } else nav.push({ name: "memo", memo: name });
 }
 
-/** Closes the open memo (desktop): folds it in the timeline, or leaves its page. */
+/** Closes the open memo (desktop): its page closes over the timeline, or the memo page goes back. */
 export function closeMemo() {
   if (pointer && untracked(destination).kind === "memo") {
     leaveMemoPage();
     return;
   }
-  if (pointer && untracked(opened)) glideNextLayout();
+  if (pointer && untracked(opened) && dismissOpenMemo) {
+    dismissOpenMemo();
+    return;
+  }
+  finishClosingMemo();
+}
+
+/** Drops the open memo at once: its page has left. */
+export function finishClosingMemo() {
   batch(() => {
     opened.set(null);
     editing.set(null);
@@ -162,7 +181,7 @@ export function compose() {
 /** Edits a memo: where it is open (desktop) or on the compose page (phone). */
 export function editMemo(name: string) {
   if (pointer) {
-    glideNextLayout();
+    if (untracked(opened) === name) glideNextLayout();
     batch(() => {
       opened.set(name);
       editing.set(name);

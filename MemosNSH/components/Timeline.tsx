@@ -1,13 +1,20 @@
 // A feed's memos as a virtualized list of cards, with its loading, empty, error and end states. The list owns the
 // scrolling; the page around it owns the header.
 
-import { effect, type JSX, List, Text, View } from "nsh";
+import { effect, type JSX, List, signal, Text, View } from "nsh";
 import type { Feed } from "../store/memos";
 import { Banner, Button, Empty, type IconName, pointer, Skeleton, Spinner, waveDelay } from "../ui";
 import { MemoCard } from "./MemoCard";
 
 /** The widest a column of memos runs before lines get hard to read (the iOS app's `readableWidth`, 680pt). */
 export const READABLE = "max-w-170 self-center";
+
+/** How far below the list's header an empty page's message sits on the desktop: centered in the room left under the
+ * header (`inset`), lifted a little toward the top as optical centering does. */
+export function emptyTop(height: number, inset: number): number {
+  const EMPTY_HEIGHT = 150;
+  return Math.max(24, (height - inset - EMPTY_HEIGHT) / 2 - 100);
+}
 
 function LoadingCards() {
   return (
@@ -27,20 +34,33 @@ export function Timeline(props: {
   feed: Feed;
   /** Above the memos, scrolling with them (the desktop's inline composer). */
   header?: JSX.Element;
+  /** What the header is: a `composer` (the default) stands apart from the memos; a `label` (a result count) sits with
+   * them. */
+  headerKind?: "composer" | "label";
   empty: { icon: IconName; title: string; description?: string; action?: JSX.Element };
   /** Room under the last memo for a bar floating over the list (the phone's capture bar). */
   bottomInset?: number;
   /** Room over the first memo for a header floating over the list (the desktop's toolbar). */
   topInset?: number;
+  /** Whether the list has scrolled from its top: the floating header's scroll edge follows it. */
+  onScrolledChange?: (scrolled: boolean) => void;
+  /** How far the list has scrolled, for what depends on more than leaving the top (a header out of view). */
+  onScrollOffset?: (y: number) => void;
   testID?: string;
 }) {
   effect(() => props.feed.ensureLoaded());
+  const height = signal(0);
   const status = () => props.feed.status();
   const memos = () => props.feed.memos();
 
   const Header = () => (
-    <View class={`w-full gap-3 pb-3 ${READABLE}`} // Clear of a floating header's scroll-edge fade, so the first card's top edge reads crisply below it.
-      style={{ paddingTop: props.topInset === undefined ? 0 : props.topInset + 8 }}>
+    // One rhythm on every page: the first thing under the header (the composer, a result count, or the first card)
+    // starts 8 points under it. A composer stands apart from what was already written (16 more); a label sits with
+    // the list (the list's own gap); with nothing, the list starts there.
+    <View
+      class={`w-full gap-3 ${pointer ? (props.header ? (props.headerKind === "label" ? "" : "pb-6") : "") : "pb-3"} ${READABLE}`}
+      style={{ paddingTop: props.topInset === undefined ? 0 : props.topInset + (pointer && !props.header ? -2 : 8) }}
+    >
       {props.header}
       <If when={status() === "error" && memos().length > 0}>
         <Banner
@@ -53,7 +73,8 @@ export function Timeline(props: {
   );
 
   const EmptyState = () => (
-    <View class={`w-full pt-6 ${READABLE}`}>
+    // Empty pages put their message in the same place, in the upper third, as the search page does (EMPTY_TOP).
+    <View class={`w-full ${READABLE}`} style={{ paddingTop: pointer && !props.header ? emptyTop(height(), (props.topInset ?? 0) + 16) : 24 }}>
       <If
         when={status() === "error"}
         else={
@@ -112,8 +133,17 @@ export function Timeline(props: {
       refreshing={!pointer && status() === "refreshing"}
       onRefresh={pointer ? undefined : () => void props.feed.refresh()}
       keyboardDismissMode="on-drag"
+      onLayout={({ bounds }) => height.set(bounds.size.height)}
+      onScroll={
+        props.onScrolledChange || props.onScrollOffset
+          ? (e) => {
+              props.onScrolledChange?.(e.offset.y > 1);
+              props.onScrollOffset?.(e.offset.y);
+            }
+          : undefined
+      }
       testID={props.testID}
-      contentClass={`gap-3 ${pointer ? "px-6 pt-1" : "px-4 pt-2"}`}
+      contentClass={`${pointer ? "gap-2.5 px-6 pt-1" : "gap-3 px-4 pt-2"}`}
       class="flex-1"
     >
       {(memo, index) => (

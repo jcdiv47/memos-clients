@@ -3,7 +3,7 @@
   "id": "dev.jcdiv47.memos.nsh",
   "version": "1.0.0",
   "build": 1,
-  "nsh": ">=0.8, <0.9",
+  "nsh": ">=0.9, <0.10",
   "icon": "assets/icon.png",
   "appearance": "system",
   "theme": "theme.json",
@@ -112,5 +112,10 @@
       ]
     },
     "windows": true
+  },
+  "dependencies": {
+    "memos-native": {
+      "path": "ext/memos-native"
+    }
   }
 }

@@ -1,12 +1,13 @@
-// The desktop workspace: sidebar · timeline, the window's own title bar, the menu bar and the keyboard. A memo opens
-// in place in the timeline.
+// The desktop workspace: sidebar · timeline, the window's own title bar, the menu bar and the keyboard. A memo opens over
+// the timeline, and closes back to it.
 
-import { computed, effect, type InputRef, keymap, type JSX, Scroll, signal, untracked, View } from "nsh";
+import { cleanup, computed, effect, type InputRef, keymap, type JSX, Scroll, signal, Text, untracked, View } from "nsh";
 import { Menu as AppMenu } from "nsh/desktop";
 import { Composer } from "../components/Composer";
-import { PAGE_HEADER_HEIGHT, PageHeader } from "../components/PageHeader";
+import { SearchHighlight } from "../components/MemoContent";
+import { ACCESSORY_HEADER_HEIGHT, HEADER_ACCESSORY_HEIGHT, PAGE_CONTENT_TOP, PAGE_HEADER_HEIGHT, PageHeader, TITLE_BAR_HEIGHT } from "../components/PageHeader";
 import { SettingsContent } from "../components/SettingsContent";
-import { Timeline } from "../components/Timeline";
+import { emptyTop, READABLE, Timeline } from "../components/Timeline";
 import { Gallery } from "../pages/Gallery";
 import {
   compose,
@@ -14,6 +15,8 @@ import {
   destination,
   go,
   leaveMemoPage,
+  openTag,
+  openedMemo,
   search,
   sidebarVisible,
   toggleSidebar,
@@ -21,11 +24,10 @@ import {
   searchRequest,
   setSearchQuery,
 } from "../nav";
-import { MemoActions, MemoDetail } from "../components/MemoDetail";
-import { READABLE } from "../components/Timeline";
-import { archiveFeed, type Feed, feedFor, homeFeed, memoByName, scoped } from "../store/memos";
+import { archiveFeed, type Feed, feedFor, homeFeed, scoped, tags } from "../store/memos";
 import { selectedSpace, spaceByName, spaceLabel } from "../store/spaces";
-import { Empty, GlassBar, IconButton, SearchField } from "../ui";
+import { Button, Chip, Empty, GlassBar, IconButton, SearchField } from "../ui";
+import { MemoPageContent, MemoSheet, type SheetDepth } from "./MemoSheet";
 import { Sidebar } from "./Sidebar";
 
 function refreshButton(feed: () => Feed) {
@@ -41,17 +43,48 @@ function refreshButton(feed: () => Feed) {
   );
 }
 
-function TimelinePage(props: { title: string; feed: () => Feed; header?: JSX.Element; empty: Parameters<typeof Timeline>[0]["empty"] }) {
+function TimelinePage(props: {
+  title: string;
+  /** The home timeline: inside a Space, the Space is its title. */
+  home?: boolean;
+  /** Nothing is written here (the archive): its toolbar has no New Memo. */
+  readOnly?: boolean;
+  /** Before the title, quieter (a tag page's "#"). */
+  titleMark?: string;
+  feed: () => Feed;
+  header?: JSX.Element;
+  empty: Parameters<typeof Timeline>[0]["empty"];
+}) {
+  const space = () => (selectedSpace() ? spaceByName(selectedSpace()) : undefined);
+  const scrolled = signal(false);
   return (
     <View class="flex-1">
-      <Timeline feed={props.feed()} header={props.header} empty={props.empty} topInset={PAGE_HEADER_HEIGHT} testID="timeline" />
+      <Timeline
+        feed={props.feed()}
+        header={props.header}
+        empty={props.empty}
+        topInset={PAGE_HEADER_HEIGHT}
+        onScrolledChange={(s) => scrolled.set(s)}
+        testID="timeline"
+      />
       <PageHeader
         floating
-        title={props.title}
-        subtitle={selectedSpace() ? spaceLabel(spaceByName(selectedSpace())) : undefined}
-        trailing={
+        scrolled={scrolled()}
+        // A Space's own timeline is titled by the Space; other pages inside it name it beside their title.
+        title={props.home && space() ? space()!.title : props.title}
+        titleEmoji={props.home ? space()?.icon?.emoji : undefined}
+        titleMark={props.titleMark}
+        subtitle={!props.home && space() ? spaceLabel(space()) : undefined}
+        toolbar={
           <GlassBar shape="capsule">
-            <IconButton icon="search" label="Search" shortcut={keymap.label("mod+f")} onPress={() => search()} />
+            {/* A steady toolbar: New Memo wherever something can be written (⌘N works everywhere). */}
+            <If when={!props.readOnly}>
+              <IconButton icon="square-pen" label="New memo" shortcut={keymap.label("mod+n")} onPress={compose} testID="new-memo" />
+            </If>
+            {/* The sidebar has Search; with it hidden, the toolbar does. */}
+            <If when={!sidebarVisible()}>
+              <IconButton icon="search" label="Search" shortcut={keymap.label("mod+f")} onPress={() => search()} />
+            </If>
             {refreshButton(props.feed)}
           </GlassBar>
         }
@@ -60,8 +93,28 @@ function TimelinePage(props: { title: string; feed: () => Feed; header?: JSX.Ele
   );
 }
 
+/** Where the search page's content starts: under its header and the field in it. */
+const SEARCH_TOP = ACCESSORY_HEADER_HEIGHT + 16;
+
+/** The searches of this session, newest first: what the empty search page offers again. */
+const recentSearches = signal<string[]>([]);
+
+function rememberSearch(text: string) {
+  const query = text.trim();
+  if (query.length < 2) return;
+  recentSearches.update((list) => [query, ...list.filter((q) => q.toLowerCase() !== query.toLowerCase())].slice(0, 6));
+}
+
 function SearchPage() {
   let field: InputRef | undefined;
+  // A search is kept once the user moves on from it: to another page, or by clearing the field.
+  cleanup(() => rememberSearch(untracked(searchQuery)));
+  let last = untracked(searchQuery);
+  effect(() => {
+    const text = searchQuery();
+    if (!text.trim() && last.trim()) rememberSearch(last);
+    last = text;
+  });
   // The query settles for a moment before it becomes a new feed.
   const settled = signal(untracked(searchQuery));
   effect(() => {
@@ -74,41 +127,93 @@ function SearchPage() {
     field?.focus();
   });
   const feed = computed(() => feedFor(scoped({ state: "NORMAL", text: settled() })));
+  const height = signal(0);
+  const scrolled = signal(false);
   return (
-    <View class="flex-1">
+    <View class="flex-1" onLayout={({ bounds }) => height.set(bounds.size.height)}>
       {() => {
         const text = settled().trim();
         if (!text) {
-          return <Empty icon="search" title="Search your memos" description="Find memos by any word they contain." class="flex-1" />;
+          return (
+            // Where a timeline's empty message sits: under the header's room and the list's top padding.
+            <View class={`w-full ${READABLE}`} style={{ paddingTop: SEARCH_TOP + emptyTop(height(), SEARCH_TOP) }}>
+              <Empty
+                icon="search"
+                title="Search your memos"
+                description={`Find memos by any word they contain, in ${selectedSpace() ? spaceLabel(spaceByName(selectedSpace())) : "all your Spaces"}.`}
+                action={
+                  // A way in without typing: this session's searches again, or else the most used tags.
+                  <If
+                    when={recentSearches().length > 0}
+                    else={
+                      // The sidebar lists the tags already: with it showing, a hint instead.
+                      <If
+                        when={tags().length > 0 && !sidebarVisible()}
+                        else={<Text class="pt-1 text-xs text-muted-foreground">Try a word you remember, or a #tag.</Text>}
+                      >
+                        <View class="items-center gap-2 pt-2">
+                          <Text class="text-xs text-muted-foreground">Or browse a tag</Text>
+                          <View class="max-w-130 flex-row flex-wrap justify-center gap-1.5">
+                            <Each of={tags().slice(0, 6)} key={(t) => t.tag}>
+                              {(entry) => <Chip label={`#${entry().tag}`} onPress={() => openTag(entry().tag)} testID={`search-tag-${entry().tag}`} />}
+                            </Each>
+                          </View>
+                        </View>
+                      </If>
+                    }
+                  >
+                    <View class="items-center gap-2 pt-2">
+                      <Text class="text-xs text-muted-foreground">Recent searches</Text>
+                      <View class="max-w-130 flex-row flex-wrap justify-center gap-1.5">
+                        <Each of={recentSearches()} key={(q) => q}>
+                          {(query) => <Button label={query()} icon="search" size="sm" variant="secondary" onPress={() => setSearchQuery(query())} />}
+                        </Each>
+                      </View>
+                    </View>
+                  </If>
+                }
+              />
+            </View>
+          );
         }
+        const count = () => feed().memos().length;
         return (
-          <Timeline
-            feed={feed()}
-            topInset={PAGE_HEADER_HEIGHT}
-            empty={{ icon: "search", title: "No matches", description: `Nothing you wrote contains “${text}”.` }}
-            testID="search-results"
-          />
+          <SearchHighlight.Provider value={text}>
+            <Timeline
+              feed={feed()}
+              topInset={TITLE_BAR_HEIGHT + HEADER_ACCESSORY_HEIGHT}
+              headerKind="label"
+              onScrolledChange={(s) => scrolled.set(s)}
+              header={
+                <If when={count() > 0}>
+                  <Text class="px-4 text-xs text-muted-foreground tabular-nums">
+                    {`${count()}${feed().hasMore() ? "+" : ""} ${count() === 1 ? "memo contains" : "memos contain"} “${text}”`}
+                  </Text>
+                </If>
+              }
+              empty={{ icon: "search", title: "No matches", description: `Nothing you wrote contains “${text}”.` }}
+              testID="search-results"
+            />
+          </SearchHighlight.Provider>
         );
       }}
       <PageHeader
         floating
+        scrolled={scrolled() && !!settled().trim()}
         title="Search"
         subtitle={selectedSpace() ? spaceLabel(spaceByName(selectedSpace())) : undefined}
-        trailing={
-          // A floating Liquid Glass pill, like macOS 26's toolbar search.
-          <GlassBar shape="capsule" class="w-72 px-1">
-            <SearchField
-              ref={(node) => (field = node)}
-              value={searchQuery()}
-              onChange={setSearchQuery}
-              placeholder="Search memos"
-              label="Search memos"
-              autoFocus
-              bare
-              class="flex-1"
-              testID="search-field"
-            />
-          </GlassBar>
+        // The page's one input leads, under its title in the column the results fill.
+        accessory={
+          <SearchField
+            ref={(node) => (field = node)}
+            value={searchQuery()}
+            onChange={setSearchQuery}
+            placeholder={selectedSpace() ? `Search ${spaceLabel(spaceByName(selectedSpace()))}` : "Search all your memos"}
+            label="Search memos"
+            autoFocus
+            size="lg"
+            testID="search-field"
+          />
         }
       />
     </View>
@@ -116,49 +221,33 @@ function SearchPage() {
 }
 
 function SettingsPage() {
+  const scrolled = signal(false);
   return (
     <View class="flex-1">
-      <Scroll class="flex-1" contentClass="items-center px-6 pb-6" contentStyle={{ paddingTop: PAGE_HEADER_HEIGHT + 16 }}>
-        <View class="w-full max-w-xl">
-          <SettingsContent />
+      <Scroll
+        class="flex-1"
+        contentClass="items-center px-6 pb-6"
+        contentStyle={{ paddingTop: PAGE_CONTENT_TOP }}
+        onScroll={(e) => scrolled.set(e.offset.y > 1)}
+      >
+        {/* A form, not a reading column: System Settings' width keeps each label near its control. It starts where
+            every page's column starts, so the title never moves between destinations. */}
+        <View class="w-full max-w-170 self-center">
+          <View class="w-full max-w-140">
+            <SettingsContent />
+          </View>
         </View>
       </Scroll>
-      <PageHeader floating title="Settings" />
+      <PageHeader floating scrolled={scrolled()} title="Settings" />
     </View>
   );
 }
 
-/** A memo on a page of its own (opened from a link): its actions in the header, back to where the user was. */
+/** A memo on a page of its own (opened from a link): back to where the user was. */
 function MemoPage(props: { memo: string }) {
-  const memo = () => memoByName(props.memo);
   keymap.bind("escape", leaveMemoPage, { when: "notEditing" });
-  return (
-    <View class="flex-1">
-      <Scroll class="flex-1" contentClass="items-center px-6 pb-6" contentStyle={{ paddingTop: PAGE_HEADER_HEIGHT + 16 }}>
-        <View class={`w-full ${READABLE}`}>
-          <MemoDetail name={props.memo} variant="page" />
-        </View>
-      </Scroll>
-      <PageHeader
-        floating
-        title="Memo"
-        leading={
-          <GlassBar shape="capsule">
-            <IconButton icon="arrow-left" label="Back" shortcut="Esc" onPress={leaveMemoPage} testID="memo-page-back" />
-          </GlassBar>
-        }
-        trailing={
-          <If when={memo()}>
-            {(m) => (
-              <GlassBar shape="capsule">
-                <MemoActions memo={m()} onClose={leaveMemoPage} collapsible={false} />
-              </GlassBar>
-            )}
-          </If>
-        }
-      />
-    </View>
-  );
+  keymap.bind("mod+[", leaveMemoPage, { when: "notEditing" });
+  return <MemoPageContent name={props.memo} onBack={leaveMemoPage} />;
 }
 
 function Main() {
@@ -168,8 +257,19 @@ function Main() {
     const where = d.kind === "tag" ? `tag:${d.tag}` : d.kind === "memo" ? `memo:${d.memo}` : d.kind;
     return `${where}|${selectedSpace() ?? ""}`;
   });
+  // The column's size, for the open memo's page; the scrim it casts over the timeline.
+  const size = signal({ width: 0, height: 0 });
+  const depth = signal<SheetDepth | null>(null);
   return (
-    <View class="flex-1 min-w-0 bg-background">
+    <View
+      onLayout={({ bounds }) => size.set({ width: bounds.size.width, height: bounds.size.height })}
+      class="flex-1 min-w-0 overflow-hidden bg-background"
+    >
+      {/* The page's own box, under the open memo. NSH hosts a text input's AppKit view in the parent of the outermost
+          transformed view around it (`translateX: 0` here), above that parent's other children: here, inside this box
+          rather than in the column, where it would draw over the open memo's page. */}
+      <View class="flex-1">
+      <View class="flex-1" style={{ transform: [{ translateX: 0 }] }}>
       {() => {
         key();
         const d = untracked(destination);
@@ -178,6 +278,7 @@ function Main() {
             return (
               <TimelinePage
                 title="Memos"
+                home
                 feed={homeFeed}
                 header={<Composer variant="inline" focusRequest={composeRequest} />}
                 empty={{ icon: "sticky-note", title: "No memos yet", description: "Write your first memo above. Press ⌘↩ to save it." }}
@@ -187,6 +288,7 @@ function Main() {
             return (
               <TimelinePage
                 title="Archive"
+                readOnly
                 feed={archiveFeed}
                 empty={{ icon: "archive", title: "Nothing archived", description: "Archived memos leave the timeline and wait here." }}
               />
@@ -194,7 +296,8 @@ function Main() {
           case "tag":
             return (
               <TimelinePage
-                title={`#${d.tag}`}
+                title={d.tag}
+                titleMark="#"
                 feed={() => feedFor(scoped({ state: "NORMAL", tag: d.tag }))}
                 empty={{ icon: "hash", title: `No memos tagged #${d.tag}`, description: "Write #" + d.tag + " in a memo to file it here." }}
               />
@@ -211,6 +314,20 @@ function Main() {
             return null;
         }
       }}
+      </View>
+      </View>
+      <If when={openedMemo()}>
+        {(name) => (
+          <>
+            <View
+              accessibilityElementsHidden
+              class="absolute inset-0 bg-scrim"
+              style={{ pointerEvents: "none", opacity: depth()?.scrim ?? 0 }}
+            />
+            <MemoSheet name={name()} size={size} onDepth={(d) => depth.set(d)} />
+          </>
+        )}
+      </If>
     </View>
   );
 }

@@ -63,7 +63,7 @@ test("phone: opens a memo, comments on it, and pins it from its menu", async () 
   const server = fakeServer({ memos: SEED });
   const app = await open("./App.tsx", { network: server.routes, storage: server.signedInStorage() });
   await app.press("id:memo-card-memos/seed1");
-  await app.waitFor("No comments yet.");
+  await app.waitFor("text:/^No comments yet/");
   await app.type("id:comment-input", "Lovely");
   await app.press("role:button[Send]");
   await app.waitFor("Lovely");
@@ -146,11 +146,12 @@ test("mac: writes a memo inline with ⌘↩", async () => {
   expect(app.value("id:composer-input")).toBe("");
 });
 
-test("mac: a memo opens in place, pins, edits and folds back", async () => {
+test("mac: a memo opens over the timeline, pins, edits and goes back", async () => {
   const server = fakeServer({ memos: SEED });
   const app = await open("./App.tsx", { ...desktop, network: server.routes, storage: server.signedInStorage() });
   await app.press("id:memo-card-memos/seed1");
-  await app.waitFor("No comments yet.");
+  await app.waitFor("id:memo-sheet");
+  await app.waitFor("text:/^No comments yet/");
   expect(app.shows("id:memo-dialog")).toBe(false);
   await app.press("id:open-memo-pin");
   await app.waitUntil(() => server.memos.find((m) => m.name === "memos/seed1")!.pinned);
@@ -159,35 +160,35 @@ test("mac: a memo opens in place, pins, edits and folds back", async () => {
   await app.keyboard.press("escape");
   await app.waitFor("id:composer-save >> nth=1", { state: "gone" });
   await app.keyboard.press("escape");
-  await app.waitFor("No comments yet.", { state: "gone" });
+  await app.waitFor("id:memo-sheet", { state: "gone" });
+  expect(app.shows("text:/^No comments yet/")).toBe(false);
 });
 
-test("mac: a long memo grows to a limit, then scrolls inside its card", async () => {
+test("mac: the open memo's back button and ⌘[ go back to the timeline", async () => {
+  const server = fakeServer({ memos: SEED });
+  const app = await open("./App.tsx", { ...desktop, network: server.routes, storage: server.signedInStorage() });
+  await app.press("id:memo-card-memos/seed1");
+  await app.waitFor("id:memo-sheet");
+  await app.press("id:memo-page-back");
+  await app.waitFor("id:memo-sheet", { state: "gone" });
+  await app.press("id:memo-card-memos/seed2");
+  await app.waitFor("id:memo-sheet");
+  await app.keyboard.press("mod+[");
+  await app.waitFor("id:memo-sheet", { state: "gone" });
+  // The timeline is still there, as it was.
+  expect(app.shows("text:/^A quote I liked\./")).toBe(true);
+});
+
+test("mac: a long memo shows whole on its page", async () => {
   const long = Array.from({ length: 80 }, (_, i) => `Line ${i + 1} of a long note.`).join("\n\n");
   const server = fakeServer({ memos: [long, "Short one."] });
   const app = await open("./App.tsx", { ...desktop, network: server.routes, storage: server.signedInStorage() });
   await app.press("id:memo-card-memos/seed0");
-  await app.waitFor("id:open-memo-text");
-  // 60% of the 800-point window.
-  expect(app.layout("id:open-memo-text")!.height).toBe(480);
-  await app.scroll("id:open-memo-text", 2000);
+  await app.waitFor("id:memo-page");
+  // No limit inside a card: the page scrolls to the last line.
+  await app.waitFor("Line 1 of a long note.");
+  await app.scroll("text:/^Line 40 of/", 4000);
   await app.waitFor("Line 80 of a long note.");
-  await app.keyboard.press("escape");
-  await app.press("id:memo-card-memos/seed1");
-  await app.waitFor("id:open-memo-text");
-  expect(app.layout("id:open-memo-text")!.height).toBeLessThan(80);
-});
-
-test("mac: a long open memo fades at its foot while there is more below", async () => {
-  const long = Array.from({ length: 80 }, (_, i) => `Line ${i + 1} of a long note.`).join("\n\n");
-  const server = fakeServer({ memos: [long, "Short one."] });
-  const app = await open("./App.tsx", { ...desktop, network: server.routes, storage: server.signedInStorage() });
-  await app.press("id:memo-card-memos/seed0");
-  await app.waitFor("id:open-memo-fade");
-  await app.keyboard.press("escape");
-  await app.press("id:memo-card-memos/seed1");
-  await app.waitFor("id:open-memo-text");
-  expect(app.shows("id:open-memo-fade")).toBe(false);
 });
 
 const SPACES = [
@@ -207,7 +208,9 @@ test("mac: the sidebar switches Spaces, and the choice is kept", async () => {
   await app.waitFor("text:/^Grandma/");
   // All Spaces: your own memos, each card naming its Space.
   expect(app.shows("text:/^Kiln/")).toBe(false);
-  expect(app.shows("🎨 Studio")).toBe(true);
+  expect(app.shows("text:Studio")).toBe(true);
+  // The Space is chosen from the sidebar's Space menu.
+  await app.press("id:space-picker");
   await app.press("id:space-studio");
   await app.waitFor("text:/^Kiln/");
   expect(app.shows("text:/^Grandma/")).toBe(false);
@@ -219,6 +222,7 @@ test("mac: the sidebar switches Spaces, and the choice is kept", async () => {
   expect(app.shows("role:menuitem[Copy text]")).toBe(true);
   expect(app.shows("role:menuitem[Pin]")).toBe(false);
   await app.keyboard.press("escape");
+  await app.press("id:space-picker");
   await app.press("id:space-all");
   await app.waitFor("text:/^A note in no Space/");
   expect(app.storage()[`space.${SERVER}.users/you`]).toBeUndefined();
@@ -279,7 +283,8 @@ test("a memo of only files shows its files", async () => {
 test("mac: the sidebar keeps the last run's Spaces, so it has its shape before the server answers", async () => {
   const server = fakeServer({ memos: SPACE_MEMOS, spaces: SPACES });
   const first = await open("./App.tsx", { ...desktop, network: server.routes, storage: server.signedInStorage() });
-  await first.waitFor("id:space-studio");
+  await first.waitFor("id:space-picker");
+  await first.press("id:space-picker");
   await first.press("id:space-studio");
   await first.waitFor("text:/^Kiln/");
   const kept = first.storage();
@@ -294,8 +299,10 @@ test("mac: the sidebar keeps the last run's Spaces, so it has its shape before t
   ) as typeof server.routes;
   const app = await open("./App.tsx", { ...desktop, network: offline, storage: kept });
   await app.waitFor("text:/^Kiln/");
+  expect(app.shows("label:Space: Studio")).toBe(true);
+  expect(app.shows("text:Tags")).toBe(true);
+  await app.press("id:space-picker");
   expect(app.shows("id:space-family")).toBe(true);
-  expect(app.shows("text:TAGS")).toBe(true);
 });
 
 test("mac: a link to a Space the last run's list lacks still opens it once the server lists it", async () => {
@@ -308,7 +315,7 @@ test("mac: a link to a Space the last run's list lacks still opens it once the s
   await app.type("label:Username", "you");
   await app.type("label:Password", "memos-dev");
   await app.press("id:sign-in");
-  await app.waitFor("id:space-family");
+  await app.waitFor("label:Space: Family");
   // The Family timeline: its memo, and not the memo in no Space that All Spaces shows.
   await app.waitFor("text:/^Grandma/");
   await app.waitFor("text:/^A note in no Space/", { state: "gone" });
@@ -390,7 +397,7 @@ test("mac: a comment on a Space's memo is seen by the Space", async () => {
   const storage = { ...server.signedInStorage(), [`space.${SERVER}.users/you`]: "spaces/studio" };
   const app = await open("./App.tsx", { ...desktop, network: server.routes, storage });
   await app.press("id:memo-card-memos/seed1");
-  await app.waitFor("No comments yet.");
+  await app.waitFor("text:/^No comments yet/");
   await app.type("id:comment-input", "Booked it");
   await app.keyboard.press("enter");
   await app.waitFor("Booked it");

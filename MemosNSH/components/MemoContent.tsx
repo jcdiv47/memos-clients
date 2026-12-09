@@ -1,7 +1,7 @@
 // What someone wrote, rendered: Memos' Markdown with `#tags` as chips that open their timeline and task boxes that
 // check off in place.
 
-import { Text } from "nsh";
+import { context, Text, View } from "nsh";
 import { type MarkdownExtension, TextView } from "nsh/base";
 import { TAG_PATTERN_RUST, taskProgress } from "../lib/markdown";
 import { openTag } from "../nav";
@@ -10,28 +10,60 @@ import { checkTask, describe } from "../store/memos";
 import { currentUser } from "../store/session";
 import { Chip, haptics, pointer, toastError } from "../ui";
 
-const extensions: MarkdownExtension[] = [{ name: "tag", pattern: TAG_PATTERN_RUST }];
+// The space before a tag goes with the tag (drawn as the chip's own margin), so a struck-through task's line ends at its
+// last word rather than running on under the gap before the chip.
+const extensions: MarkdownExtension[] = [{ name: "tag", pattern: `[ \t]?${TAG_PATTERN_RUST}[ \t]?` }];
+
+/** What the user searched for: memos under it mark where their text matches (the search page provides it). */
+export const SearchHighlight = context<string>("");
+
+/** Code, link targets, bare URLs and tags: where a search's mark would change what the Markdown means. */
+const PROTECTED = /(```[\s\S]*?```|`[^`\n]*`|\]\([^)]*\)|https?:\/\/\S+|#[^\s#]+)/;
+
+/** `markdown` with each case-insensitive occurrence of `query` marked (`<mark>`, drawn in the theme's `highlight`),
+ * outside code, link targets, URLs and tags. */
+export function markMatches(markdown: string, query: string): string {
+  const needle = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (!needle) return markdown;
+  const find = new RegExp(needle, "gi");
+  return markdown
+    .split(PROTECTED)
+    .map((part, i) => (i % 2 === 1 ? part : part.replace(find, (m) => `<mark>${m.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}</mark>`)))
+    .join("");
+}
 
 const classes = {
   root: `gap-2 leading-relaxed text-card-foreground ${pointer ? "text-sm" : "text-base"}`,
   heading: "font-semibold text-card-foreground",
-  heading1: "text-xl tracking-tight mt-0.5",
-  heading2: "text-lg tracking-tight mt-0.5",
-  heading3: "text-base tracking-tight",
+  // A card's headings stay under the page title's size: they head a memo, not the page.
+  heading1: `${pointer ? "text-[17px]" : "text-xl"} tracking-tight mt-0.5`,
+  heading2: `${pointer ? "text-[15.5px]" : "text-lg"} tracking-tight mt-0.5`,
+  heading3: `${pointer ? "text-sm" : "text-base"} tracking-tight`,
   blockquote: "border-l-2 border-primary/35 pl-3.5 text-muted-foreground",
   code: "rounded-(--radius-tight) bg-well px-1.5 py-0.5 font-mono text-xs",
   codeBlock: "rounded-(--radius-inner) border border-border bg-paper-2",
   codeBlockCode: "p-3 font-mono text-xs leading-normal",
-  listItem: "gap-1",
-  taskMarker: "size-4 items-center justify-center rounded-(--radius-tight) border border-faint",
-  taskMarkerChecked: "border-primary bg-primary text-primary-foreground",
+  listItem: pointer ? "gap-1.5" : "gap-1",
+  taskMarker: "size-4 items-center justify-center rounded-[4px] border border-faint/70",
+  taskMarkerChecked: "border-primary-solid bg-primary-solid text-primary-solid-foreground",
   link: "text-primary",
-  highlight: "rounded-(--radius-tight) bg-highlight",
+  highlight: "rounded-[3px] bg-highlight",
   table: "rounded-(--radius-inner) border border-border",
   tableHead: "bg-well",
   tableCell: "px-3 py-1.5",
   rule: "border-t border-border my-1",
   image: "rounded-(--radius-inner)",
+};
+
+/** The open memo on the desktop: the same parts, its text a step larger for reading at length. */
+const readingClasses = {
+  ...classes,
+  root: classes.root.replace("text-sm", "text-[15.5px]").replace("leading-relaxed", "leading-[1.65]"),
+  heading1: "text-[22px] tracking-tight mt-0.5",
+  heading2: "text-lg tracking-tight mt-1",
+  listItem: "gap-2",
+  // A box to match the larger reading text, centered on its first line.
+  taskMarker: "mt-1 size-[18px] items-center justify-center rounded-[4px] border border-faint/70",
 };
 
 /** Whether the signed-in user may change `memo` (a Space member's memo is theirs to change, not ours). */
@@ -47,26 +79,35 @@ export function MemoContent(props: {
   selectable?: boolean;
   /** Its tasks show but do not check off: a comment, or a memo someone else wrote. */
   readOnly?: boolean;
+  /** The open memo, read at length: a step larger on the desktop. */
+  reading?: boolean;
   class?: string;
 }) {
+  const query = SearchHighlight().trim();
   return (
     <TextView
-      markdown={props.content}
+      // Under a search, the words that matched are marked as a highlighter would (the theme's `highlight`).
+      markdown={query ? markMatches(props.content, query) : props.content}
       extensions={extensions}
       links="open"
       selectable={props.selectable}
       class={props.class}
-      classes={classes}
+      classes={props.reading && pointer ? readingClasses : classes}
       renderCustom={(node) => {
         const tag = node.attributes?.["1"];
         if (node.name !== "tag" || !tag) return <Text>{node.text ?? ""}</Text>;
-        return <Chip
+        const chip = <Chip
             label={`#${tag}`}
+            size={props.reading && pointer ? "md" : "sm"}
             onPress={() => {
               haptics.impact("light");
               openTag(tag);
             }}
           />;
+        // The spaces around a tag are the chip's margins, a little narrower than a space: its own padding reads as air.
+        const before = /^\s/.test(node.text ?? "");
+        const after = /\s$/.test(node.text ?? "");
+        return before || after ? <View class={`${before ? "pl-1" : ""} ${after ? "pr-0.5" : ""}`}>{chip}</View> : chip;
       }}
       onTaskPress={
         props.readOnly

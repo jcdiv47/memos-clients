@@ -41,7 +41,7 @@ export function Empty(props: { icon: IconName; title: string; description?: stri
       <View class="items-center gap-1">
         <Text role="header" class="text-center text-base font-semibold text-foreground">{props.title}</Text>
         <If when={props.description}>
-          <Text class="max-w-80 text-center text-sm text-muted-foreground">{props.description}</Text>
+          <Text class="max-w-96 text-center text-sm text-muted-foreground">{props.description}</Text>
         </If>
       </View>
       {props.action}

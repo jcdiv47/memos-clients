@@ -57,6 +57,11 @@ export function SignIn() {
   const enter = createMotion({ enter: { keyframes: { opacity: [0, 1], translateY: [16, 0] }, duration: duration.slow, easing: "easeOut" } });
 
   return (
+    <View class="flex-1 bg-background">
+    {/* The window's top strip drags it, as a title bar does (the window has no visible one). */}
+    <If when={pointer}>
+      <View desktop={{ windowDrag: true }} class="absolute top-0 right-0 left-0 z-10 h-13" />
+    </If>
     <Scroll
       class="flex-1 bg-background pb-[env(keyboard-inset-height)]"
       contentClass="grow items-center justify-center px-6 py-10"
@@ -65,14 +70,14 @@ export function SignIn() {
     >
       <View
         desktop={{ windowDrag: true }}
-        class={`w-full max-w-96 gap-6 ${pointer ? "rounded-(--radius-card) border border-border bg-card p-8 shadow-xl shadow-shadow" : ""}`}
+        class={`w-full ${pointer ? "max-w-96 gap-5 rounded-(--radius-card) border border-border bg-card p-7 shadow-md shadow-shadow/60" : "max-w-96 gap-6"}`}
         style={[{ borderCurve: "continuous" }, enter.style]}
       >
         <View class="items-center gap-3">
           <Image src={appIcon} accessibilityElementsHidden class="size-16 rounded-(--radius-card)" />
           <View class="items-center gap-1">
-            <Text role="header" class="font-serif text-3xl font-bold text-foreground">Memos</Text>
-            <Text class="text-center text-sm text-muted-foreground">Sign in to your Memos server to see your memos.</Text>
+            <Text role="header" class="font-serif text-3xl font-semibold text-foreground">Memos</Text>
+            <Text class="text-center text-sm text-muted-foreground">Sign in to your Memos server.</Text>
           </View>
         </View>
 
@@ -94,6 +99,7 @@ export function SignIn() {
         <View class="gap-4">
           <Field
             label="Server"
+            autoFocus={pointer}
             value={server()}
             onChange={server.set}
             error={serverError()}
@@ -158,7 +164,7 @@ export function SignIn() {
         <Button
           label={working() ? "Signing in…" : "Sign in"}
           variant="primary"
-          size="lg"
+          size="md"
           loading={working()}
           onPress={() => void submit()}
           testID="sign-in"
@@ -171,10 +177,11 @@ export function SignIn() {
         </View>
 
         <View class="gap-1.5">
-          <Button label="Use on this device" variant="outline" size="lg" icon={pointer ? "monitor" : "smartphone"} onPress={() => void useOnDevice()} testID="on-device" />
+          <Button label="Use on this device" variant="secondary" size="md" icon={pointer ? "monitor" : "smartphone"} onPress={() => void useOnDevice()} testID="on-device" />
           <Text class="text-center text-xs text-muted-foreground">Memos stay on this device and never upload.</Text>
         </View>
       </View>
     </Scroll>
+    </View>
   );
 }

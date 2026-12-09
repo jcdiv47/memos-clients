@@ -1,6 +1,6 @@
 # Memos for NSH — design
 
-The Native Shell (NSH 0.8) client for self-hosted [Memos](https://github.com/usememos/memos), for macOS and iOS
+The Native Shell (NSH 0.9) client for self-hosted [Memos](https://github.com/usememos/memos), for macOS and iOS
 from one TSX code base. It keeps the idea of the SwiftUI app in this repository
 ([`design/DESIGN_SYSTEM.md`](../design/DESIGN_SYSTEM.md)): **paper for what you wrote, glass for what you do.**
 This file holds the decisions every screen follows; the NSH Design and Coding Guides are the rules beneath it.
@@ -9,7 +9,7 @@ This file holds the decisions every screen follows; the NSH Design and Coding Gu
 
 | Family | Platforms | Shell | Density |
 | --- | --- | --- | --- |
-| Desktop | macOS (also runs on Windows, Linux, desktop web) | Two columns: sidebar · timeline; a memo opens in place in the timeline, own title bar | Compact: controls 32pt, rows 32pt, icons 16pt |
+| Desktop | macOS (also runs on Windows, Linux, desktop web) | Two columns: sidebar · timeline; a memo opens over the timeline and swipes back; own title bar | Compact: controls 32pt, sidebar rows 28pt with 13pt labels, icons 16pt |
 | Mobile | iOS / iPadOS (also Android) | `NavStack` with the system header; floating capture bar | Touch: 44pt targets, 17pt body |
 
 TUI is not a target. Both families share the store, the API client, the `ui` layer and every page's content; they
@@ -39,8 +39,10 @@ Colors are the iOS app's asset colors, in `theme.json` (light and dark):
 | `paper-2` / `sidebar` | Paper 2 | Code blocks; the desktop sidebar |
 | `border` | Hairline | Card edges, separators |
 | `foreground` / `muted-foreground` / `faint` | Ink / Ink 2 / Ink 3 | Text: primary / metadata / disabled and chevrons |
-| `primary` | Memos Blue | Tags, links, selection, the Save commit |
-| `primary-wash`, `highlight` | `accentWash`, `searchHighlight` | Selected rows, own reactions, search matches |
+| `primary` | Memos Blue | Tags, links, checks, accent icons |
+| `primary-solid` | | Filled commits (Save, Send, checked boxes, switches): AppKit's accent fill, white label in both appearances |
+| `selection` | | The sidebar's current destination: a neutral fill, its icon in `primary` (macOS 26's source lists) |
+| `primary-wash`, `highlight` | `accentWash`, `searchHighlight` | Tag chips and primary badges; search matches (warm amber, apart from the blue tags) |
 | `hover`, `pressed` | | The pointer's wash and the press's, over any surface |
 | `destructive` | Danger | Errors and destructive actions only |
 
@@ -63,7 +65,7 @@ surface takes no fill, border or shadow of its own where the system draws it, an
 | Where | macOS | iOS |
 | --- | --- | --- |
 | Navigation | The sidebar: a pane of glass inset 8pt from the window's edges, the traffic lights inside its top row (`titleBar.controlsOffset` 20, 19), its buttons round so their washes keep clear of its corners | The system header's bar buttons (`ios.headerRightItems`: SF Symbols, one glass capsule) |
-| Toolbar | Page headers float over the content, which scrolls under them (the paper fades out below the title); their buttons and the bare Search field sit in Liquid Glass capsules (`GlassBar shape="capsule"`) | — |
+| Toolbar | Page headers float over the content: clear at the top, solid paper with a hairline once the content scrolls under them (the scroll edge). The title lines up with the 680pt column of memos; the page's commands sit in a Liquid Glass capsule at the pane's trailing edge (`toolbar`), Back at its leading edge. The title stays on that column with the sidebar shown or hidden, and Settings' narrower form starts on the same left edge, so the title never moves between destinations. With the sidebar hidden the capsule gains Search | — |
 | Bars at the foot | — | The capture bar, the compose page's controls and the search field: `GlassBar` over a scroll edge (the paper rising behind it, so text passing under the glass never competes with its words) |
 | Menus | Drawn menus, selects and popovers on glass (`popupMaterial`) | The system's menus (`UIMenu`): the header's ⋯, a memo's ⋯ (`SystemMenu`), and a held finger on a memo, which lifts it over the blurred timeline (`ContextMenu items`) |
 | Sheets | — | Drawn sheets (selects) on glass, rounded at the top |
@@ -78,11 +80,29 @@ The iOS Compose bar’s Save button is a pill, concentric with the bar.
 ## Layout stability
 
 Nothing moves that the user did not move. A selection changes color and wash, never weight, so its label never
-reflows (sidebar rows, the segmented control). The sidebar's Spaces and Tags come in together once the Spaces are
+reflows (sidebar rows, the segmented control). The sidebar has one selection, the current destination; the Space is
+a scope chosen from the switcher at its top (`ScopeButton` + `Menu`, the chosen Space checked), which titles the
+home timeline ("🎨 Studio") and qualifies other pages' titles. The switcher and Tags come in once the Spaces are
 known, from the last run's list at once (`spaces.{server}.{user}`), so the chosen Space's timeline and the sidebar's
 shape are right from the first frame. Numbers that update use `tabular-nums`. A tooltip's shortcut is its own, quieter
 part.
 
+
+## Desktop decisions (and why)
+
+- **The page title.** One voice in one place: the 22pt serif title lines up with the 680pt column of memos it heads
+  (Things, Craft), with the sidebar shown or hidden, stepping aside only when a narrow pane would put it under the
+  toolbar's items. The toolbar's commands keep to the pane's edges.
+- **The scroll edge.** Headers are clear over content at rest and turn solid paper with a hairline once the content
+  scrolls under them, so nothing half-shows under the title; what passes under the hairline is clipped there.
+- **One selection in the sidebar.** The Space is a scope, chosen from the switcher at the sidebar's top and set off by
+  a hairline; the rows below have a single selection, the current destination, as a neutral fill with an accent icon.
+- **The open memo is a page.** On the Mac it is read straight on the paper (15.5pt, 1.65 leading), headed by a quiet
+  line (day and time · audience · tasks · Space), its commands in the toolbar. Cards are for lists of memos.
+- **Search marks matches** in the warm `highlight` without changing the text's own color, so a match inside a link
+  stays a link (blue, underlined).
+- **Dark mode** separates surfaces by luminance, not strokes: cards are a step lighter than the page, their edge a
+  7% white hairline (`card-border`).
 
 ## Motion tokens (`ui/motion.ts`)
 
@@ -140,7 +160,7 @@ Written before the code; each line is checked in the running app before the work
 
 | Change | Motion |
 | --- | --- |
-| Card hover (desktop) | Background wash `instant`; no lift |
+| Card hover (desktop) | Background wash `instant`; no lift; its ⋯ fades in `instant` (hidden at rest, shown on hover or focus) |
 | Card pressed | Scale 0.98 `fast` ease-settle |
 | First load | Skeleton cards pulse (`opacity` 0.45↔0.85, 1.3s) |
 | First page arrives | The first eight rows rise 8pt, fade in and scale 0.985→1 over 280ms, with the `waveDelay` stagger |
@@ -148,6 +168,7 @@ Written before the code; each line is checked in the running app before the work
 | Memo removed (delete / archive / unarchive) | `glideNextLayout` fades out the removed row and springs neighboring rows into place |
 | Pin toggled | `glideNextLayout` moves the card to or from the pinned group. The open memo’s pin glyph pops 0.78→1.05→1 over 180ms on toggle. The Pinned badge fades and pops 0.84→1.04→1 over 180ms when pinned |
 | All tasks completed | The task count turns Memos Blue and pops 0.88→1.06→1 over 180ms |
+| Search typed (desktop) | The field sits under the Search title in the column; after the query settles (250ms) the results come in with the entrance wave, a count above them, each match marked in `highlight` (outside code, links' targets, URLs and tags) |
 | Pull to refresh (phone) | System refresh control |
 | Loading more | Footer spinner rotates; fades out `fast` when done |
 | Loading more fails | Banner with Retry at the list's foot, where the user scrolled; the list keeps its memos |
@@ -160,6 +181,7 @@ Written before the code; each line is checked in the running app before the work
 | --- | --- |
 | Focus | Inline card border tints to `ring` and a small shadow appears over 120ms |
 | Save disabled ↔ enabled | Fill fades `fast` |
+| Idle ↔ focused (inline) | One line at rest; two once focused or holding a draft. ⌘↩ fades in beside Save once there is something to save |
 | Saving | Save label → spinner glyph swap, `base` |
 | Saved | Editor clears; on phones the page pops (system transition) |
 | Visibility menu opens | Anchored popup follows `popupStartingFor` and `popupMotion`. The Compose bar places it above the trigger |
@@ -168,20 +190,34 @@ Written before the code; each line is checked in the running app before the work
 | Files dragged over (desktop) | The composer's edge and wash turn primary `instant` |
 | Reduced motion | Popups appear at once; swaps instant |
 
-### An open memo (desktop: in place in the timeline; phone: its page)
+### An open memo (desktop: a page over the timeline; phone: its page)
+
+On the Mac the open memo has no page title: Back and its commands float at the toolbar's edges, and the memo is a
+sheet of paper (15pt reading text) headed by its day and time, audience, Space, task progress and states, so its own
+words lead (Bear, Notes). Comments are a conversation: avatar, name and time, then the words; the comment box is one
+field with a round send button inside it.
+
+On the Mac the memo takes the whole main column, over the timeline, which stays mounted (and scrolled where it was)
+beneath a scrim. It goes back to the right, as Safari and Finder do: two fingers on the trackpad, Esc, ⌘[, the back
+button, or the mouse's back button. A trackpad swipe follows the fingers, stays where they rest, and on lifting
+leaves (past 40% of the column, or flicked right faster than 320pt/s) or springs back (short of it, or pulled back
+left); fingers landing on a page that is still springing back catch it. Vertical scrolls, leftward swipes and the
+glide after the fingers lift never move it. NSH's `onWheel` carries no gesture phases, so `ext/memos-native` reports
+AppKit's (`Trackpad`, an `NSEvent` monitor that only observes); `lib/swipe.ts` decides, `ui/swipeBack.ts` moves.
 
 | Change | Motion |
 | --- | --- |
-| Opens in place | `glideNextLayout` grows the card and springs the cards below down. its body fades in `base`. Its text grows up to 60% of the window (at most 560pt), then scrolls inside the card; the editor takes the same limit |
-| Long text scrolls inside the card | Top fade builds over the first 24pt of scroll. Bottom fade clears over the last 48pt. Both opacities follow `scrollValue` → `interpolate` on the UI thread |
-| Folds back (Esc, chevron) | `glideNextLayout` shrinks the card and springs neighboring cards up |
-| Another memo opens | The previous one folds as the next grows, one layout pass |
+| Opens (desktop) | At once, no slide: opening a memo is a quick, frequent hop, and a slide on every one made reading feel slow |
+| Swiped (trackpad) | The page tracks the fingers 1:1 (UI-thread `AnimatedValue`), its left edge casting a soft shadow; the scrim thins as it goes |
+| Let go past the line / flicked | Springs off to the right (`spring.snappy`) from the fingers' speed, then the page is dropped |
+| Let go short / pulled back | Springs back to 0 (`spring.snappy`) with the fingers' speed |
+| Esc, ⌘[, back buttons | At once, no slide: the timeline shows as it was |
 | Task checkbox toggled | Native `TextView` check; the store updates optimistically |
 | Actions menu | As the composer's popup |
 | Edit mode ↔ read mode | Incoming mode fades in over 180ms, ease-out, as `glideNextLayout` springs the desktop layout into place |
 | Comments load | Skeleton rows give way to rows that rise 8pt and fade in over 240ms with `waveDelay` |
 | Comment sent | New row rises 8pt and fades in over 240ms |
-| Reduced motion | All instant |
+| Reduced motion | Opens and leaves at once; a swipe still follows the fingers (direct manipulation) and lands at once |
 
 ### Spaces
 
@@ -198,9 +234,11 @@ section, the page header's subtitle. Phone: the home title and a checked section
 
 | Change | Motion |
 | --- | --- |
+| Content scrolls under a page header | The header turns solid with a hairline (instant: it is state, not decoration) |
 | Hidden / shown (⌃⌘S, its toggle; below 820pt the window starts without it) | `glideNextLayout` springs the timeline into the available width |
 | Row hover / press | Wash `instant`; press deepens wash (rows do not scale) |
-| Current destination changes | The row's selection wash cross-fades (`instant`). Deviation: a single sliding fill was deferred because the tag rows scroll; revisit with `scrollValue` |
+| Current destination changes | The row's neutral selection fill cross-fades (`instant`). Deviation: a single sliding fill was deferred because the tag rows scroll; revisit with `scrollValue` |
+| Space switcher opens | Anchored menu (`popupStartingFor`) |
 | Tags section loads | Rows fade in over 180ms |
 | Reduced motion | Selection jumps |
 
@@ -249,16 +287,21 @@ and "Save to Downloads". `nsh.json` declares the capabilities this needs, and so
   backgrounds up to the window's top edge, the traffic lights sit in the sidebar's top row (`titleBar().left`).
 - Phones use the system header (`NavPage` `title`, `headerRightItems` on iOS); desktop pages use `header`. The
   home page's large title takes no `bg-*` header class: iOS paints that background over the large title.
-- A `memos://memo/…` link opens the memo on a page of its own on the desktop (back with Esc or the arrow), as the
+- A `memos://memo/…` link opens the memo on a page of its own on the desktop (back with Esc, ⌘[ or the arrow), as the
   memo may be in no timeline the user is looking at; on phones it is pushed as any memo.
+- Nothing that wraps a text input may take a `transform` (the shell's entrance binds opacity only): NSH hosts an
+  input's AppKit view in the parent of its outermost transformed ancestor, above that parent's other children, so a
+  transform high up would draw the composer over the open memo. The timeline sits in a box of its own with an
+  identity transform, so its inputs stay in that box, beneath the page.
 - Confirmations are `AlertDialog` everywhere; menus become sheets on phones by `nsh/base`.
 
 ## Verification
 
-Automated: `nsh test` (46 tests: pure helpers, and headless flows on iOS and macOS against a fake Connect server in
+Automated: `nsh test` (55 tests: pure helpers, and headless flows on iOS and macOS against a fake Connect server in
 `tests/fakeServer.ts`: password and token sign-in, validation, capture, comments, pin, delete confirmation, tags,
-archive, search, on-device library, sign-out, ⌘N / ⌘↩ / Escape, opening memos in place, long memos bounded and
-scrolling inside their card with the fade, memos of only files, switching Spaces on Mac and phone, writing into a
+archive, search, on-device library, sign-out, ⌘N / ⌘↩ / Escape, opening a memo over the timeline and back by Esc,
+⌘[ and the back button, a long memo whole on its page, the trackpad swipe's decisions (`lib/swipe.test.tsx`: follow,
+rest, leave, spring back, flick, vertical and leftward scrolls ignored, momentum ignored, catching), memos of only files, switching Spaces on Mac and phone, writing into a
 Space, members' memos read-only, the visibility rule, menus following the memo (Pin → Unpin), drafts not coming back
 after a quick save, Undo of an archive restoring the pin, comments in a Space's audience, links to memos no timeline
 shows, links that arrive before sign-in, a failed next page with Retry, pictures with the session's token and stepping between them, uploads by paste and
@@ -271,7 +314,8 @@ screens captured with `nsh test --target macos` and `--target ios` in light and 
 | --- | --- | --- |
 | Sign in (password, segmented control, errors) | ✓ light / dark | ✓ light / dark |
 | Timeline (cards, tags, tasks, readable column) | ✓ | ✓ (large title, glass capture bar) |
-| Memo opened in place (long text bounded and scrolling, fade), comments | ✓ | ✓ (page) |
+| Memo opened over the timeline (zoom from the card, comments) | ✓ | ✓ (page) |
+| Trackpad swipe back (held mid-way, pulled back, past the line), with AppKit phases posted through the HID event tap | ✓ | — |
 | Spaces (sidebar, subtitle, member's memos, composer's Space) | ✓ local and production | headless only |
 | Production server (Memos 26.11.0, 112 memos, read-only, token sign-in) | ✓ CJK, attachments, long memos | — |
 | Composer | ✓ inline | ✓ page (Space badge) |
@@ -282,7 +326,7 @@ screens captured with `nsh test --target macos` and `--target ios` in light and 
 | Narrow window (660 × 560) | ✓ | — |
 
 Motion lines verified so far: press scale and hover washes (desktop), the segmented control's sliding fill, the
-timeline's entrance wave, the in-place open / fold glide, the folded preview's fade, toast enter / exit, the
+timeline's entrance wave, the open memo sliding in, the swipe back (held, cancelled, completed), the folded preview's fade, toast enter / exit, the
 lightbox's fade and the thumbnail's fade-in. Not yet verified by hand: reduced-motion on device,
 the updated pin and badge pops, the read/edit transition, the sign-in layout glide, both scroll-edge fades,
-photo stepping, haptics and a VoiceOver pass.
+photo stepping, haptics, the swipe on a physical trackpad (verified with synthetic phased events) and a VoiceOver pass.

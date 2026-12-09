@@ -225,7 +225,7 @@ function MemoPage(props: { memo: string }) {
       }
     >
       <Scroll class="flex-1 bg-background" contentClass="px-4 pt-4 pb-[env(safe-area-inset-bottom)]" keyboardDismissMode="interactive">
-        <MemoDetail name={props.memo} variant="page" />
+        <MemoDetail name={props.memo} />
       </Scroll>
     </NavPage>
   );

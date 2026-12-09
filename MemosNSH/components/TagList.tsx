@@ -8,7 +8,13 @@ import { backend } from "../store/session";
 import { selectedSpace } from "../store/spaces";
 import { duration, haptics, ListRow, pointer, Skeleton } from "../ui";
 
-export function TagList(props: { class?: string; /** Each row's extra classes (the sidebar's softer corners). */ rowClass?: string }) {
+export function TagList(props: {
+  class?: string;
+  /** Each row's extra classes (the sidebar's softer corners). */
+  rowClass?: string;
+  /** A sidebar's rows: compact. */
+  dense?: boolean;
+}) {
   effect(() => {
     selectedSpace();
     if (backend()) void refreshTags();
@@ -39,6 +45,7 @@ export function TagList(props: { class?: string; /** Each row's extra classes (t
                 icon="hash"
                 detail={String(entry().count)}
                 selected={current() === entry().tag}
+                dense={props.dense}
                 chevron={!pointer}
                 onPress={() => {
                   haptics.selection();

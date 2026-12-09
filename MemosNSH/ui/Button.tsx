@@ -17,7 +17,8 @@ import { hint } from "./Tooltip";
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "outline" | "danger" | "prompt" | "glass" | "glassProminent";
 
 const surfaces: Record<ButtonVariant, string> = {
-  primary: "bg-primary hover:bg-primary-hover active:bg-primary-active disabled:bg-primary",
+  // A filled commit: AppKit's accent button, white on a saturated blue in both appearances.
+  primary: "bg-primary-solid hover:bg-primary-solid-hover active:bg-primary-solid-active",
   secondary: "bg-well hover:bg-well-hover active:bg-well-active disabled:bg-well",
   ghost: "bg-transparent hover:bg-hover active:bg-pressed disabled:bg-transparent",
   outline: "border border-border bg-transparent hover:bg-hover active:bg-pressed disabled:bg-transparent",
@@ -39,12 +40,14 @@ const continuous = { borderCurve: "continuous" } as const;
 
 /** The disabled look: a filled commit stays legible (it dims less, its fill and label intact); the rest fade back. */
 function disabledLook(variant: ButtonVariant, icon = false) {
-  if (variant === "primary" || variant === "glassProminent") return "disabled:opacity-60";
+  if (variant === "glassProminent") return "disabled:opacity-60";
+  // A commit with nothing to commit steps back to a neutral well (`Button` greys its label), rather than a dimmed blue.
+  if (variant === "primary") return icon ? "disabled:bg-well" : "";
   return icon ? "disabled:opacity-40" : "disabled:opacity-50";
 }
 
 const labels: Record<ButtonVariant, string> = {
-  primary: "text-primary-foreground",
+  primary: "text-primary-solid-foreground",
   secondary: "text-foreground",
   ghost: "text-foreground",
   outline: "text-foreground",
@@ -55,7 +58,7 @@ const labels: Record<ButtonVariant, string> = {
 };
 
 const iconTones: Record<ButtonVariant, IconTone> = {
-  primary: "onPrimary",
+  primary: "onSolid",
   secondary: "default",
   ghost: "muted",
   outline: "default",
@@ -100,6 +103,8 @@ export interface ButtonProps {
 export function Button(props: ButtonProps) {
   const variant = () => props.variant ?? "secondary";
   const dims = () => dimensions(props.size);
+  /** A disabled commit (Save with nothing to save, not while saving): a neutral well with a quiet label. */
+  const idle = () => variant() === "primary" && !!props.disabled && !props.loading;
   return (
     <BaseButton
       onPress={() => {
@@ -115,13 +120,13 @@ export function Button(props: ButtonProps) {
       testID={props.testID}
       hitSlop={props.size === "sm" ? touchSlop : undefined}
       style={surfaceStyle(variant())}
-      class={`flex-row items-center justify-center rounded-(--radius) ${dims().box} ${surfaces[variant()]} ${transition.press} active:scale-97 motion-reduce:active:scale-100 ${disabledLook(variant())} ${focusRing} ${props.selected ? "bg-primary-wash" : ""} ${props.class ?? ""}`}
+      class={`flex-row items-center justify-center rounded-(--radius) ${dims().box} ${idle() ? "bg-primary-solid/35" : surfaces[variant()]} ${transition.press} active:scale-97 motion-reduce:active:scale-100 ${disabledLook(variant())} ${focusRing} ${props.selected ? "bg-primary-wash" : ""} ${props.class ?? ""}`}
     >
       <If when={props.loading} else={props.icon ? <Icon name={props.icon} size={dims().icon} tone={iconTones[variant()]} /> : null}>
         <Spinner size={dims().icon} tone={iconTones[variant()]} label={props.label} />
       </If>
       <Text
-        class={`truncate ${dims().text} font-medium ${props.selected ? "text-primary" : labels[variant()]}`}
+        class={`truncate ${dims().text} font-medium ${idle() ? "text-primary-solid-foreground/70" : props.selected ? "text-primary" : labels[variant()]}`}
       >
         {props.label}
       </Text>
@@ -175,7 +180,7 @@ export function IconButton(props: IconButtonProps) {
       style={surfaceStyle(variant(), (props.shape ?? surfaceShape) === "round")}
       class={`items-center justify-center ${radius()} ${dims().square} ${surfaces[variant()]} ${transition.press} active:scale-95 motion-reduce:active:scale-100 ${disabledLook(variant(), true)} ${focusRing} ${props.selected || props.expanded ? "bg-pressed" : ""} ${props.class ?? ""}`}
     >
-      <If when={props.loading} else={<Icon name={props.icon} size={dims().icon} tone={props.tone ?? (props.selected ? "primary" : iconTones[variant()])} />}>
+      <If when={props.loading} else={<Icon name={props.icon} size={dims().icon} tone={props.tone ?? (props.selected ? "primary" : variant() === "primary" && props.disabled ? "faint" : iconTones[variant()])} />}>
         <Spinner size={dims().icon} tone={props.tone ?? iconTones[variant()]} label={props.label} />
       </If>
     </BaseButton>

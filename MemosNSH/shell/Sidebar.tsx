@@ -5,10 +5,10 @@ import { keymap, Scroll, Text, View } from "nsh";
 import { currentWindow } from "nsh/desktop";
 import { TITLE_BAR_HEIGHT } from "../components/PageHeader";
 import { TagList } from "../components/TagList";
-import { closeMemo, compose, type Destination, destination, go, toggleSidebar } from "../nav";
-import { areSpacesLoaded, selectedSpace, selectSpace, spaces } from "../store/spaces";
-import { currentUser, resolveUrl, serverLabel } from "../store/session";
-import { Avatar, GlassPanel, Icon, IconButton, type IconName, ListRow, SectionHeader } from "../ui";
+import { closeMemo, type Destination, destination, go, toggleSidebar } from "../nav";
+import { areSpacesLoaded, selectedSpace, selectSpace, spaceByName, spaceLabel, spaces } from "../store/spaces";
+import { currentUser, resolveUrl } from "../store/session";
+import { Avatar, GlassPanel, Icon, IconButton, type IconName, ListRow, Menu, MenuItem, MenuSeparator, ScopeButton, SectionHeader } from "../ui";
 
 /** The sidebar's inset from the window's edges. */
 const INSET = 8;
@@ -24,15 +24,68 @@ function chooseSpace(name: string | null) {
 }
 
 function DestinationRow(props: { to: Destination; label: string; icon: IconName; testID: string }) {
+  const current = () => destination().kind === props.to.kind;
   return (
     <ListRow
       label={props.label}
       icon={props.icon}
-      selected={destination().kind === props.to.kind}
+      dense
+      selected={current()}
       onPress={() => go(props.to)}
       testID={props.testID}
       class="rounded-(--radius-inner)"
     />
+  );
+}
+
+/** The Space the app shows, and the menu that changes it: All Spaces, then each Space, the chosen one checked. */
+function SpacePicker() {
+  const current = () => (selectedSpace() ? spaceByName(selectedSpace()) : undefined);
+  return (
+    <Menu
+      align="start"
+      popupWidth="w-52"
+      trigger={
+        <ScopeButton
+          label={current()?.title ?? "All Spaces"}
+          accessibilityLabel={`Space: ${current()?.title ?? "All Spaces"}`}
+          leading={
+            current()?.icon?.emoji ? (
+              <Text class="text-center text-[13px] leading-none" accessibilityElementsHidden>{current()!.icon!.emoji}</Text>
+            ) : (
+              <Icon name={current() ? "users-round" : "layers"} size={15} tone="muted" />
+            )
+          }
+          testID="space-picker"
+        />
+      }
+    >
+      <MenuItem
+        label="All Spaces"
+        leading={<Icon name="layers" size={15} tone="muted" />}
+        checked={!selectedSpace()}
+        onSelect={() => chooseSpace(null)}
+        testID="space-all"
+      />
+      <MenuSeparator />
+      <Each of={spaces()} key={(s) => s.name}>
+        {(space) => (
+          <MenuItem
+            label={space().title}
+            leading={
+              space().icon?.emoji ? (
+                <Text class="text-center text-[13px] leading-none" accessibilityElementsHidden>{space().icon!.emoji}</Text>
+              ) : (
+                <Icon name="users-round" size={15} tone="muted" />
+              )
+            }
+            checked={selectedSpace() === space().name}
+            onSelect={() => chooseSpace(space().name)}
+            testID={`space-${space().name.replace("spaces/", "")}`}
+          />
+        )}
+      </Each>
+    </Menu>
   );
 }
 
@@ -43,74 +96,58 @@ export function Sidebar() {
     // A floating pane of glass, inset from the window's edges (macOS 26's sidebar), the traffic lights in its top row.
     <View class="w-64 min-w-56 p-2" desktop={{ windowDrag: true }}>
       <GlassPanel class="flex-1 overflow-hidden" accessibilityLabel="Sidebar">
+        {/* The traffic lights' row: only the sidebar's own toggle, just after them (Mail, Notes); New Memo is the
+            content's command, in its toolbar. */}
         <View
           desktop={{ windowDrag: true }}
-          class="flex-row items-center justify-end px-2.5"
-          style={{ minHeight: (win.titleBar().height || TITLE_BAR_HEIGHT) - INSET * 2, paddingLeft: win.titleBar().left }}
+          class="flex-row items-center"
+          style={{ minHeight: (win.titleBar().height || TITLE_BAR_HEIGHT) - INSET * 2, paddingLeft: Math.max(0, win.titleBar().left - INSET + 2) }}
         >
-          <IconButton icon="panel-left" label="Hide sidebar" shape="round" shortcut={keymap.label("ctrl+mod+s")} onPress={toggleSidebar} testID="toggle-sidebar" />
-          <View class="flex-1" />
-          {/* Round, so its wash keeps clear of the pane's rounded corner. */}
-          <IconButton icon="square-pen" label="New memo" shape="round" shortcut={keymap.label("mod+n")} onPress={compose} testID="new-memo" />
+          <IconButton
+            icon="panel-left"
+            label="Hide sidebar"
+            shape="round"
+            tone="muted"
+            shortcut={keymap.label("ctrl+mod+s")}
+            onPress={toggleSidebar}
+            testID="toggle-sidebar"
+          />
         </View>
-        <Scroll class="flex-1" contentClass="gap-5 px-2 pb-4">
+        {/* What the sidebar shows is scoped by one Space, chosen here (Slack's and Craft's switchers): the rows below it
+            have a single selection, the current destination. */}
+        <If when={areSpacesLoaded() && spaces().length > 0}>
+          {/* The scope, set off from the destinations it governs by a hairline. */}
+          <View class="gap-2 px-2 pt-1.5">
+            <SpacePicker />
+            <View accessibilityElementsHidden class="mx-2 h-px bg-sidebar-border/70" />
+          </View>
+        </If>
+        {/* A little air under the traffic lights (or the Space) before the first destination. */}
+        <Scroll class="flex-1" contentClass="gap-5 px-2 pt-2 pb-4">
           <View class="gap-0.5">
             <DestinationRow to={{ kind: "home" }} label="Memos" icon="house" testID="nav-home" />
             <DestinationRow to={{ kind: "search" }} label="Search" icon="search" testID="nav-search" />
             <DestinationRow to={{ kind: "archive" }} label="Archive" icon="archive" testID="nav-archive" />
           </View>
-          {/* Spaces and Tags come in together once the Spaces are known (from the last run's list at once), so the
-              Spaces arriving never push the Tags down. */}
           <If when={areSpacesLoaded()}>
-            <If when={spaces().length > 0}>
-              <View class="gap-1" accessibilityLabel="Spaces">
-                <SectionHeader title="Spaces" class="px-2" />
-                <View class="gap-0.5">
-                  <ListRow
-                    label="All Spaces"
-                    icon="layers"
-                    selected={!selectedSpace()}
-                    onPress={() => chooseSpace(null)}
-                    testID="space-all"
-                    class="rounded-(--radius-inner)"
-                  />
-                  <Each of={spaces()} key={(s) => s.name}>
-                    {(space) => (
-                      <ListRow
-                        label={space().title}
-                        leading={
-                          space().icon?.emoji ? (
-                            <Text class="w-4 text-center text-sm" accessibilityElementsHidden>{space().icon!.emoji}</Text>
-                          ) : (
-                            <Icon name="users-round" tone="muted" />
-                          )
-                        }
-                        selected={selectedSpace() === space().name}
-                        onPress={() => chooseSpace(space().name)}
-                        testID={`space-${space().name.replace("spaces/", "")}`}
-                        class="rounded-(--radius-inner)"
-                      />
-                    )}
-                  </Each>
-                </View>
-              </View>
-            </If>
             <View class="gap-1">
               <SectionHeader title="Tags" class="px-2" />
-              <TagList rowClass="rounded-(--radius-inner)" />
+              <TagList dense rowClass="rounded-(--radius-inner)" />
             </View>
           </If>
         </Scroll>
-        <View class="border-t border-sidebar-border/60 p-2">
+        {/* Set off from the Tags scrolling above it by an inset hairline. */}
+        <View class="mx-3 h-px bg-sidebar-border/50" />
+        <View class="p-2">
           <ListRow
             label={user().displayName || user().username}
-            detail={serverLabel()}
             selected={destination().kind === "settings"}
             onPress={() => go({ kind: "settings" })}
             leading={<Avatar name={user().displayName || user().username} src={user().avatarUrl ? resolveUrl(user().avatarUrl!) : null} size="sm" />}
+            accessory={<Icon name="settings" size={14} tone={destination().kind === "settings" ? "primary" : "faint"} />}
             testID="nav-settings"
-            // Concentric with the pane's bottom corners: its 24-point radius less the footer's 8-point inset.
-            class="rounded-(--radius-card)"
+            // Room around the avatar, and concentric with the pane's bottom corners: its 24-point radius less the footer's 8-point inset.
+            class="rounded-(--radius-card) py-1"
           />
         </View>
       </GlassPanel>
