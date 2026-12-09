@@ -26,6 +26,13 @@ function memoLabel(memo: Memo): string {
 const LONG_MEMO = 520;
 const LONG_MEMO_LINES = 14;
 
+/** When a card says it was written: relative while recent. On phones a timeline groups its cards by day, so under
+ * "Yesterday" a card gives the time alone (a pinned one, listed apart, keeps its day). */
+function cardTime(memo: Memo): string {
+  const text = relativeTime(memo.displayTime ?? memo.createTime, now());
+  return !pointer && !memo.pinned && text.startsWith("Yesterday ") ? text.slice("Yesterday ".length) : text;
+}
+
 /** A quiet separator between a meta line's clusters. */
 function Dot() {
   return (
@@ -71,51 +78,73 @@ export function MemoMeta(props: { memo: Memo }) {
   return (
     // Clusters (who · when and for whom · tasks · files · where), set apart by quiet middots so each icon belongs to
     // its own words.
-    <View class="flex-row flex-wrap items-center gap-x-1.5 gap-y-1">
+    // Phones: no middots; each cluster is led by its icon and stands apart by space (as the open memo's line).
+    <View class={`flex-row flex-wrap items-center gap-y-1 ${pointer ? "gap-x-1.5" : "gap-x-3"}`}>
       <If when={author()}>
         <View class="flex-row items-center gap-1">
           <Avatar name={author()!} size="xs" />
           <Text class="text-xs font-medium text-foreground">{author()}</Text>
         </View>
-        <Dot />
       </If>
-      {/* The time and its audience, one cluster: the icon belongs to the time, not to what follows. */}
-      <View class="flex-row items-center gap-1">
-        <Text
-          class="text-xs text-muted-foreground tabular-nums"
-          tooltip={pointer ? hint(fullTime(props.memo.displayTime ?? props.memo.createTime)) : undefined}
-        >
-          {relativeTime(props.memo.displayTime ?? props.memo.createTime, now())}
-        </Text>
-        <If when={account()?.kind === "server"}>
-          <View accessibilityLabel={visibilityLabel[props.memo.visibility]}>
-            <Icon name={visibilityIcon[props.memo.visibility] ?? "lock"} size={12} tone="muted" />
-          </View>
+      {/* The time and its audience, one cluster: the icon belongs to the time, not to what follows. Each middot stays
+          with the cluster after it, so a wrapped line never ends on one. */}
+      <View class="flex-row items-center gap-1.5">
+        <If when={author()}>
+          <If when={pointer}>
+            <Dot />
+          </If>
         </If>
+        {/* The time, then its audience's icon: the order the open memo's line reads in. */}
+        <View class={`flex-row items-center ${pointer ? "gap-1" : "gap-2"}`}>
+          <Text
+            class="text-xs text-muted-foreground tabular-nums"
+            tooltip={pointer ? hint(fullTime(props.memo.displayTime ?? props.memo.createTime)) : undefined}
+          >
+            {cardTime(props.memo)}
+          </Text>
+          {/* Private is the quiet default: phones mark only a memo others can read (Notes marks shared notes). */}
+          <If when={account()?.kind === "server" && (pointer || props.memo.visibility !== "PRIVATE")}>
+            <View accessibilityLabel={visibilityLabel[props.memo.visibility]}>
+              <Icon name={visibilityIcon[props.memo.visibility] ?? "lock"} size={12} tone="muted" />
+            </View>
+          </If>
+        </View>
       </View>
       <If when={progress().total > 0}>
-        <Dot />
         {/* Inline with the rest of the line, no pill: an icon and the count, Memos Blue once all are done. */}
-        <View style={donePop.style} class="flex-row items-center gap-1" accessibilityLabel={`${progress().done} of ${progress().total} tasks done`}>
-          <Icon name="circle-check" size={12} tone={allDone() ? "primary" : "muted"} />
-          <Text class={`text-xs tabular-nums ${allDone() ? "text-primary" : "text-muted-foreground"}`}>{`${progress().done}/${progress().total}`}</Text>
+        <View class="flex-row items-center gap-1.5">
+          <If when={pointer}>
+            <Dot />
+          </If>
+          <View style={donePop.style} class="flex-row items-center gap-1" accessibilityLabel={`${progress().done} of ${progress().total} tasks done`}>
+            <Icon name="circle-check" size={12} tone={allDone() ? "primary" : "muted"} />
+            <Text class={`text-xs tabular-nums ${allDone() ? "text-primary" : "text-muted-foreground"}`}>{`${progress().done}/${progress().total}`}</Text>
+          </View>
         </View>
       </If>
       <If when={(props.memo.attachments?.length ?? 0) > 0}>
-        <Dot />
-        <View class="flex-row items-center gap-1" accessibilityLabel={`${props.memo.attachments!.length} files`}>
-          <Icon name="paperclip" size={12} tone="muted" />
-          <Text class="text-xs text-muted-foreground tabular-nums">{String(props.memo.attachments!.length)}</Text>
+        <View class="flex-row items-center gap-1.5">
+          <If when={pointer}>
+            <Dot />
+          </If>
+          <View class="flex-row items-center gap-1" accessibilityLabel={`${props.memo.attachments!.length} files`}>
+            <Icon name="paperclip" size={12} tone="muted" />
+            <Text class="text-xs text-muted-foreground tabular-nums">{String(props.memo.attachments!.length)}</Text>
+          </View>
         </View>
       </If>
       <If when={space()}>
-        <Dot />
         {/* Where it lives, said quietly: no pill; its emoji a step smaller so it sits level with the words. */}
-        <View class="flex-row items-center gap-1">
-          <If when={space()!.icon?.emoji} else={<Icon name="users-round" size={12} tone="muted" />}>
-            <Text accessibilityElementsHidden class="text-[11px] leading-none">{space()!.icon!.emoji}</Text>
+        <View class="flex-row items-center gap-1.5">
+          <If when={pointer}>
+            <Dot />
           </If>
-          <Text class="text-xs text-muted-foreground">{space()!.title}</Text>
+          <View class="flex-row items-center gap-1">
+            <If when={space()!.icon?.emoji} else={<Icon name="users-round" size={12} tone="muted" />}>
+              <Text accessibilityElementsHidden class="text-[11px] leading-none">{space()!.icon!.emoji}</Text>
+            </If>
+            <Text class="text-xs text-muted-foreground">{space()!.title}</Text>
+          </View>
         </View>
       </If>
       <If when={props.memo.pinned}>
@@ -156,7 +185,7 @@ export function MemoCard(props: { memo: Memo; enterDelay?: number; class?: strin
             onPress={open}
             accessibilityLabel={memoLabel(props.memo)}
             testID={`memo-card-${props.memo.name}`}
-            class="gap-2.5 px-4 pt-3 pb-3.5"
+            class={`gap-2.5 px-4 ${pointer ? "pt-3 pb-3.5" : "py-3.5"}`}
           >
             <View class="flex-row items-center justify-between gap-2">
               <MemoMeta memo={props.memo} />
@@ -169,6 +198,10 @@ export function MemoCard(props: { memo: Memo; enterDelay?: number; class?: strin
                     label="Memo actions"
                     icon="ellipsis"
                     testID={`memo-menu-${props.memo.name}`}
+                    // Its 44-point target pulled into the meta line, so the line keeps its own height; quiet, as the
+                    // line it sits on (a held finger opens the same menu).
+                    class="-my-3 -mr-2.5"
+                    tone="faint"
                   />
                 }
               >

@@ -36,6 +36,8 @@ const destinationSignal = signal<Destination>({ kind: "home" });
 const opened = signal<string | null>(null);
 const editing = signal<string | null>(null);
 const composeRequests = signal(0);
+/** The phone's compose sheet: a new memo (`{}`), a memo being edited (`{ edit }`), or closed (`null`). */
+const composing = signal<{ edit?: string; text?: string } | null>(null);
 const searchRequests = signal(0);
 const searchText = signal("");
 
@@ -50,6 +52,10 @@ export function stopEditing() {
   if (pointer && untracked(editing)) glideNextLayout();
   editing.set(null);
 }
+/** What the phone's compose sheet holds, or null while it is closed (tracked). */
+export const composeSheet = () => composing();
+/** Closes the phone's compose sheet. */
+export const closeComposeSheet = () => composing.set(null);
 /** Bumped each time the user asks to write a new memo on the desktop (⌘N): the inline composer focuses (tracked). */
 export const composeRequest = () => composeRequests();
 /** Bumped each time the user asks to search on the desktop (⌘F) (tracked). */
@@ -166,15 +172,17 @@ export function finishClosingMemo() {
 /** Shows the memos of a tag. */
 export const openTag = (tag: string) => go({ kind: "tag", tag });
 
-/** Starts a new memo: the inline composer (desktop) or the compose page (phone). */
-export function compose() {
+/** Starts a new memo: the inline composer (desktop) or the compose sheet (phone), on phones with `text` to start
+ * from (a tag's page starts it with the tag). */
+export function compose(text?: string) {
   if (pointer) {
     batch(() => {
       if (untracked(destination).kind !== "home") destinationSignal.set({ kind: "home" });
       composeRequests.update((n) => n + 1);
     });
   } else {
-    nav.push({ name: "compose" });
+    // Phones: a sheet over the page, as Notes and Mail write, dismissed with Cancel or a swipe down.
+    composing.set(text ? { text } : {});
   }
 }
 
@@ -186,7 +194,7 @@ export function editMemo(name: string) {
       opened.set(name);
       editing.set(name);
     });
-  } else nav.push({ name: "compose", edit: name });
+  } else composing.set({ edit: name });
 }
 
 /** Focuses search: the timeline's search field (desktop) or the search page (phone). */
@@ -211,6 +219,7 @@ export function resetNavigation() {
     opened.set(null);
     editing.set(null);
     searchText.set("");
+    composing.set(null);
   });
   nav.setRoutes([{ name: "home" }]);
 }

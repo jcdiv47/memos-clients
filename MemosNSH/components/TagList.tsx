@@ -6,7 +6,7 @@ import { destination, openTag } from "../nav";
 import { areTagsLoaded, refreshTags, tags } from "../store/memos";
 import { backend } from "../store/session";
 import { selectedSpace } from "../store/spaces";
-import { duration, haptics, ListRow, pointer, Skeleton } from "../ui";
+import { duration, haptics, ListRow, pointer, Separator, Skeleton } from "../ui";
 
 export function TagList(props: {
   class?: string;
@@ -24,7 +24,7 @@ export function TagList(props: {
     return pointer && d.kind === "tag" ? d.tag : null;
   };
   return (
-    <View class={`gap-0.5 ${props.class ?? ""}`}>
+    <View class={`${pointer ? "gap-0.5" : ""} ${props.class ?? ""}`}>
       <If when={!areTagsLoaded()}>
         <View class="gap-2 px-2 py-1">
           <Skeleton class="h-3 w-2/3" />
@@ -39,8 +39,14 @@ export function TagList(props: {
       <If when={areTagsLoaded() && tags().length > 0}>
         <Settle>
           <Each of={tags()} key={(t) => t.tag}>
-            {(entry) => (
+            {(entry, index) => (
+              <>
+              {/* Phones: an inset-grouped list, a hairline between rows from the label's edge. */}
+              <If when={!pointer && index() > 0}>
+                <Separator quiet class={`ml-8.5 ${props.rowClass ? "-mr-4" : ""}`} />
+              </If>
               <ListRow
+                // A quiet # in a fixed column and the bare name, so a list of tags scans by name (Bear, Notes).
                 label={entry().tag}
                 icon="hash"
                 detail={String(entry().count)}
@@ -54,6 +60,7 @@ export function TagList(props: {
                 testID={`tag-${entry().tag}`}
                 class={props.rowClass}
               />
+              </>
             )}
           </Each>
         </Settle>
@@ -67,7 +74,7 @@ export function TagList(props: {
 function Settle(props: { children: JSX.Element }) {
   const settle = createMotion({ enter: { keyframes: { opacity: [0, 1] }, duration: duration.fast, easing: "easeOut" } });
   return (
-    <View class="gap-0.5" style={settle.style}>
+    <View class={pointer ? "gap-0.5" : ""} style={settle.style}>
       {props.children}
     </View>
   );

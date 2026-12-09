@@ -17,13 +17,15 @@ export function Card(props: {
   selected?: boolean;
   /** Lifted off the page: an open or focused card. */
   elevated?: boolean;
+  /** A phone's inset-grouped list (Settings, Tags): iOS 26's rounder grouped corners, flat and borderless. */
+  grouped?: boolean;
   accessibilityLabel?: string;
   testID?: string;
   class?: string;
 }) {
   const surface = () =>
     // A hairline a shade softer than a rule, and a whisper of shadow: paper resting on paper, not a wireframe box.
-    `group rounded-(--radius-card) border bg-card ${props.selected ? "border-primary/65" : "border-card-border"} ${props.elevated ? "shadow-md shadow-shadow" : "shadow-xs shadow-shadow/60"} ${props.class ?? ""}`;
+    `group ${props.grouped ? "rounded-(--radius-grouped)" : "rounded-(--radius-card)"} border bg-card ${props.grouped ? "border-transparent" : props.selected ? "border-primary/65" : "border-card-border"} ${props.grouped ? "" : props.elevated ? "shadow-md shadow-shadow" : "shadow-xs shadow-shadow/60"} ${props.class ?? ""}`;
   if (!props.onPress) {
     return (
       <View
@@ -56,6 +58,8 @@ const continuous = { borderCurve: "continuous" } as const;
 export function ListRow(props: {
   label: string;
   icon?: IconName;
+  /** The icon's tint at rest (muted by default): a tag's Memos Blue. */
+  iconTone?: "primary";
   /** In place of the icon: an avatar. */
   leading?: JSX.Element;
   /** A value or count at the trailing edge, muted. */
@@ -72,6 +76,8 @@ export function ListRow(props: {
    * in the primary color, no wash, so it never competes with the current destination. */
   checked?: boolean;
   destructive?: boolean;
+  /** The label alone, centered (iOS Settings' Sign Out). */
+  centered?: boolean;
   accessory?: JSX.Element;
   onPress?: () => void;
   testID?: string;
@@ -84,14 +90,14 @@ export function ListRow(props: {
         <View class={`items-center justify-center ${pointer ? "w-4" : "w-6"}`}>
           <Icon
             name={props.icon!}
-            size={pointer ? (props.dense ? 15 : 16) : 20}
-            tone={props.destructive ? "destructive" : props.selected || props.checked ? "primary" : "muted"}
+            size={pointer ? (props.dense ? 15 : 16) : 18}
+            tone={props.destructive ? "destructive" : props.selected || props.checked ? "primary" : (props.iconTone ?? "muted")}
           />
         </View>
       </If>
       <View class="flex-1 min-w-0">
         <Text
-          class={`truncate ${pointer ? "text-[13px]" : "text-base"} ${props.subtitle ? "font-medium" : ""} ${
+          class={`truncate ${props.centered ? "text-center" : ""} ${pointer ? "text-[13px]" : "text-base"} ${props.subtitle ? "font-medium" : ""} ${
             props.destructive ? "text-destructive" : "text-foreground"
           }`}
         >
@@ -102,7 +108,8 @@ export function ListRow(props: {
         </If>
       </View>
       <If when={props.detail}>
-        <Text class="text-xs text-muted-foreground tabular-nums">{props.detail}</Text>
+        {/* A phone's value reads at the row's size, as iOS lists set it; the desktop's is quieter. */}
+        <Text class={`text-muted-foreground tabular-nums ${pointer ? "text-xs" : "text-base"}`}>{props.detail}</Text>
       </If>
       <If when={props.checked}>
         <Icon name="check" size={pointer ? 14 : 16} tone="primary" />
@@ -155,7 +162,7 @@ export function SectionHeader(props: { title: string; trailing?: JSX.Element; cl
   return (
     <View class={`flex-row items-center justify-between gap-2 ${props.class ?? ""}`}>
       {/* macOS 26's sidebar and settings group titles: small, bold, quiet, in sentence case. */}
-      <Text role="header" class="text-xs font-semibold text-muted-foreground">
+      <Text role="header" class={`font-semibold text-muted-foreground ${pointer ? "text-xs" : "text-[13px]"}`}>
         {props.title}
       </Text>
       {props.trailing}
@@ -173,7 +180,7 @@ export function Chip(props: {
   testID?: string;
 }) {
   const md = () => props.size === "md";
-  const text = <Text class={`font-medium text-primary ${md() ? "text-[13px]" : pointer ? "text-[12px]" : "text-xs"}`}>{props.label}</Text>;
+  const text = <Text class={`font-medium text-primary ${md() ? (pointer ? "text-[13px]" : "text-[14px]") : pointer ? "text-[12px]" : "text-[13px]"}`}>{props.label}</Text>;
   // A slim label that sits in running text without boxing it in: the tight radius of tags, not a pill.
   const box = `flex-row items-center rounded-(--radius-tight) ${md() ? "px-1.5 py-px" : "px-1.5 py-px"}`;
   if (!props.onPress) return <View class={`${box} bg-primary-wash`}>{text}</View>;
@@ -191,6 +198,27 @@ export function Chip(props: {
   );
 }
 
+/** One of a few scopes, side by side (the phone's Spaces over the timeline): a capsule a finger finds, the chosen one
+ * filled in ink. Choosing changes fill and color, never size, so the row never reflows. */
+export function Pill(props: { label: string; leading?: JSX.Element; selected?: boolean; /** A tag: Memos Blue on its wash, as tags are everywhere. */ tone?: "tag"; onPress: () => void; testID?: string }) {
+  return (
+    <BaseButton
+      onPress={props.onPress}
+      selected={props.selected}
+      accessibilityLabel={props.label}
+      testID={props.testID}
+      hitSlop={6}
+      style={continuous}
+      class={`min-h-9 flex-row items-center gap-1.5 rounded-full px-3.5 ${transition.press} active:scale-97 motion-reduce:active:scale-100 ${
+        props.selected ? "bg-primary-solid" : props.tone === "tag" ? "bg-primary-wash active:bg-primary-wash-strong" : "border border-card-border bg-card active:bg-well"
+      } focus-visible:outline-2 focus-visible:outline-ring`}
+    >
+      {props.leading}
+      <Text class={`text-sm font-medium ${props.selected ? "text-primary-solid-foreground" : props.tone === "tag" ? "text-primary" : "text-foreground"}`}>{props.label}</Text>
+    </BaseButton>
+  );
+}
+
 /** A short state beside a title (Pinned, Archived): neutral unless it means something. */
 export function Badge(props: { label: string; icon?: IconName; tone?: "neutral" | "primary" }) {
   const primary = () => props.tone === "primary";
@@ -204,6 +232,14 @@ export function Badge(props: { label: string; icon?: IconName; tone?: "neutral" 
   );
 }
 
+/** One letter for a single name, the first two words' for more. */
+function initials(name: string): string {
+  const words = name.trim().split(/[\s._-]+/).filter(Boolean);
+  if (words.length === 0) return "?";
+  const first = (w: string) => Array.from(w)[0] ?? "";
+  return (words.length === 1 ? first(words[0]) : first(words[0]) + first(words[1])).toUpperCase();
+}
+
 /** A person: their picture, or their initials on the primary wash. */
 export function Avatar(props: { name: string; src?: string | null; size?: "xs" | "sm" | "md" | "lg" }) {
   const size = () => ({ xs: "size-[18px]", sm: "size-6", md: "size-8", lg: "size-12" })[props.size ?? "md"];
@@ -214,7 +250,9 @@ export function Avatar(props: { name: string; src?: string | null; size?: "xs" |
       src={props.src ?? null}
       class={`overflow-hidden rounded-full ${size()}`}
       imageClass="size-full transition-opacity duration-240 ease-move motion-reduce:transition-none"
-      fallbackClass={`items-center justify-center bg-primary-wash ${text()} font-semibold text-primary`}
+      fallbackClass={`items-center justify-center bg-primary-wash-strong`}
+      // A single name gives one letter, as Contacts draws it ("mira" is "M", not "MI"); two words give two.
+      fallback={<Text class={`${text()} font-semibold text-primary`}>{initials(props.name)}</Text>}
     />
   );
 }
@@ -228,9 +266,11 @@ export function Separator(props: { vertical?: boolean; /** Between rows inside a
  * buttons). Apple's Liquid Glass on iOS and macOS 26, a blurred translucent card elsewhere. Its controls are plain
  * (`ghost`, `prompt`, a `primary` commit): never glass on glass, never glass on content. `capsule` hugs a row of
  * icon buttons (a toolbar group); `panel` is a bar with room for a field. */
-export function GlassBar(props: { children: JSX.Element; shape?: "panel" | "capsule"; class?: string; testID?: string }) {
-  // A capsule's round buttons sit concentric with its ends: one even 2-point inset, and the same gap between them.
-  const shape = () => (props.shape === "capsule" ? "rounded-full p-0.5 gap-0.5" : "rounded-(--radius-panel) p-1 gap-1");
+export function GlassBar(props: { children: JSX.Element; shape?: "panel" | "capsule" | "pill"; class?: string; testID?: string }) {
+  // A capsule's round buttons sit concentric with its ends: one even 2-point inset, and the same gap between them. A
+  // pill is a single line (a field and its round button) whose ends are round too, the button concentric at 4 points.
+  const shape = () =>
+    props.shape === "capsule" ? "rounded-full p-0.5 gap-0.5" : props.shape === "pill" ? "rounded-full p-1 gap-1" : "rounded-(--radius-panel) p-1 gap-1";
   return (
     <View
       class={`flex-row items-center ${shape()} ${glassFill} ${props.class ?? ""}`}
@@ -238,7 +278,7 @@ export function GlassBar(props: { children: JSX.Element; shape?: "panel" | "caps
       testID={props.testID}
     >
       {/* A capsule is round: so are the buttons in it, concentric with its ends. */}
-      <IconButtonShapeContext.Provider value={props.shape === "capsule" ? "round" : "square"}>{props.children}</IconButtonShapeContext.Provider>
+      <IconButtonShapeContext.Provider value={props.shape === "capsule" || props.shape === "pill" ? "round" : "square"}>{props.children}</IconButtonShapeContext.Provider>
     </View>
   );
 }

@@ -40,14 +40,18 @@ const classes = {
   heading2: `${pointer ? "text-[15.5px]" : "text-lg"} tracking-tight mt-0.5`,
   heading3: `${pointer ? "text-sm" : "text-base"} tracking-tight`,
   blockquote: "border-l-2 border-primary/35 pl-3.5 text-muted-foreground",
-  code: "rounded-(--radius-tight) bg-well px-1.5 py-0.5 font-mono text-xs",
+  code: `rounded-(--radius-tight) bg-well px-1.5 py-0.5 font-mono ${pointer ? "text-xs" : "text-sm"}`,
   codeBlock: "rounded-(--radius-inner) border border-border bg-paper-2",
-  codeBlockCode: "p-3 font-mono text-xs leading-normal",
-  listItem: pointer ? "gap-1.5" : "gap-1",
-  taskMarker: "size-4 items-center justify-center rounded-[4px] border border-faint/70",
+  codeBlockCode: `p-3 font-mono leading-normal ${pointer ? "text-xs" : "text-sm"}`,
+  listItem: pointer ? "gap-1.5" : "gap-2",
+  // Phones: a box a finger finds, centered on its line.
+  taskMarker: `${pointer ? "size-4" : "mt-[3.5px] size-[18px]"} items-center justify-center rounded-[4px] border border-faint/70`,
+  // Phones: room between list rows, so a finger finds the right box.
+  list: pointer ? "" : "gap-2.5",
   taskMarkerChecked: "border-primary-solid bg-primary-solid text-primary-solid-foreground",
   link: "text-primary",
-  highlight: "rounded-[3px] bg-highlight",
+  // A marker's wash under the match: the text keeps its own color, so a match inside a link stays a link.
+  highlight: "rounded-[3px] bg-highlight px-0.5",
   table: "rounded-(--radius-inner) border border-border",
   tableHead: "bg-well",
   tableCell: "px-3 py-1.5",
@@ -56,7 +60,7 @@ const classes = {
 };
 
 /** The open memo on the desktop: the same parts, its text a step larger for reading at length. */
-const readingClasses = {
+const desktopReading = {
   ...classes,
   root: classes.root.replace("gap-2", "gap-3").replace("text-sm", "text-[15.5px]").replace("leading-relaxed", "leading-[1.65]"),
   heading1: "text-[22px] tracking-tight mt-0.5",
@@ -65,6 +69,23 @@ const readingClasses = {
   // A box to match the larger reading text, centered on its first line.
   taskMarker: "mt-0.5 size-[18px] items-center justify-center rounded-[4px] border border-faint/70",
 };
+
+/** The open memo on a phone: iOS's 17-point reading body, with room between its blocks. */
+const phoneReading = {
+  ...classes,
+  root: classes.root.replace("gap-2", "gap-3").replace("text-base", "text-[17px]").replace("leading-relaxed", "leading-[1.55]"),
+  heading1: "text-2xl tracking-tight mt-0.5",
+  heading2: "text-xl tracking-tight mt-1",
+  heading3: "text-[17px] tracking-tight",
+  // A box to match the 17-point text, centered on its first line.
+  taskMarker: "mt-[4px] size-[19px] items-center justify-center rounded-[4px] border border-faint/70",
+  list: "gap-3",
+};
+
+const readingClasses = pointer ? desktopReading : phoneReading;
+
+/** A comment on a phone: a step under its author's name, as a conversation reads. */
+const commentClasses = { ...classes, root: classes.root.replace("text-base", "text-[15px]") };
 
 /** Whether the signed-in user may change `memo` (a Space member's memo is theirs to change, not ours). */
 export const isOwn = (memo: Memo) => memo.creator === currentUser().name || memo.creator === "users/local";
@@ -79,8 +100,10 @@ export function MemoContent(props: {
   selectable?: boolean;
   /** Its tasks show but do not check off: a comment, or a memo someone else wrote. */
   readOnly?: boolean;
-  /** The open memo, read at length: a step larger on the desktop. */
+  /** The open memo, read at length: a step larger. */
   reading?: boolean;
+  /** A comment: on phones a step smaller, under its author's name. */
+  comment?: boolean;
   class?: string;
 }) {
   const query = SearchHighlight().trim();
@@ -92,7 +115,7 @@ export function MemoContent(props: {
       links="open"
       selectable={props.selectable}
       class={props.class}
-      classes={props.reading && pointer ? readingClasses : classes}
+      classes={props.reading ? readingClasses : props.comment && !pointer ? commentClasses : classes}
       // The done box's ✓ is drawn by the text view in its own color, not the class's: white on the solid blue, as
       // every solid fill's label, in both appearances.
       styles={{ taskMarkerChecked: { color: token("primary-solid-foreground") } }}
@@ -101,7 +124,7 @@ export function MemoContent(props: {
         if (node.name !== "tag" || !tag) return <Text>{node.text ?? ""}</Text>;
         const chip = <Chip
             label={`#${tag}`}
-            size={props.reading && pointer ? "md" : "sm"}
+            size={props.reading ? "md" : "sm"}
             onPress={() => {
               haptics.impact("light");
               openTag(tag);

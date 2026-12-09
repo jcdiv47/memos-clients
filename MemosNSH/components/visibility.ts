@@ -8,6 +8,13 @@ export const visibilityIcon: Record<Visibility, IconName> = {
   PUBLIC: "globe",
   SPACE: "users-round",
 };
+/** The same, as SF Symbols, for the system's menus on iOS. */
+export const visibilitySymbol: Record<Visibility, string> = {
+  PRIVATE: "lock",
+  PROTECTED: "person.2",
+  PUBLIC: "globe",
+  SPACE: "person.3",
+};
 export const visibilityLabel: Record<Visibility, string> = {
   PRIVATE: "Private",
   PROTECTED: "Workspace",

@@ -59,11 +59,38 @@ test("phone: captures a memo from the capture bar", async () => {
   expect(app.shows("id:composer-input")).toBe(false);
 });
 
+test("phone: the compose sheet closes with Cancel and keeps the draft", async () => {
+  const server = fakeServer({ memos: SEED });
+  const app = await open("./App.tsx", { network: server.routes, storage: server.signedInStorage() });
+  await app.waitFor("text:/^Morning light over the harbor\./");
+  await app.press("id:capture");
+  await app.type("id:composer-input", "Half a thought");
+  await app.press("id:sheet-cancel");
+  await app.waitFor("id:composer-input", { state: "gone" });
+  expect(server.memos.some((m) => m.content === "Half a thought")).toBe(false);
+  await app.press("id:capture");
+  await app.waitUntil(() => app.value("id:composer-input") === "Half a thought");
+});
+
+test("phone: Edit in the memo's header edits it in a sheet", async () => {
+  const server = fakeServer({ memos: SEED });
+  const app = await open("./App.tsx", { network: server.routes, storage: server.signedInStorage() });
+  await app.press("id:memo-card-memos/seed1");
+  await app.press("id:memo-page-edit");
+  await app.waitFor("Edit memo");
+  await app.clear("id:composer-input");
+  await app.type("id:composer-input", "Evening light over the harbor. #walks");
+  await app.press("id:composer-save");
+  await app.waitFor("id:composer-input", { state: "gone" });
+  await app.waitFor("text:/^Evening light over the harbor/");
+  expect(server.memos.find((m) => m.name === "memos/seed1")!.content).toBe("Evening light over the harbor. #walks");
+});
+
 test("phone: opens a memo, comments on it, and pins it from its menu", async () => {
   const server = fakeServer({ memos: SEED });
   const app = await open("./App.tsx", { network: server.routes, storage: server.signedInStorage() });
   await app.press("id:memo-card-memos/seed1");
-  await app.waitFor("text:/^No comments yet/");
+  await app.waitFor("id:comment-input");
   await app.type("id:comment-input", "Lovely");
   await app.press("role:button[Send]");
   await app.waitFor("Lovely");
@@ -99,6 +126,18 @@ test("phone: a tag opens its timeline", async () => {
   await app.press("label:Tag #walks");
   await app.waitFor("text:/^A quote I liked\./", { state: "gone" });
   expect(app.shows("text:/^Morning light over the harbor\./")).toBe(true);
+});
+
+test("phone: a memo written from a tag's page starts with the tag", async () => {
+  const server = fakeServer({ memos: SEED });
+  const app = await open("./App.tsx", { network: server.routes, storage: server.signedInStorage() });
+  await app.press("label:Tag #walks");
+  await app.press("id:feed-compose");
+  await app.waitUntil(() => app.value("id:composer-input") === "#walks ");
+  await app.type("id:composer-input", "Rain on the pier");
+  await app.press("id:composer-save");
+  await app.waitFor("id:composer-input", { state: "gone" });
+  expect(server.memos.some((m) => m.content === "#walks Rain on the pier")).toBe(true);
 });
 
 test("phone: a failed load says so and retries", async () => {
@@ -246,6 +285,25 @@ test("mac: a memo written in a Space goes into it, never more open than the defa
   expect(created.visibility).toBe("SPACE");
 });
 
+test("phone: the compose sheet starts in the Space the timeline shows, and says so", async () => {
+  const server = fakeServer({ memos: SPACE_MEMOS, spaces: SPACES });
+  const storage = { ...server.signedInStorage(), settings: JSON.stringify({ defaultVisibility: "PROTECTED" }) };
+  const app = await open("./App.tsx", { network: server.routes, storage });
+  await app.waitFor("text:/^Grandma/");
+  await app.press("id:scope-studio");
+  await app.waitFor("text:/^Glaze/");
+  await app.press("id:capture");
+  // Its audience narrowed to the Space's members, its Space chosen, both under the sheet's title.
+  await app.waitFor("Space members");
+  await app.waitFor("🎨 Studio");
+  await app.type("id:composer-input", "Kiln opens at nine");
+  await app.press("id:composer-save");
+  await app.waitFor("id:composer-input", { state: "gone" });
+  const created = server.memos.find((m) => m.content === "Kiln opens at nine")!;
+  expect(created.space).toBe("spaces/studio");
+  expect(created.visibility).toBe("SPACE");
+});
+
 test("phone: the menu switches Spaces and the title follows", async () => {
   const server = fakeServer({ memos: SPACE_MEMOS, spaces: SPACES });
   const app = await open("./App.tsx", { network: server.routes, storage: server.signedInStorage() });
@@ -256,6 +314,17 @@ test("phone: the menu switches Spaces and the title follows", async () => {
   expect(app.shows("text:/^Grandma/")).toBe(false);
   await app.press("id:home-more");
   await app.press("All Spaces");
+  await app.waitFor("text:/^Grandma/");
+});
+
+test("phone: the Space pills over the timeline switch Spaces", async () => {
+  const server = fakeServer({ memos: SPACE_MEMOS, spaces: SPACES });
+  const app = await open("./App.tsx", { network: server.routes, storage: server.signedInStorage() });
+  await app.waitFor("text:/^Grandma/");
+  await app.press("id:scope-studio");
+  await app.waitFor("text:/^Kiln/");
+  expect(app.shows("text:/^Grandma/")).toBe(false);
+  await app.press("id:scope-all");
   await app.waitFor("text:/^Grandma/");
 });
 

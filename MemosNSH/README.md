@@ -18,8 +18,8 @@ this repository and shares its look (`theme.json` is the iOS app's asset colors)
   file saves to Downloads. Attach with the paperclip (Photos or Files on iPhone), by pasting a picture, or by dropping
   files on the Mac's composer; files upload at once and can be removed before saving, or from a memo being edited.
 - Liquid Glass on iOS 26 and macOS 26: the Mac's floating sidebar and toolbars, the iPhone's system header buttons
-  and menus, the capture, compose and search bars (see DESIGN.md, "Glass").
-- Compose (inline with ⌘↩ on macOS, a page on iOS) with visibility, persisted drafts; edit, pin, archive / restore
+  and menus, the capture, compose, comment and search bars (see DESIGN.md, "Glass").
+- Compose (inline with ⌘↩ on macOS, a sheet on iOS with checklist and tag buttons) with visibility, persisted drafts; edit, pin, archive / restore
   (with Undo), copy, delete (confirmed), comments.
 - Spaces (Memos 26.x): All Spaces or one Space, chosen in the sidebar (macOS) or the ⋯ menu (iOS) and kept per
   account; a Space shows its members' memos too, and new memos go into it, never more open than the default.

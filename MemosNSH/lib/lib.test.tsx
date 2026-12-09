@@ -6,7 +6,7 @@ import { initialVisibility } from "../components/visibility";
 import { markMatches } from "../components/MemoContent";
 import type { Memo } from "../api/types";
 import { extractTags, matchesTag, memoTitle, setTask, taskProgress } from "./markdown";
-import { relativeTime } from "./time";
+import { dayGroup, relativeTime, shortDayTime } from "./time";
 
 test("tags: words after #, not headings, not inside code", () => {
   const content = "# Heading\nGreat idea #work and #work/ios, see `#notatag`.\n```\n#alsonot\n```\nend #idea";
@@ -114,4 +114,17 @@ test("search marks matches in the text, never in code, links' targets, URLs or t
 
 test("a searched word that looks like HTML is marked as text", () => {
   expect(markMatches("x <b> y", "<b>")).toBe("x <mark>&lt;b&gt;</mark> y");
+});
+
+test("dates: a phone's timeline groups memos by day as Notes does", () => {
+  const now = new Date(2026, 11, 10, 9, 0).getTime();
+  const at = (y: number, m: number, d: number, h = 12) => new Date(y, m, d, h).toISOString();
+  expect(dayGroup(at(2026, 11, 10, 8), now)).toBe("Today");
+  expect(dayGroup(at(2026, 11, 9, 23), now)).toBe("Yesterday");
+  expect(dayGroup(at(2026, 11, 5), now)).toBe("Previous 7 Days");
+  expect(dayGroup(at(2026, 10, 20), now)).toBe("Previous 30 Days");
+  expect(dayGroup(at(2026, 9, 1), now)).toBe("October");
+  expect(dayGroup(at(2025, 2, 3), now)).toBe("March 2025");
+  expect(shortDayTime(new Date(2026, 11, 9, 14, 16).toISOString(), now)).toBe("Wed, Dec 9 at 14:16");
+  expect(shortDayTime(new Date(2024, 2, 3, 14, 5).toISOString(), now)).toBe("Mar 3, 2024 at 14:05");
 });

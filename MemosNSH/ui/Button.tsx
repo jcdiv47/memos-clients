@@ -32,7 +32,7 @@ const surfaces: Record<ButtonVariant, string> = {
  * rounded rectangle; a circle or a capsule is exact as it is. */
 function surfaceStyle(variant: ButtonVariant, round = false) {
   if (variant === "glass") return glass();
-  if (variant === "glassProminent") return glass("regular", "primary");
+  if (variant === "glassProminent") return glass("regular", "primary-solid");
   return round ? undefined : continuous;
 }
 
@@ -54,7 +54,7 @@ const labels: Record<ButtonVariant, string> = {
   danger: "text-destructive",
   prompt: "text-muted-foreground font-normal",
   glass: "text-foreground",
-  glassProminent: "text-primary-foreground",
+  glassProminent: "text-primary-solid-foreground",
 };
 
 const iconTones: Record<ButtonVariant, IconTone> = {
@@ -65,7 +65,7 @@ const iconTones: Record<ButtonVariant, IconTone> = {
   danger: "destructive",
   prompt: "muted",
   glass: "default",
-  glassProminent: "onPrimary",
+  glassProminent: "onSolid",
 };
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
@@ -122,7 +122,8 @@ export function Button(props: ButtonProps) {
       style={surfaceStyle(variant())}
       class={`flex-row items-center justify-center rounded-(--radius) ${dims().box} ${idle() ? "bg-well/55" : surfaces[variant()]} ${transition.press} active:scale-97 motion-reduce:active:scale-100 ${disabledLook(variant())} ${focusRing} ${props.selected ? "bg-primary-wash" : ""} ${props.class ?? ""}`}
     >
-      <If when={props.loading} else={props.icon ? <Icon name={props.icon} size={dims().icon} tone={iconTones[variant()]} /> : null}>
+      {/* A disabled commit's glyph recedes with its label: white on the faint well would vanish. */}
+      <If when={props.loading} else={props.icon ? <Icon name={props.icon} size={dims().icon} tone={idle() ? "faint" : iconTones[variant()]} /> : null}>
         <Spinner size={dims().icon} tone={iconTones[variant()]} label={props.label} />
       </If>
       <Text
@@ -159,7 +160,10 @@ export interface IconButtonProps {
 
 /** A square (or round) button showing one icon, with a tooltip on the desktops. */
 export function IconButton(props: IconButtonProps) {
-  const variant = () => props.variant ?? "ghost";
+  // A prominent commit with nothing to commit steps back to plain glass with a faint glyph: never a blue that reads
+  // as ready.
+  const receded = () => props.variant === "glassProminent" && !!props.disabled && !props.loading;
+  const variant = () => (receded() ? "glass" : (props.variant ?? "ghost"));
   const dims = () => dimensions(props.size);
   const surfaceShape = IconButtonShapeContext();
   const radius = () => ((props.shape ?? surfaceShape) === "round" ? "rounded-full" : "rounded-(--radius)");
@@ -178,9 +182,9 @@ export function IconButton(props: IconButtonProps) {
       hitSlop={touchSlop}
       tooltip={pointer && props.tooltip !== false ? hint(props.label, "bottom", props.shortcut) : undefined}
       style={surfaceStyle(variant(), (props.shape ?? surfaceShape) === "round")}
-      class={`items-center justify-center ${radius()} ${dims().square} ${surfaces[variant()]} ${transition.press} active:scale-95 motion-reduce:active:scale-100 ${disabledLook(variant(), true)} ${focusRing} ${props.selected || props.expanded ? "bg-pressed" : ""} ${props.class ?? ""}`}
+      class={`items-center justify-center ${radius()} ${dims().square} ${surfaces[variant()]} ${transition.press} active:scale-95 motion-reduce:active:scale-100 ${receded() ? "" : disabledLook(variant(), true)} ${focusRing} ${props.selected || props.expanded ? "bg-pressed" : ""} ${props.class ?? ""}`}
     >
-      <If when={props.loading} else={<Icon name={props.icon} size={dims().icon} tone={props.tone ?? (props.selected ? "primary" : variant() === "primary" && props.disabled ? "faint" : iconTones[variant()])} />}>
+      <If when={props.loading} else={<Icon name={props.icon} size={dims().icon} tone={props.tone ?? (props.selected ? "primary" : receded() ? "faint" : variant() === "primary" && props.disabled ? "faint" : iconTones[variant()])} />}>
         <Spinner size={dims().icon} tone={props.tone ?? iconTones[variant()]} label={props.label} />
       </If>
     </BaseButton>

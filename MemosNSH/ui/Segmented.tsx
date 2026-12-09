@@ -24,13 +24,18 @@ export function Segmented<T extends string>(props: {
   onChange: (value: T) => void;
   /** What the choice is about, for screen readers. */
   label: string;
+  /** `deep`: standing on the grouped page's deeper paper, the track takes its own tone so it shows there, the raised
+   * selection still above it in both appearances. */
+  track?: "deep";
   class?: string;
 }) {
   const width = signal(0);
   const x = createAnimatedValue(0);
   const count = () => Math.max(1, props.options.length);
   const indexOf = (value: T) => Math.max(0, props.options.findIndex((o) => o.value === value));
-  const segment = () => (width() - 4) / count();
+  // The track's inset around the fill: 2 points on the desktop, 4 on phones (room for the fill's shadow).
+  const inset = pointer ? 2 : 4;
+  const segment = () => (width() - inset * 2) / count();
   // The fill follows the owner's value: it slides when the value changes, and jumps when the width does.
   let placedWidth = 0;
   effect(() => {
@@ -49,12 +54,13 @@ export function Segmented<T extends string>(props: {
       accessibilityLabel={props.label}
       onLayout={({ bounds }) => width.set(bounds.size.width)}
       style={{ borderCurve: "continuous" }}
-      class={`flex-row rounded-(--radius) bg-well p-0.5 ${props.class ?? ""}`}
+      // iOS 26 draws segmented controls as capsules, the selection a capsule inside; the desktop keeps AppKit's corners.
+      class={`flex-row ${pointer ? "rounded-(--radius) p-0.5" : "rounded-full p-1"} ${props.track === "deep" ? "bg-segmented-track" : "bg-well"} ${props.class ?? ""}`}
     >
       <View
         accessibilityElementsHidden
         // A hairline edge in place of a heavy shadow: the pill reads raised without a shadow clipped at the well's top.
-        class="absolute top-0.5 bottom-0.5 left-0.5 rounded-(--radius-tight) border border-border/40 bg-raised shadow-xs shadow-shadow"
+        class={`absolute ${pointer ? "top-0.5 bottom-0.5 left-0.5 rounded-(--radius-tight)" : "top-1 bottom-1 left-1 rounded-full"} border border-border/40 bg-raised shadow-xs shadow-shadow`}
         style={{ borderCurve: "continuous", width: segment(), opacity: width() > 0 ? 1 : 0, transform: [{ translateX: x }] }}
       />
       <Each of={props.options} key={(o) => o.value}>
@@ -68,7 +74,7 @@ export function Segmented<T extends string>(props: {
               }
             }}
             accessibilityLabel={option().label}
-            class={`group flex-1 flex-row items-center justify-center gap-1.5 rounded-(--radius-tight) px-3 ${pointer ? "min-h-7" : "min-h-9"} focus-visible:outline-2 focus-visible:outline-ring`}
+            class={`group flex-1 flex-row items-center justify-center gap-1.5 ${pointer ? "rounded-(--radius-tight) min-h-7" : "rounded-full min-h-9"} px-3 focus-visible:outline-2 focus-visible:outline-ring`}
           >
             <If when={option().icon}>
               <Icon name={option().icon!} size={14} tone={props.value === option().value ? "default" : "muted"} />

@@ -132,6 +132,8 @@ export function AttachButton(props: { uploads: Uploads }) {
         <SystemMenu
           label="Attach"
           icon="paperclip"
+          // In the composer's glass bar on phones: full ink, as the bar's other tools.
+          tone="default"
           items={[
             { id: "photos", label: "Photo Library", icon: "photo.on.rectangle" },
             { id: "files", label: "Choose File", icon: "folder" },

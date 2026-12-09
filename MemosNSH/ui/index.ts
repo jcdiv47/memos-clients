@@ -1,7 +1,7 @@
 // The app's styled components. Features import from here, never from `nsh/base`.
 export { Button, ButtonRow, IconButton, type ButtonVariant } from "./Button";
 export { Select, Switch, type SelectOption } from "./controls";
-export { confirm, Dialog } from "./Dialog";
+export { confirm, Dialog, PageSheet } from "./Dialog";
 export { Banner, Empty, Skeleton, Spinner } from "./feedback";
 export { Field, SearchField, TextArea } from "./Field";
 export { Icon, type IconName, type IconTone } from "./Icon";
@@ -23,7 +23,7 @@ export { haptics } from "./haptics";
 export { DocumentViewer, FileChip, fileIcon, fileSize, Lightbox, Thumbnail } from "./media";
 export { Segmented, type SegmentedOption } from "./Segmented";
 export { dimensions, pointer, type Size } from "./size";
-export { Avatar, Badge, Card, Chip, GlassBar, GlassPanel, ListRow, ScopeButton, SectionHeader, Separator } from "./surfaces";
+export { Avatar, Badge, Card, Chip, GlassBar, GlassPanel, ListRow, Pill, ScopeButton, SectionHeader, Separator } from "./surfaces";
 export { glass, glassFill, liquidGlass } from "./glass";
 export { createSwipeBack, type SwipeBack } from "./swipeBack";
 export { toast, toastError, Toaster } from "./Toast";

@@ -2,6 +2,9 @@
 // scrolling; the page around it owns the header.
 
 import { effect, type JSX, List, signal, Text, View } from "nsh";
+import type { Memo } from "../api/types";
+import { dayGroup } from "../lib/time";
+import { now } from "../store/clock";
 import type { Feed } from "../store/memos";
 import { Banner, Button, Empty, type IconName, pointer, Skeleton, Spinner, waveDelay } from "../ui";
 import { MemoCard } from "./MemoCard";
@@ -38,6 +41,9 @@ export function Timeline(props: {
    * them. */
   headerKind?: "composer" | "label";
   empty: { icon: IconName; title: string; description?: string; action?: JSX.Element };
+  /** Phones: the height of a transparent header the list scrolls under (a large title), so an empty page's message
+   * centers in the room below it (the list's content already starts under the header, and its height includes it). */
+  headerHeight?: number;
   /** Room under the last memo for a bar floating over the list (the phone's capture bar). */
   bottomInset?: number;
   /** Room over the first memo for a header floating over the list (the desktop's toolbar). */
@@ -52,13 +58,21 @@ export function Timeline(props: {
   const height = signal(0);
   const status = () => props.feed.status();
   const memos = () => props.feed.memos();
+  /** The day group a memo is listed under (phones). */
+  const groupOf = (memo: Memo) => (memo.pinned ? "Pinned" : dayGroup(memo.displayTime ?? memo.createTime, now()));
+  /** Whether row `index` opens a group: the first row, or one whose group differs from the row above. */
+  const startsGroup = (index: number) => {
+    const list = memos();
+    if (index <= 0) return true;
+    return !!list[index] && !!list[index - 1] && groupOf(list[index]) !== groupOf(list[index - 1]);
+  };
 
   const Header = () => (
     // One rhythm on every page: the first thing under the header (the composer, a result count, or the first card)
     // starts 8 points under it. A composer stands apart from what was already written (16 more); a label sits with
     // the list (the list's own gap); with nothing, the list starts there.
     <View
-      class={`w-full gap-3 ${pointer ? (props.header ? (props.headerKind === "label" ? "" : "pb-6") : "") : "pb-3"} ${READABLE}`}
+      class={`w-full gap-3 ${pointer ? (props.header ? (props.headerKind === "label" ? "" : "pb-6") : "") : props.header ? (props.headerKind === "label" ? "pt-2" : "pb-2") : ""} ${READABLE}`}
       style={{ paddingTop: props.topInset === undefined ? 0 : props.topInset + (pointer && !props.header ? -2 : 8) }}
     >
       {props.header}
@@ -73,8 +87,9 @@ export function Timeline(props: {
   );
 
   const EmptyState = () => (
-    // Empty pages put their message in the same place, in the upper third, as the search page does (EMPTY_TOP).
-    <View class={`w-full ${READABLE}`} style={{ paddingTop: pointer && !props.header ? emptyTop(height(), (props.topInset ?? 0) + 16) : 24 }}>
+    // Empty pages put their message in the same place, in the upper third, as the search page does (EMPTY_TOP); on
+    // phones a little above the middle of the room the list has.
+    <View class={`w-full ${READABLE}`} style={{ paddingTop: pointer && !props.header ? emptyTop(height(), (props.topInset ?? 0) + 16) : pointer ? 24 : Math.max(24, (height() - (props.headerHeight ?? 0) * 2 - (props.bottomInset ?? 0) - 150) / 2 - 24) }}>
       <If
         when={status() === "error"}
         else={
@@ -147,11 +162,17 @@ export function Timeline(props: {
       class="flex-1"
     >
       {(memo, index) => (
-        <MemoCard
-          class={`w-full ${READABLE}`}
-          memo={memo()}
-          enterDelay={waveDelay(index())}
-        />
+        <View class={`w-full ${READABLE}`}>
+          {/* Phones: the memos grouped by day as Notes groups a list, each group under its own heading; pinned ones
+              first under Pinned (search results, headed by their count, stay one list). Worked out from the data
+              alone, so a recycled cell shows its row's heading. */}
+          <If when={!pointer && props.headerKind !== "label" && startsGroup(index())}>
+            <Text role="header" class={`px-1 pb-2 text-[15px] font-semibold text-foreground ${index() === 0 ? "" : "pt-3"}`}>
+              {groupOf(memo())}
+            </Text>
+          </If>
+          <MemoCard class="w-full" memo={memo()} enterDelay={waveDelay(index())} />
+        </View>
       )}
     </List>
   );

@@ -28,6 +28,11 @@ import fileText from "../assets/icons/file-text.svg";
 import file from "../assets/icons/file.svg";
 import globe from "../assets/icons/globe.svg";
 import hash from "../assets/icons/hash.svg";
+import heading from "../assets/icons/heading.svg";
+import textQuote from "../assets/icons/text-quote.svg";
+import keyboard from "../assets/icons/keyboard.svg";
+import list from "../assets/icons/list.svg";
+import keyboardDown from "../assets/icons/keyboard-down.svg";
 import house from "../assets/icons/house.svg";
 import image from "../assets/icons/image.svg";
 import inbox from "../assets/icons/inbox.svg";
@@ -90,6 +95,11 @@ export const icons = {
   "file": file,
   "globe": globe,
   "hash": hash,
+  "heading": heading,
+  "text-quote": textQuote,
+  "keyboard": keyboard,
+  "list": list,
+  "keyboard-down": keyboardDown,
   "house": house,
   "image": image,
   "inbox": inbox,

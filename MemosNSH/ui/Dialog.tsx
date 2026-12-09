@@ -56,3 +56,30 @@ export async function confirm(options: {
   });
   return action === "confirm";
 }
+
+/** A page of work over the page it came from, on phones: iOS's page sheet with its grabber (the screen behind it steps
+ * back; a swipe down closes it). Its content draws its own head (the composer's ✕, title and ✓). */
+export function PageSheet(props: {
+  open: boolean;
+  onClose: () => void;
+  /** What it is, for screen readers. */
+  label: string;
+  children: JSX.Element;
+  testID?: string;
+}) {
+  return (
+    <BaseDialog
+      open={props.open}
+      onOpenChange={(e) => {
+        if (!e.open) props.onClose();
+      }}
+      accessibilityLabel={props.label}
+      presentation="pageSheet"
+      grabber
+      testID={props.testID}
+      class="flex-1 bg-background"
+    >
+      {props.children}
+    </BaseDialog>
+  );
+}

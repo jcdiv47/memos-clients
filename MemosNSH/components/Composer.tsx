@@ -1,15 +1,18 @@
 // Writing a memo: a growing Markdown editor, who can see it, and Save (⌘↩ / Ctrl+Enter). Inline on top of the desktop
 // timeline, on its own page on phones, and where a memo is open on the desktop when editing.
 
-import { cleanup, effect, type InputRef, keymap, signal, Storage, Text, untracked, View } from "nsh";
+import { batch, cleanup, effect, type InputRef, keyboardFrame, keymap, signal, Storage, Text, untracked, View } from "nsh";
 import type { Memo, Visibility } from "../api/types";
 import { createMemo, describe, setAttachments, updateMemo } from "../store/memos";
 import { AttachButton, createUploads, fromFile, UploadTray } from "./Uploads";
 import { account, accountKey } from "../store/session";
 import { defaultVisibility } from "../store/settings";
-import { Badge, Button, GlassBar, glideNextLayout, haptics, Icon, pointer, Select, type SelectOption, TextArea, toastError } from "../ui";
-import { selectedSpace, spaceByName, spaceLabel } from "../store/spaces";
-import { initialVisibility, visibilityIcon, visibilityLabel } from "./visibility";
+import { Badge, Button, GlassBar, glideNextLayout, haptics, Icon, IconButton, pointer, Select, type SelectOption, TextArea, toastError } from "../ui";
+import { selectedSpace, spaceByName, spaceLabel, spaces } from "../store/spaces";
+
+/** The Space picker's value for a memo in none. */
+const NO_SPACE = "none";
+import { initialVisibility, visibilityIcon, visibilityLabel, visibilitySymbol } from "./visibility";
 
 /** A new memo's draft, kept per account: one account's half-written thought never shows in another's composer. */
 const draftKey = () => `draft.${untracked(accountKey) ?? "none"}`;
@@ -24,7 +27,7 @@ const visibilityDescriptions: Record<Visibility, string> = {
 /** The audiences a memo can have: "Space members" only for a memo in a Space. */
 function visibilityOptions(inSpace: boolean): SelectOption<Visibility>[] {
   const order: Visibility[] = inSpace ? ["PRIVATE", "SPACE", "PROTECTED", "PUBLIC"] : ["PRIVATE", "PROTECTED", "PUBLIC"];
-  return order.map((v) => ({ value: v, label: visibilityLabel[v], icon: visibilityIcon[v], description: visibilityDescriptions[v] }));
+  return order.map((v) => ({ value: v, label: visibilityLabel[v], icon: visibilityIcon[v], symbol: visibilitySymbol[v], description: visibilityDescriptions[v] }));
 }
 
 export interface ComposerProps {
@@ -39,14 +42,27 @@ export interface ComposerProps {
   maxHeight?: number;
   /** Saved or cancelled. */
   onDone?: (saved: Memo | null) => void;
+  /** Phones: the sheet's title over the editor ("New memo"), with Cancel and Save beside it. */
+  title?: string;
+  /** A new memo's first text (a tag's page starts it with the tag), in place of the kept draft. */
+  initialText?: string;
 }
 
 export function Composer(props: ComposerProps) {
   const editing = props.memo;
-  const draft = signal(editing?.content ?? "");
+  const draft = signal(editing?.content ?? props.initialText ?? "");
   // A new memo goes into the Space the timeline shows; an edited one stays where it is.
-  const space = editing ? editing.space : (untracked(selectedSpace) ?? undefined);
-  const visibility = signal<Visibility>(editing?.visibility ?? initialVisibility(untracked(defaultVisibility), space));
+  // On a phone a new memo's Space can be chosen in the sheet; the default is the one the timeline shows.
+  const chosenSpace = signal<string | undefined>(editing ? editing.space : (untracked(selectedSpace) ?? undefined));
+  const space = () => chosenSpace();
+  const visibility = signal<Visibility>(editing?.visibility ?? initialVisibility(untracked(defaultVisibility), untracked(space)));
+  /** Another Space chosen: the audience follows the rule a new memo there starts with (never more open than it). */
+  const chooseSpace = (name: string | undefined) => {
+    batch(() => {
+      chosenSpace.set(name);
+      visibility.set(initialVisibility(untracked(defaultVisibility), name));
+    });
+  };
   const saving = signal(false);
   const focused = signal(false);
   // Files go with memos on a server; the on-device library keeps text only.
@@ -55,20 +71,29 @@ export function Composer(props: ComposerProps) {
 
   // A new memo's text survives quitting the app.
   const draftStorage = draftKey();
-  if (!editing) {
+  if (!editing && !props.initialText) {
     void Storage.getItem(draftStorage).then((saved) => {
       if (saved && !untracked(draft)) draft.set(saved);
     });
   }
   let draftTimer: ReturnType<typeof setTimeout> | undefined;
+  let pendingDraft: string | undefined;
+  const writeDraft = (text: string) => {
+    pendingDraft = undefined;
+    if (text) void Storage.setItem(draftStorage, text);
+    else void Storage.removeItem(draftStorage);
+  };
   const keepDraft = (text: string) => {
     if (editing) return;
     clearTimeout(draftTimer);
-    draftTimer = setTimeout(() => {
-      if (text) void Storage.setItem(draftStorage, text);
-      else void Storage.removeItem(draftStorage);
-    }, 400);
+    pendingDraft = text;
+    draftTimer = setTimeout(() => writeDraft(text), 400);
   };
+  // Closed before the write came due (Cancel right after typing): the text is kept all the same.
+  cleanup(() => {
+    clearTimeout(draftTimer);
+    if (pendingDraft !== undefined) writeDraft(pendingDraft);
+  });
 
   if (props.focusRequest) {
     let first = true;
@@ -106,9 +131,11 @@ export function Composer(props: ComposerProps) {
       } else {
         // A draft write still waiting would bring the saved text back as a draft.
         clearTimeout(draftTimer);
-        saved = await createMemo(draft(), visibility(), { space, attachments: uploads.attachments(), beforeInsert: glideNextLayout });
+        pendingDraft = undefined;
+        saved = await createMemo(draft(), visibility(), { space: space(), attachments: uploads.attachments(), beforeInsert: glideNextLayout });
         uploads.keep();
         clearTimeout(draftTimer);
+        pendingDraft = undefined;
         draft.set("");
         void Storage.removeItem(draftStorage);
       }
@@ -145,6 +172,14 @@ export function Composer(props: ComposerProps) {
   const floatingBar = !pointer && props.variant === "page";
   /** In the floating bar the buttons are pills, concentric with the bar's own curve. */
   const pill = floatingBar ? "rounded-full" : undefined;
+  /** A line starting with Markdown's `prefix` (a heading, a quote, a checklist item): on the next line, unless the
+   * memo is still empty or already on a new line. */
+  const startLine = (prefix: string) => {
+    haptics.selection();
+    input?.focus();
+    input?.insertText(draft() && !draft().endsWith("\n") ? `\n${prefix}` : prefix);
+  };
+  const addTask = () => startLine("- [ ] ");
   const words = () => {
     const text = draft().trim();
     return text ? text.split(/\s+/).length : 0;
@@ -170,32 +205,45 @@ export function Composer(props: ComposerProps) {
       <If when={server()}>
         <AttachButton uploads={uploads} />
       </If>
-      <If when={server()}>
+      <If when={server() && floatingBar}>
+        {/* Attaching apart from the writing aids after it. */}
+        <View accessibilityElementsHidden class="mx-1 h-5 w-px bg-foreground/15" />
+      </If>
+      <If when={server() && !floatingBar}>
         <Select
           label="Who can see it"
           variant="ghost"
           value={visibility()}
-          options={visibilityOptions(!!space)}
+          options={visibilityOptions(!!space())}
           onChange={(v) => visibility.set(v)}
           placement={floatingBar ? "top" : "bottom"}
           testID="composer-visibility"
         />
       </If>
-      <If when={space}>
+      <If when={space() && !floatingBar}>
         {/* Where the memo goes: the Space the timeline shows. */}
         {/* Where it goes, said quietly (not a pill beside the audience menu, which would read as a second control),
             set apart from that menu by a hairline. */}
         <View accessibilityElementsHidden class={`h-3.5 w-px bg-border/70 ${pointer ? "ml-0.5 mr-2" : ""}`} />
         {/* Its emoji a step smaller, level with the words (as on cards). */}
-        <View accessibilityLabel={`In ${spaceLabel(spaceByName(space))}`} class="shrink flex-row items-center gap-1">
+        <View accessibilityLabel={`In ${spaceLabel(spaceByName(space()))}`} class="shrink flex-row items-center gap-1">
           <Text class={`text-muted-foreground ${pointer ? "text-[13px]" : "text-xs"}`}>in</Text>
-          <If when={spaceByName(space)?.icon?.emoji}>
-            <Text accessibilityElementsHidden class={`leading-none ${pointer ? "text-[12px]" : "text-[11px]"}`}>{spaceByName(space)!.icon!.emoji}</Text>
+          <If when={spaceByName(space())?.icon?.emoji}>
+            <Text accessibilityElementsHidden class={`leading-none ${pointer ? "text-[12px]" : "text-[11px]"}`}>{spaceByName(space())!.icon!.emoji}</Text>
           </If>
-          <Text class={`shrink truncate text-muted-foreground ${pointer ? "text-[13px]" : "text-xs"}`}>{spaceByName(space)?.title ?? ""}</Text>
+          <Text class={`shrink truncate text-muted-foreground ${pointer ? "text-[13px]" : "text-xs"}`}>{spaceByName(space())?.title ?? ""}</Text>
         </View>
       </If>
-      <View class="flex-1" />
+      <If when={floatingBar}>
+        {/* Writing aids a phone's keyboard lacks: a checklist item on a line of its own, and a tag's hash. */}
+        <IconButton icon="list-todo" label="Add a checklist item" tone="default" onPress={addTask} testID="composer-task" />
+        <IconButton icon="heading" label="Add a heading" tone="default" onPress={() => startLine("## ")} testID="composer-heading" />
+        <IconButton icon="list" label="Add a list item" tone="default" onPress={() => startLine("- ")} testID="composer-list" />
+        <IconButton icon="hash" label="Add a tag" tone="default" onPress={() => input?.insertText("#")} testID="composer-tag" />
+      </If>
+      <If when={!floatingBar}>
+        <View class="flex-1" />
+      </If>
       {/* The shortcut shows once there is something to save, beside Save, rather than at rest. */}
       <If when={pointer}>
         {/* The shortcut for Save, quietly, as a menu writes it. */}
@@ -203,9 +251,11 @@ export function Composer(props: ComposerProps) {
           <Text class="text-xs text-faint">{keymap.label("mod+enter")}</Text>
         </View>
       </If>
-      <If when={editing}>
+      {/* On phones the sheet's header holds Cancel. */}
+      <If when={editing && !floatingBar}>
         <Button label="Cancel" variant="ghost" size={pointer ? "md" : "sm"} class={pill} onPress={() => props.onDone?.(null)} />
       </If>
+      <If when={!floatingBar}>
       <Button
         label="Save"
         variant="primary"
@@ -217,7 +267,75 @@ export function Composer(props: ComposerProps) {
         onPress={() => void save()}
         testID="composer-save"
       />
+      </If>
     </>
+  );
+
+  /** Phones: the sheet's head, as iOS 26 sheets: a glass ✕ at the leading edge, the title (and where the memo goes)
+   * in the middle, and Save as a prominent ✓ at the trailing edge. */
+  const sheetHeader = () => (
+    <View class="gap-2">
+      {/* One 44-point row: ✕, the title, ✓, on one center line. */}
+      <View class="min-h-11 flex-row items-center gap-2">
+        <View class="w-12 items-start">
+          <IconButton icon="x" label="Cancel" variant="glass" shape="round" onPress={() => props.onDone?.(null)} testID="sheet-cancel" />
+        </View>
+        <Text role="header" class="flex-1 text-center text-[17px] font-semibold text-foreground">{props.title ?? ""}</Text>
+        <View class="w-12 items-end">
+          <IconButton
+            icon="check"
+            label="Save"
+            variant="glassProminent"
+            shape="round"
+            loading={saving()}
+            disabled={empty() || !changed() || uploads.busy()}
+            onPress={() => void save()}
+            testID="composer-save"
+          />
+        </View>
+      </View>
+      {/* Who can see it and where it goes, as pull-downs under the head: their menus drop from there, clear of the
+          tools above the keyboard. */}
+      <If when={server()}>
+        {/* On the writing's left edge, so the sheet keeps one strong margin. */}
+        <View class={`flex-row items-center pb-1.5 ${editing ? "gap-3" : "gap-2"}`}>
+          <Select
+            label="Who can see it"
+            variant="ghost"
+            size="sm"
+            value={visibility()}
+            options={visibilityOptions(!!space())}
+            onChange={(v) => visibility.set(v)}
+            testID="composer-visibility"
+          />
+          <If when={!editing && spaces().length > 0}>
+            <Select
+              label="Space"
+              variant="ghost"
+              size="sm"
+              value={space() ?? NO_SPACE}
+              options={[
+                // Labels only: a Space's emoji is its mark, and a symbol beside it would be a second one.
+                { value: NO_SPACE, label: "No Space", icon: "layers" },
+                ...spaces().map((sp) => ({ value: sp.name, label: spaceLabel(sp) })),
+              ]}
+              onChange={(v) => chooseSpace(v === NO_SPACE ? undefined : v)}
+              testID="composer-space"
+            />
+          </If>
+          {/* An edited memo stays in its Space: said plainly beside its audience, not as a control. */}
+          <If when={editing && space()}>
+            <View class="flex-row items-center gap-1">
+              <Text class="text-sm text-muted-foreground">in</Text>
+              <If when={spaceByName(space())?.icon?.emoji}>
+                <Text accessibilityElementsHidden class="text-xs leading-none">{spaceByName(space())!.icon!.emoji}</Text>
+              </If>
+              <Text class="text-sm text-muted-foreground">{spaceByName(space())?.title ?? ""}</Text>
+            </View>
+          </If>
+        </View>
+      </If>
+    </View>
   );
 
   // Files dragged over the composer: its edge says it takes them.
@@ -238,6 +356,9 @@ export function Composer(props: ComposerProps) {
       class={`gap-2 ${inline ? `rounded-(--radius-card) border px-4 pt-3 pb-2.5 transition duration-120 ease-out motion-reduce:transition-none ${dragging() ? "border-primary bg-primary-wash" : focused() ? "border-ring/75 bg-card shadow-xs shadow-shadow/40 outline-3 outline-ring/15" : !empty() ? "border-ring/50 bg-card shadow-xs shadow-shadow/40" : "border-card-border bg-card shadow-xs shadow-shadow/40"}` : "flex-1"}`}
       style={inline ? { borderCurve: "continuous" } : undefined}
     >
+      <If when={floatingBar}>
+        <View class="pb-1">{sheetHeader()}</View>
+      </If>
       <TextArea
         ref={(node) => (input = node)}
         value={draft()}
@@ -257,6 +378,7 @@ export function Composer(props: ComposerProps) {
         placeholder={editing ? "" : "Any thoughts…"}
         label={editing ? "Memo text" : "New memo"}
         testID="composer-input"
+        textSize={floatingBar ? "reading" : undefined}
         maxHeight={props.maxHeight}
         // A pasted picture (a screenshot) becomes a file of the memo; pasted text goes in as text.
         onPaste={(e) => {
@@ -264,12 +386,19 @@ export function Composer(props: ComposerProps) {
         }}
         // Inline at rest it is a line or two; it opens up once focused or holding a draft.
         // The card's 16-point inset holds the text itself: the editor's own 4 points are pulled back out.
-        class={inline ? `-mx-1 ${focused() || !empty() ? "min-h-9" : "min-h-7"} max-h-80` : props.maxHeight ? "min-h-24" : "flex-1 min-h-40"}
+        class={inline ? `-mx-1 ${focused() || !empty() ? "min-h-9" : "min-h-7"} max-h-80` : props.maxHeight ? "min-h-24" : `flex-1 min-h-40 ${floatingBar ? "-mx-1" : ""}`}
       />
       <UploadTray uploads={uploads} />
       {/* Phones: the composer's controls float over the page in Liquid Glass, above the keyboard. */}
       {floatingBar ? (
-        <GlassBar class="mb-2 pr-1.5">{controls()}</GlassBar>
+        // The tools hug each other in one capsule; putting the keyboard away is a button of its own at the far edge.
+        <View class="mb-2 flex-row items-center gap-2">
+          <GlassBar shape="capsule">{controls()}</GlassBar>
+          <View class="flex-1" />
+          <If when={keyboardFrame().height > 0}>
+            <IconButton icon="keyboard-down" label="Hide keyboard" variant="glass" shape="round" tone="default" onPress={() => input?.blur()} testID="composer-hide-keyboard" />
+          </If>
+        </View>
       ) : (
         // The paperclip's glyph lines up with the text above it, not its button's edge.
         // An input above, its controls below a hairline: the capture box reads as a form, not as another memo.

@@ -157,8 +157,12 @@ export function SystemMenu(props: {
   /** What the button does, for screen readers. */
   label: string;
   icon: IconName;
+  /** The glyph's tint (muted by default; `default` on glass, where muted reads dim). */
+  tone?: "default" | "faint";
   title?: string;
   testID?: string;
+  /** Layout only: margins pulling its target into a row (a card's ⋯). */
+  class?: string;
 }) {
   // A full touch target on phones, pulled into the row so it lays out as a small button.
   const dims = dimensions(pointer ? "sm" : "md");
@@ -169,9 +173,9 @@ export function SystemMenu(props: {
       onSelect={({ id }) => props.onSelect(id)}
       accessibilityLabel={props.label}
       testID={props.testID}
-      class={`${dims.square} items-center justify-center rounded-full ${pointer ? "" : "-m-1.5"}`}
+      class={`${dims.square} items-center justify-center rounded-full ${props.class ?? ""}`}
     >
-      <Icon name={props.icon} size={pointer ? dims.icon : 18} tone="muted" />
+      <Icon name={props.icon} size={pointer ? dims.icon : 18} tone={props.tone ?? "muted"} />
     </BaseMenuButton>
   );
 }

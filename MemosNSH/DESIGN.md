@@ -14,7 +14,7 @@ This file holds the decisions every screen follows; the NSH Design and Coding Gu
 
 TUI is not a target. Both families share the store, the API client, the `ui` layer and every page's content; they
 differ in the shell (`App.tsx` picks it by `platform.desktop`), in control sizes (`ui/size.ts`) and in how overlays
-present (menus and selects become sheets on phones, by `nsh/base`).
+present (on phones, selects open the system's pull-down menu and drawn menus become sheets).
 
 ## The user's task
 
@@ -69,9 +69,9 @@ items, and a dark popup over a dark card needs its edge drawn.
 | --- | --- | --- |
 | Navigation | The sidebar: a pane of glass inset 8pt from the window's edges, the traffic lights inside its top row (`titleBar.controlsOffset` 20, 19), its buttons round so their washes keep clear of its corners | The system header's bar buttons (`ios.headerRightItems`: SF Symbols, one glass capsule) |
 | Toolbar | Page headers float over the content: clear at the top, solid paper with a hairline once the content scrolls under them (the scroll edge). The title lines up with the 680pt column of memos; the page's commands sit in a Liquid Glass capsule at the pane's trailing edge (`toolbar`), Back at its leading edge. The title stays on that column with the sidebar shown or hidden, and Settings' narrower form starts on the same left edge, so the title never moves between destinations. With the sidebar hidden the capsule gains Search | — |
-| Bars at the foot | — | The capture bar, the compose page's controls and the search field: `GlassBar` over a scroll edge (the paper rising behind it, so text passing under the glass never competes with its words) |
-| Menus | Drawn menus, selects and popovers on glass (`popupMaterial`) | The system's menus (`UIMenu`): the header's ⋯, a memo's ⋯ (`SystemMenu`), and a held finger on a memo, which lifts it over the blurred timeline (`ContextMenu items`) |
-| Sheets | — | Drawn sheets (selects) on glass, rounded at the top |
+| Bars at the foot | — | The capture bar, the compose sheet's controls, an open memo's comment box and the search field: `GlassBar` over a scroll edge (the paper rising behind it, so text passing under the glass never competes with its words) |
+| Menus | Drawn menus, selects and popovers on glass (`popupMaterial`) | The system's menus (`UIMenu`): the header's ⋯, a memo's ⋯ (`SystemMenu`), every `Select` (the composer's audience, Settings' default visibility: one choice checked, growing from its trigger above the keyboard), and a held finger on a memo, which lifts it over the blurred timeline (`ContextMenu items`) |
+| Sheets | — | Drawn sheets (`Menu`s without system items) on glass, rounded at the top |
 | Transient | Toasts, the lightbox's close button | Toasts, the lightbox's close button |
 
 Settings, cards, the composer on the Mac and every memo stay paper: they are what you wrote, or read like a form.
@@ -100,10 +100,12 @@ part.
   scrolls under them, so nothing half-shows under the title; what passes under the hairline is clipped there.
 - **One selection in the sidebar.** The Space is a scope, chosen from the switcher at the sidebar's top and set off by
   a hairline; the rows below have a single selection, the current destination, as a neutral fill with an accent icon.
-- **The open memo is a page.** On the Mac it is read straight on the paper (15.5pt, 1.65 leading), headed by a quiet
+- **The open memo is a page.** On the Mac and the phone it is read straight on the paper, no card around it (on the
+  phone its meta line drops the middots: icon-led clusters spaced apart, so a wrapped line never starts or ends on
+  one). On the Mac it is read (15.5pt, 1.65 leading), headed by a quiet
   line (day and time · audience · tasks · Space), its commands in the toolbar. Cards are for lists of memos.
 - **Search marks matches** in the warm `highlight` without changing the text's own color, so a match inside a link
-  stays a link (blue, underlined).
+  stays a link (blue, underlined). (Tried: ink on a solid amber in the dark; it broke links and read as a sticker.)
 - **Dark mode** separates surfaces by luminance, not strokes: cards are a step lighter than the page, their edge a
   7% white hairline (`card-border`). Inputs follow the same rule: one standing on the page (the composer, search,
   the comment box) is `card`, a step up; one inside a card (sign-in, settings) is the recessed `field`.
@@ -181,7 +183,7 @@ Written before the code; each line is checked in the running app before the work
 | Error banner | Rises 4pt and fades in, `base` |
 | Reduced motion | No waves, swaps or glides; skeleton stays still |
 
-### Composer (inline on desktop, page on phone)
+### Composer (inline on desktop, a sheet on phone)
 
 | Change | Motion |
 | --- | --- |
@@ -189,8 +191,9 @@ Written before the code; each line is checked in the running app before the work
 | Save disabled ↔ enabled | Fill fades `fast` |
 | Idle ↔ focused (inline) | One line at rest; two once focused or holding a draft. ⌘↩ fades in beside Save once there is something to save |
 | Saving | Save label → spinner glyph swap, `base` |
-| Saved | Editor clears; on phones the page pops (system transition) |
-| Visibility menu opens | Anchored popup follows `popupStartingFor` and `popupMotion`. The Compose bar places it above the trigger |
+| Saved | Editor clears; on phones the sheet slides down (system transition) |
+| Sheet opens / closes (phone) | iOS page sheet: slides up with the page behind stepping back; ✕, a swipe down or Save closes it (system motion) |
+| Visibility menu opens | Desktop: anchored popup follows `popupStartingFor` and `popupMotion`. Phone: the system's `UIMenu` grows from the trigger (system motion) |
 | File added (picked, pasted, dropped) | Its tile or chip appears at once, the picture fading in `base`; a spinner over it while it uploads |
 | File removed | Leaves at once (the × is the user's own act) |
 | Files dragged over (desktop) | The composer's edge and wash turn primary `instant` |
@@ -283,6 +286,49 @@ and "Save to Downloads". `nsh.json` declares the capabilities this needs, and so
 | Change | Motion |
 | --- | --- |
 | Toast arrives / leaves | `ToastStack`'s Sonner motion: rises from the bottom edge, leaves faster |
+
+## Phone decisions (and why)
+
+- **Writing is a sheet** (`PageSheet`, iOS's page sheet with its grabber), as Notes and Mail compose: a glass ✕ at
+  the leading edge, the title (and the Space the memo goes into) in the middle, Save as a prominent ✓ at the trailing
+  edge. Under the title, two small pull-downs (system menus dropping from the head): who can see it and, for a new
+  memo, its Space (starting with the timeline's; choosing one narrows the audience by the Space rule). The tools above
+  the keyboard hug each other in one glass capsule in full ink (attach, a checklist item, a tag's `#`), with Hide
+  keyboard on its own at the far edge. The editor writes at the 17pt the memo is read at. Cancel keeps the draft, even
+  straight after typing. A disabled ✓ recedes to plain glass with a muted glyph.
+- **The home's foot is iOS 26's split bar** (Notes): a Search pill, and New memo as a prominent glass circle beside
+  it; the header keeps only the ⋯ menu.
+- **Spaces are a row of pills** over the home timeline (All, then each Space), the chosen one filled in Memos Blue; the ⋯
+  menu keeps them too. The chosen pill takes Memos Blue (`primary-solid`), of a piece with the rest of the accent. The home's header is clear at rest and turns paper once the memos scroll under it.
+- **The open memo** reads at iOS's 17pt body with no page title (its words head it), Edit beside ⋯ in the header's
+  capsule, and the comment box docked at the foot in glass, riding the keyboard.
+- **Timelines are grouped by day** on phones, as Notes groups a list: Pinned, Today, Yesterday, Previous 7 Days,
+  Previous 30 Days, then by month, each group under a 15pt semibold heading; under Yesterday a card gives the time
+  alone. Search results, headed by their count, stay one list.
+- **Cards' meta lines** drop the middots on phones: clusters spaced apart, in the open memo's order: the time and its
+  audience's icon, the tasks, the Space.
+- **Checklists** take 18pt boxes with room beside them, a finger's target (19pt on the open memo's 17pt text).
+- **Single-line glass bars are pills** (`GlassBar shape="pill"`: capture, search, comment), their round buttons
+  concentric at a 4pt inset; their keyboard clearance is 12pt everywhere.
+- **Switches** take iOS 26's proportions: a 64 × 28pt track with a pill thumb.
+- **The scroll edge under a collapsed large title** (home, Archive, a tag, Settings, Tags): the header turns paper once
+  content passes under it, and a 24pt paper fade (solid for its first fifth) starts at the bar's bottom, shown only
+  once the large title has collapsed (at rest it would fade the title). Under a plain header, a light 16pt one that
+  leaves the first row legible. (Tried: 10–32pt, with and without a solid band; shallower cut text, deeper left a
+  card's bottom edge floating.)
+- **A tag's page has the home's split bar**, scoped: Search within the tag, and New memo starting with it.
+
+- **Tags list by name**: a quiet `#` in a fixed column, the bare name beside it (Bear, Notes), so the list scans by
+  name; tags in running text stay `#name` chips. (Tried: `#name` as one word per row; the repeated `#` slowed scanning.)
+- **Settings**: Appearance's segmented control stands on the page under its title (a capsule needs no card around it);
+  how memos show and start share one group (Show long memos in full, Default visibility).
+- **Settings and Tags are inset-grouped lists**, as iOS Settings: borderless cards on the deeper paper (`paper-2`), full-width rows at least 44pt tall, a
+  quiet hairline between rows from the label's edge, values at the row's own size in `muted-foreground`. Sign out is a
+  red row on its own at the foot. Segmented controls are capsules, as iOS 26 draws them. Section titles 13pt semibold in `muted-foreground`.
+- **Search** centers its empty state (with the most used tags as pills) in the room the keyboard and the floating
+  field leave; the keyboard's return key reads Search; results carry the
+  match count above them and the warm `highlight` on each match, as on the desktop.
+- **Avatars** draw one initial for a single name ("mira" is M), two for two words, as Contacts does.
 
 ## Platform notes
 

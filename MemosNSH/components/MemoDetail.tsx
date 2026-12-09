@@ -4,7 +4,7 @@
 import { batch, createMotion, effect, type JSX, keymap, reduceMotion, resource, signal, Text, untracked, View } from "nsh";
 import type { Memo } from "../api/types";
 import { extractTags, taskProgress } from "../lib/markdown";
-import { clockTime, dayTitle, fullTime, relativeTime } from "../lib/time";
+import { clockTime, dayTitle, fullTime, relativeTime, shortDayTime } from "../lib/time";
 import { now } from "../store/clock";
 import { editingMemo, openTag, stopEditing } from "../nav";
 import { describe, memoByName, reloadMemo } from "../store/memos";
@@ -15,7 +15,6 @@ import {
   Badge,
   Banner,
   Button,
-  Card,
   Chip,
   duration,
   Empty,
@@ -38,10 +37,11 @@ import { isOwn, MemoContent } from "./MemoContent";
 import { type MemoCommand, memoCommands, MemoMenuItems } from "./memoCommands";
 import { Attachments } from "./Attachments";
 
-function Comments(props: { memo: string }) {
-  const parent = () => memoByName(props.memo);
+/** A memo's comments and the one being written: shared by the list and the box, which a phone docks at the page's
+ * foot. */
+export function createCommentThread(memoName: string) {
   const comments = resource(
-    () => props.memo,
+    () => memoName,
     async (name) => (await backend()?.listComments(name)) ?? [],
   );
   const added = signal<Memo[]>([]);
@@ -53,7 +53,6 @@ function Comments(props: { memo: string }) {
     const names = new Set(listed.map((c) => c.name));
     return [...listed, ...added().filter((c) => !names.has(c.name))];
   };
-
   const send = async () => {
     const text = draft().trim();
     const source = backend();
@@ -61,8 +60,8 @@ function Comments(props: { memo: string }) {
     sending.set(true);
     try {
       // Whoever can see the memo can see its comments.
-      const memo = parent();
-      const comment = await source.createComment(memo ?? { name: props.memo, visibility: "PRIVATE" }, text);
+      const memo = memoByName(memoName);
+      const comment = await source.createComment(memo ?? { name: memoName, visibility: "PRIVATE" }, text);
       batch(() => {
         added.update((list) => [...list, comment]);
         draft.set("");
@@ -74,26 +73,29 @@ function Comments(props: { memo: string }) {
       sending.set(false);
     }
   };
+  return { comments, all, draft, sending, send };
+}
+export type CommentThread = ReturnType<typeof createCommentThread>;
 
-  const commentFocused = signal(false);
+/** The comments, as a conversation. */
+function CommentList(props: { thread: CommentThread }) {
+  const t = props.thread;
   return (
-    <View class={all().length > 0 ? "gap-4" : "gap-2.5"}>
-      {/* With none yet, the header says so and the field below invites the first: no separate line. */}
-      <SectionHeader title={all().length > 0 ? `Comments · ${all().length}` : "Comments"} />
-      <If when={comments.state() === "errored"}>
+    <>
+      <If when={t.comments.state() === "errored"}>
         <Banner
           title="Couldn’t load comments"
-          description={describe(comments.error())}
-          action={<Button label="Retry" size="sm" variant="ghost" onPress={() => void comments.refetch()} />}
+          description={describe(t.comments.error())}
+          action={<Button label="Retry" size="sm" variant="ghost" onPress={() => void t.comments.refetch()} />}
         />
       </If>
-      <If when={comments.state() === "pending"}>
+      <If when={t.comments.state() === "pending"}>
         <View class="gap-2">
           <Skeleton class="h-3 w-2/3" />
           <Skeleton class="h-3 w-1/2" />
         </View>
       </If>
-      <Each of={all()} key={(c) => c.name}>
+      <Each of={t.all()} key={(c) => c.name}>
         {(comment, index) => {
           // The first comments cascade in; one sent later (past the wave) rises at once.
           const rise = createMotion({
@@ -102,10 +104,12 @@ function Comments(props: { memo: string }) {
           return (
             // A conversation, not a stack of boxes: who, when, then what they said, beside their avatar.
             <View class="flex-row gap-3" style={rise.style}>
-              <Avatar name={(comment().creator ?? "").replace("users/", "")} size="md" />
+              <View class="pt-0.5">
+                <Avatar name={(comment().creator ?? "").replace("users/", "")} size="md" />
+              </View>
               <View class="flex-1 gap-0.5">
                 <View class="flex-row items-baseline gap-2">
-                  <Text class="text-sm font-semibold text-foreground">{(comment().creator ?? "").replace("users/", "")}</Text>
+                  <Text class={`font-semibold text-foreground ${pointer ? "text-sm" : "text-[15px]"}`}>{(comment().creator ?? "").replace("users/", "")}</Text>
                   <Text
                     class="text-xs text-muted-foreground tabular-nums"
                     tooltip={pointer ? hint(fullTime(comment().createTime)) : undefined}
@@ -113,44 +117,75 @@ function Comments(props: { memo: string }) {
                     {relativeTime(comment().createTime, now())}
                   </Text>
                 </View>
-                <MemoContent memo={comment().name} content={comment().content} selectable readOnly />
+                <MemoContent memo={comment().name} content={comment().content} selectable readOnly comment />
               </View>
             </View>
           );
         }}
       </Each>
-      {/* One field with its send button inside, at the end of its last line, as a message box. */}
-      <View
-        style={{ borderCurve: "continuous" }}
-        class={`flex-row ${draft().includes("\n") ? "items-end" : "items-center"} gap-2 min-h-9 rounded-[18px] border bg-card py-1.5 pr-1.5 pl-3.5 transition-colors duration-120 ease-out motion-reduce:transition-none ${commentFocused() ? "border-ring/75 outline-3 outline-ring/15" : "border-card-border"}`}
-      >
-        <TextArea
-          value={draft()}
-          onChange={(value) => draft.set(value)}
-          onFocus={() => commentFocused.set(true)}
-          onBlur={() => commentFocused.set(false)}
-          // With none yet, the field itself invites the first.
-          placeholder={comments.state() === "ready" && all().length === 0 ? "No comments yet. Write the first…" : "Write a comment…"}
-          label="Comment"
-          submitBehavior={pointer ? "submit" : "newline"}
-          onSubmit={() => void send()}
-          testID="comment-input"
-          class="flex-1 max-h-40 py-0.5"
-        />
-        <IconButton
-          icon="arrow-up"
-          label="Send"
-          variant="primary"
-          size="sm"
-          loading={sending()}
-          disabled={!draft().trim()}
-          tooltip={false}
-          onPress={() => void send()}
-          // Round, concentric with the field's 18pt corner at its 6pt inset.
-          shape="round"
-          testID="comment-send"
-        />
-      </View>
+    </>
+  );
+}
+
+/** One field with its send button inside, at the end of its last line, as a message box. `bare` in a glass bar (a
+ * phone's page foot): no box of its own. */
+export function CommentBox(props: { thread: CommentThread; bare?: boolean }) {
+  const t = props.thread;
+  const focused = signal(false);
+  return (
+    <View
+      style={{ borderCurve: "continuous" }}
+      class={`flex-row ${t.draft().includes("\n") ? "items-end" : "items-center"} gap-2 ${
+        props.bare
+          ? "flex-1 min-h-11 pl-3"
+          : `min-h-9 rounded-[18px] border bg-card py-1.5 pr-1.5 pl-3.5 transition-colors duration-120 ease-out motion-reduce:transition-none ${focused() ? "border-ring/75 outline-3 outline-ring/15" : "border-card-border"}`
+      }`}
+    >
+      <TextArea
+        value={t.draft()}
+        onChange={(value) => t.draft.set(value)}
+        onFocus={() => focused.set(true)}
+        onBlur={() => focused.set(false)}
+        // With none yet, the field itself invites the first.
+        placeholder={!props.bare && t.comments.state() === "ready" && t.all().length === 0 ? "No comments yet. Write the first…" : "Write a comment…"}
+        label="Comment"
+        submitBehavior={pointer ? "submit" : "newline"}
+        onSubmit={() => void t.send()}
+        testID="comment-input"
+        class="flex-1 max-h-40 py-0.5"
+      />
+      <IconButton
+        icon="arrow-up"
+        label="Send"
+        variant="primary"
+        // In the phone's glass bar, as large as the capture bar's +, concentric with the bar's ends.
+        size={props.bare ? "md" : "sm"}
+        loading={t.sending()}
+        disabled={!t.draft().trim()}
+        tooltip={false}
+        onPress={() => void t.send()}
+        // Round, concentric with the field's 18pt corner at its 6pt inset.
+        shape="round"
+        // In glass, nothing to send is a faint glyph on a whisper of a disc, concentric with the bar as the + is.
+        class={props.bare && !t.draft().trim() && !t.sending() ? "bg-foreground/10 disabled:bg-foreground/10" : undefined}
+        testID="comment-send"
+      />
+    </View>
+  );
+}
+
+/** The comments under an open memo; given a `thread`, its box lives at the page's foot (a phone) and only the list
+ * is here. */
+function Comments(props: { memo: string; thread?: CommentThread }) {
+  const thread = props.thread ?? createCommentThread(props.memo);
+  return (
+    <View class={thread.all().length > 0 ? "gap-4" : "gap-2.5"}>
+      {/* With none yet, the header says so and the field below invites the first: no separate line. */}
+      <SectionHeader title={thread.all().length > 0 ? `Comments · ${thread.all().length}` : "Comments"} />
+      <CommentList thread={thread} />
+      <If when={!props.thread}>
+        <CommentBox thread={thread} />
+      </If>
     </View>
   );
 }
@@ -236,44 +271,67 @@ function Meta(props: { memo: Memo }) {
   const when = () => {
     const iso = props.memo.displayTime ?? props.memo.createTime;
     const time = Date.parse(iso ?? "");
-    return Number.isNaN(time) ? "" : `${dayTitle(iso)} at ${clockTime(new Date(time))}`;
+    if (Number.isNaN(time)) return "";
+    return pointer ? `${dayTitle(iso)} at ${clockTime(new Date(time))}` : shortDayTime(iso);
   };
-  // The same line as a card in the timeline: items set apart by space, not separators.
+  // The same line as a card in the timeline: clusters set apart by quiet middots, each middot kept with the cluster
+  // after it, so a line that wraps never ends on one. Text a step larger on phones, where it heads a page.
+  const meta = pointer ? "text-xs" : "text-sm";
+  const iconSize = pointer ? 12 : 14;
   return (
-    <View class="flex-row flex-wrap items-center gap-x-1.5 gap-y-1">
+    // Phones: no middots; the clusters (each led by its icon) stand apart by space, so a wrapped line reads cleanly.
+    <View class={`flex-row flex-wrap items-center gap-y-1 ${pointer ? "gap-x-1.5" : "gap-x-3"}`}>
       <If when={!isOwn(props.memo)}>
         <View class="flex-row items-center gap-1.5">
           <Avatar name={props.memo.creator.replace(/^users\//, "")} size="sm" />
-          <Text class="text-xs font-medium text-foreground">{props.memo.creator.replace(/^users\//, "")}</Text>
+          <Text class={`${meta} font-medium text-foreground`}>{props.memo.creator.replace(/^users\//, "")}</Text>
         </View>
-        <Dot />
       </If>
-      <Text class="text-xs text-muted-foreground tabular-nums" tooltip={pointer ? hint(fullTime(props.memo.displayTime ?? props.memo.createTime)) : undefined}>
-        {when()}
-      </Text>
+      <View class="flex-row items-center gap-1.5">
+        <If when={!isOwn(props.memo)}>
+          <If when={pointer}>
+            <Dot />
+          </If>
+        </If>
+        <Text class={`${meta} text-muted-foreground tabular-nums`} tooltip={pointer ? hint(fullTime(props.memo.displayTime ?? props.memo.createTime)) : undefined}>
+          {when()}
+        </Text>
+      </View>
       <If when={account()?.kind === "server"}>
-        <Dot />
-        <View class="flex-row items-center gap-1">
-          <Icon name={visibilityIcon[props.memo.visibility] ?? "lock"} size={12} tone="muted" />
-          <Text class="text-xs text-muted-foreground">{visibilityLabel[props.memo.visibility]}</Text>
+        <View class="flex-row items-center gap-1.5">
+          <If when={pointer}>
+            <Dot />
+          </If>
+          <View class="flex-row items-center gap-1">
+            <Icon name={visibilityIcon[props.memo.visibility] ?? "lock"} size={iconSize} tone="muted" />
+            <Text class={`${meta} text-muted-foreground`}>{visibilityLabel[props.memo.visibility]}</Text>
+          </View>
         </View>
       </If>
       <If when={taskProgress(props.memo.content).total > 0}>
-        <Dot />
-        <View class="flex-row items-center gap-1">
-          <Icon name="circle-check" size={12} tone={allDone() ? "primary" : "muted"} />
-          <Text class={`text-xs tabular-nums ${allDone() ? "text-primary" : "text-muted-foreground"}`}>
-            {`${taskProgress(props.memo.content).done}/${taskProgress(props.memo.content).total}`}
-          </Text>
+        <View class="flex-row items-center gap-1.5">
+          <If when={pointer}>
+            <Dot />
+          </If>
+          <View class="flex-row items-center gap-1">
+            <Icon name="circle-check" size={iconSize} tone={allDone() ? "primary" : "muted"} />
+            <Text class={`${meta} tabular-nums ${allDone() ? "text-primary" : "text-muted-foreground"}`}>
+              {`${taskProgress(props.memo.content).done}/${taskProgress(props.memo.content).total}`}
+            </Text>
+          </View>
         </View>
       </If>
       <If when={space()}>
-        <Dot />
-        <View class="flex-row items-center gap-1">
-          <If when={space()!.icon?.emoji} else={<Icon name="users-round" size={12} tone="muted" />}>
-            <Text accessibilityElementsHidden class="text-[11px] leading-none">{space()!.icon!.emoji}</Text>
+        <View class="flex-row items-center gap-1.5">
+          <If when={pointer}>
+            <Dot />
           </If>
-          <Text class="text-xs text-muted-foreground">{space()!.title}</Text>
+          <View class="flex-row items-center gap-1">
+            <If when={space()!.icon?.emoji} else={<Icon name="users-round" size={iconSize} tone="muted" />}>
+              <Text accessibilityElementsHidden class={`${pointer ? "text-[11px]" : "text-xs"} leading-none`}>{space()!.icon!.emoji}</Text>
+            </If>
+            <Text class={`${meta} text-muted-foreground`}>{space()!.title}</Text>
+          </View>
         </View>
       </If>
       <If when={props.memo.pinned}>
@@ -290,7 +348,7 @@ function Meta(props: { memo: Memo }) {
 
 
 /** One memo, whole: its time and audience above its text on a card, its files, tags and comments. */
-export function MemoDetail(props: { name: string }) {
+export function MemoDetail(props: { name: string; /** A phone's page docks the comment box at its foot. */ comments?: CommentThread }) {
   const memo = () => memoByName(props.name);
   const missing = signal<string | null>(null);
   // Opened from a link before any timeline loaded it.
@@ -328,28 +386,15 @@ export function MemoDetail(props: { name: string }) {
             when={editing()}
             else={
               <ModeFade>
-                {/* Desktop: the memo read as a page (Bear, Notes), straight on the paper, no card around it: its head (when,
-                    who can see it, where), then its words at a reading size. Phones keep it on a card. */}
-                <If
-                  when={pointer}
-                  else={
-                    <Card class="gap-4 px-5 pt-4 pb-5">
-                      <Meta memo={m()} />
-                      <MemoContent memo={m().name} content={m().content} selectable readOnly={!isOwn(m())} />
-                      <If when={(m().attachments ?? []).length > 0}>
-                        <Attachments attachments={m().attachments ?? []} />
-                      </If>
-                    </Card>
-                  }
-                >
-                  <View class="gap-5 pb-2">
+                {/* The memo read as a page (Bear, Notes), straight on the paper, no card around it: its head (when, who can
+                    see it, where), then its words (at a reading size on the desktop). */}
+                <View class={pointer ? "gap-5 pb-2" : "gap-4 pb-1"}>
                     <Meta memo={m()} />
                     <MemoContent memo={m().name} content={m().content} selectable readOnly={!isOwn(m())} reading />
                     <If when={(m().attachments ?? []).length > 0}>
                       <Attachments attachments={m().attachments ?? []} />
                     </If>
-                  </View>
-                </If>
+                </View>
               </ModeFade>
             }
           >
@@ -365,9 +410,10 @@ export function MemoDetail(props: { name: string }) {
               <Each of={extraTags(m())}>{(tag) => <Chip label={`#${tag()}`} onPress={() => openTag(tag())} />}</Each>
             </View>
           </If>
-          <If when={server() && !m().parent}>
+          {/* Docked on a phone with none yet, the box at the foot invites the first: no empty section above it. */}
+          <If when={server() && !m().parent && (!props.comments || props.comments.comments.state() !== "ready" || props.comments.all().length > 0)}>
             <Separator />
-            <Comments memo={m().name} />
+            <Comments memo={m().name} thread={props.comments} />
           </If>
         </View>
       )}

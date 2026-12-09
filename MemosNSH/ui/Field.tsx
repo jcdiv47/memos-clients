@@ -52,7 +52,7 @@ export function Field(props: {
         accessibilityLabel={props.label}
         accessibilityState={{ invalid: !!props.error, disabled: !!props.disabled }}
         accessibilityDescribedBy={message() ? line() ?? null : null}
-        class={`rounded-(--radius) border ${pointer ? "bg-field" : "bg-card"} text-foreground placeholder:text-faint ${inputBox} ${transition.wash} ${
+        class={`rounded-(--radius) border ${pointer ? "bg-field" : "bg-card"} text-foreground ${pointer ? "placeholder:text-faint" : "placeholder:text-muted-foreground"} ${inputBox} ${transition.wash} ${
           props.error ? "border-destructive" : "border-input focus:border-ring/75 focus:outline-3 focus:outline-ring/15"
         } ${props.disabled ? "opacity-60" : ""}`}
       />
@@ -87,8 +87,9 @@ function ClearButton(props: { onPress: () => void }) {
       <BaseButton
         accessibilityLabel="Clear search"
         onPress={props.onPress}
-        hitSlop={8}
-        class="size-5 items-center justify-center rounded-full bg-faint/30 hover:bg-faint/45 active:bg-faint/60 active:scale-90 motion-reduce:active:scale-100 transition duration-120 ease-out motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-ring"
+        // A small mark with a finger's 44 points around it.
+        hitSlop={12}
+        class={`size-5 items-center justify-center rounded-full ${pointer ? "bg-faint/30" : "bg-foreground/15"} hover:bg-faint/45 active:bg-faint/60 active:scale-90 motion-reduce:active:scale-100 transition duration-120 ease-out motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-ring`}
       >
         <Icon name="x" size={12} tone="default" class="opacity-75" />
       </BaseButton>
@@ -115,20 +116,28 @@ export function SearchField(props: {
 }) {
   const large = () => props.size === "lg";
   const focused = signal(false);
+  let input: InputRef | undefined;
   return (
     <View
       // A page's field (`lg`) is a card-white field with an edge that turns to the focus color as it takes the keys.
-      class={`flex-row items-center gap-2 rounded-(--radius) ${props.bare ? "" : large() ? `border bg-card ${transition.wash} ${focused() ? "border-ring/75 outline-3 outline-ring/15" : "border-input"}` : "bg-well"} ${large() ? (pointer ? "min-h-9 px-3" : "min-h-11 px-3") : pointer ? "min-h-8 px-2.5" : "min-h-10 px-3"} ${props.class ?? ""}`}
+      class={`flex-row items-center gap-2 rounded-(--radius) ${props.bare ? "" : large() ? `border bg-card ${transition.wash} ${focused() ? "border-ring/75 outline-3 outline-ring/15" : "border-input"}` : "bg-well"} ${large() ? (pointer ? "min-h-9 px-3" : "min-h-11 px-3") : pointer ? "min-h-8 px-2.5" : props.bare ? "min-h-10 px-3" : "min-h-10 px-3"} ${props.class ?? ""}`}
       style={{ borderCurve: "continuous" }}
     >
       <Icon name="search" size={large() || !pointer ? 16 : 14} tone="muted" />
       <Input
-        ref={props.ref}
+        ref={(node) => {
+          input = node;
+          props.ref?.(node);
+        }}
         value={props.value}
         onChange={({ value }) => props.onChange(value)}
-        onSubmit={() => props.onSubmit?.()}
+        onSubmit={() => {
+          // The keyboard's Search key puts the keyboard away, as iOS's search does: the results are there.
+          if (!pointer) input?.blur();
+          props.onSubmit?.();
+        }}
         placeholder={props.placeholder}
-        returnKeyType="done"
+        returnKeyType="search"
         submitBehavior="submit"
         autoCapitalize="none"
         autoCorrect={false}
@@ -137,7 +146,7 @@ export function SearchField(props: {
         onBlur={() => focused.set(false)}
         accessibilityLabel={props.label}
         testID={props.testID}
-        class={`flex-1 bg-transparent text-foreground placeholder:text-faint ${pointer ? (large() ? "text-[15px]" : "text-sm") : "text-base"}`}
+        class={`flex-1 bg-transparent text-foreground ${pointer ? "placeholder:text-faint" : "placeholder:text-muted-foreground"} ${pointer ? (large() ? "text-[15px]" : "text-sm") : "text-base"}`}
       />
       <If when={props.value}>
         <ClearButton onPress={() => props.onChange("")} />
@@ -167,6 +176,8 @@ export function TextArea(props: {
   maxHeight?: number;
   /** What the user pasted: its text still goes in; pictures and files are the caller's (`files`). */
   onPaste?: (e: PasteEvent) => void;
+  /** `reading`: the size a phone reads memos at (17pt), so writing one looks as reading it does. */
+  textSize?: "reading";
   /** Layout only: flex, min and max heights. */
   class?: string;
 }) {
@@ -189,7 +200,7 @@ export function TextArea(props: {
       testID={props.testID}
       scrollbar={props.maxHeight !== undefined}
       style={props.maxHeight !== undefined ? { maxHeight: props.maxHeight } : undefined}
-      class={`leading-relaxed text-foreground placeholder:text-faint ${pointer ? "text-sm" : "text-base"} ${
+      class={`${props.textSize === "reading" && !pointer ? "leading-[1.55]" : "leading-relaxed"} text-foreground ${pointer ? "placeholder:text-faint" : "placeholder:text-muted-foreground"} ${pointer ? "text-sm" : props.textSize === "reading" ? "text-[17px]" : "text-base"} ${
         field()
           ? `rounded-(--radius) border border-input bg-card px-3 py-2 focus:border-ring ${transition.wash}`
           : "bg-transparent px-1"
