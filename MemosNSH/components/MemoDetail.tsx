@@ -36,6 +36,8 @@ import { visibilityIcon, visibilityLabel } from "./visibility";
 import { isOwn, MemoContent } from "./MemoContent";
 import { type MemoCommand, memoCommands, MemoMenuItems } from "./memoCommands";
 import { Attachments } from "./Attachments";
+import { ReactionSummary } from "./Reactions";
+import { MemoLinkList } from "./MemoLinks";
 
 /** A memo's comments and the one being written: shared by the list and the box, which a phone docks at the page's
  * foot. */
@@ -410,6 +412,11 @@ export function MemoDetail(props: { name: string; /** A phone's page docks the c
               <Each of={extraTags(m())}>{(tag) => <Chip label={`#${tag()}`} onPress={() => openTag(tag())} />}</Each>
             </View>
           </If>
+          {/* Reactions on a server's memo: each toggles the user's own; the smile adds another. */}
+          <If when={server() && !m().parent}>
+            <ReactionSummary memo={m()} interactive />
+          </If>
+          <MemoLinkList memo={m()} />
           {/* Docked on a phone with none yet, the box at the foot invites the first: no empty section above it. */}
           <If when={server() && !m().parent && (!props.comments || props.comments.comments.state() !== "ready" || props.comments.all().length > 0)}>
             <Separator />

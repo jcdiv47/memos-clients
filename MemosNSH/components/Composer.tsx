@@ -1,13 +1,14 @@
 // Writing a memo: a growing Markdown editor, who can see it, and Save (⌘↩ / Ctrl+Enter). Inline on top of the desktop
 // timeline, on its own page on phones, and where a memo is open on the desktop when editing.
 
-import { batch, cleanup, effect, type InputRef, keyboardFrame, keymap, signal, Storage, Text, untracked, View } from "nsh";
+import { batch, cleanup, effect, type InputRef, keyboardFrame, keymap, Scroll, signal, Storage, Text, untracked, View } from "nsh";
 import type { Memo, Visibility } from "../api/types";
-import { createMemo, describe, setAttachments, updateMemo } from "../store/memos";
+import { areTagsLoaded, createMemo, describe, refreshTags, setAttachments, tags, updateMemo } from "../store/memos";
 import { AttachButton, createUploads, fromFile, UploadTray } from "./Uploads";
 import { account, accountKey } from "../store/session";
 import { defaultVisibility } from "../store/settings";
-import { Badge, Button, GlassBar, glideNextLayout, haptics, Icon, IconButton, pointer, Select, type SelectOption, TextArea, toastError } from "../ui";
+import { takeComposeText } from "../nav";
+import { Badge, Button, Chip, GlassBar, glideNextLayout, haptics, Icon, IconButton, pointer, Select, type SelectOption, TextArea, toastError } from "../ui";
 import { selectedSpace, spaceByName, spaceLabel, spaces } from "../store/spaces";
 
 /** The Space picker's value for a memo in none. */
@@ -99,6 +100,9 @@ export function Composer(props: ComposerProps) {
     let first = true;
     effect(() => {
       props.focusRequest?.();
+      // A link's text (`memos://new?text=`) starts the memo, in place of what was there.
+      const text = takeComposeText();
+      if (text) untracked(() => draft.set(text));
       if (first) {
         first = false;
         return;
@@ -106,6 +110,27 @@ export function Composer(props: ComposerProps) {
       input?.focus();
     });
   }
+
+  // The tag being typed at the end of the text (`#wo`): the user's tags it could become, most used first.
+  const tagQuery = () => /(?:^|\s)#([\p{L}\p{N}_/-]*)$/u.exec(draft())?.[1];
+  const tagSuggestions = () => {
+    const query = tagQuery();
+    if (query === undefined) return [];
+    const lower = query.toLowerCase();
+    return tags()
+      .map((t) => t.tag)
+      .filter((tag) => tag.toLowerCase().startsWith(lower) && tag !== query)
+      .slice(0, 6);
+  };
+  /** Completes the tag being typed, with a space after it to go on writing. */
+  const completeTag = (tag: string) => {
+    haptics.selection();
+    const text = untracked(draft).replace(/#([\p{L}\p{N}_/-]*)$/u, `#${tag} `);
+    draft.set(text);
+    keepDraft(text);
+    input?.focus();
+  };
+  if (!untracked(areTagsLoaded)) void refreshTags();
 
   // A memo of only files is a memo too.
   const empty = () => !draft().trim() && uploads.attachments().length === 0;
@@ -389,6 +414,14 @@ export function Composer(props: ComposerProps) {
         class={inline ? `-mx-1 ${focused() || !empty() ? "min-h-9" : "min-h-7"} max-h-80` : props.maxHeight ? "min-h-24" : `flex-1 min-h-40 ${floatingBar ? "-mx-1" : ""}`}
       />
       <UploadTray uploads={uploads} />
+      <If when={tagSuggestions().length > 0}>
+        {/* The tags the one being typed could be, a tap from completing it. */}
+        <Scroll horizontal scrollbar={false} class="grow-0" contentClass="flex-row items-center gap-1.5 py-1" keyboardShouldPersistTaps="always">
+          <Each of={tagSuggestions()} key={(t) => t}>
+            {(tag) => <Chip label={`#${tag()}`} size={floatingBar ? "md" : "sm"} onPress={() => completeTag(tag())} testID={`tag-suggestion-${tag()}`} />}
+          </Each>
+        </Scroll>
+      </If>
       {/* Phones: the composer's controls float over the page in Liquid Glass, above the keyboard. */}
       {floatingBar ? (
         // The tools hug each other in one capsule; putting the keyboard away is a button of its own at the far edge.

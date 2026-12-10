@@ -20,10 +20,15 @@ export const SearchHighlight = context<string>("");
 /** Code, link targets, bare URLs and tags: where a search's mark would change what the Markdown means. */
 const PROTECTED = /(```[\s\S]*?```|`[^`\n]*`|\]\([^)]*\)|https?:\/\/\S+|#[^\s#]+)/;
 
-/** `markdown` with each case-insensitive occurrence of `query` marked (`<mark>`, drawn in the theme's `highlight`),
+/** `markdown` with each case-insensitive occurrence of each word of `query` marked (`<mark>`, drawn in the theme's `highlight`),
  * outside code, link targets, URLs and tags. */
 export function markMatches(markdown: string, query: string): string {
-  const needle = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  // Each word on its own, as search matches them.
+  const needle = query
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join("|");
   if (!needle) return markdown;
   const find = new RegExp(needle, "gi");
   return markdown

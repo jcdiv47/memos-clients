@@ -14,6 +14,11 @@ export type Destination =
   | { kind: "search" }
   | { kind: "settings" }
   | { kind: "gallery" }
+  | { kind: "inbox" }
+  | { kind: "library" }
+  | { kind: "attachments" }
+  /** The memos written on a local day (`YYYY-MM-DD`), from the Library's heatmap. */
+  | { kind: "day"; day: string }
   /** One memo on a page of its own (a `memos://memo/…` link, which may name a memo no timeline shows). */
   | { kind: "memo"; memo: string };
 
@@ -27,7 +32,11 @@ export type Route =
   | { name: "memo"; memo: string }
   | { name: "compose"; edit?: string }
   | { name: "settings" }
-  | { name: "gallery" };
+  | { name: "gallery" }
+  | { name: "inbox" }
+  | { name: "library" }
+  | { name: "attachments" }
+  | { name: "day"; day: string };
 
 /** The phone's navigation stack. */
 export const nav = createNavStack<Route>([{ name: "home" }]);
@@ -68,6 +77,7 @@ function sameDestination(a: Destination, b: Destination): boolean {
   if (a.kind !== b.kind) return false;
   if (a.kind === "tag") return a.tag === (b as { tag: string }).tag;
   if (a.kind === "memo") return a.memo === (b as { memo: string }).memo;
+  if (a.kind === "day") return a.day === (b as { day: string }).day;
   return true;
 }
 
@@ -95,7 +105,13 @@ export function go(to: Destination) {
     case "archive":
     case "settings":
     case "gallery":
+    case "inbox":
+    case "library":
+    case "attachments":
       nav.push({ name: to.kind });
+      return;
+    case "day":
+      nav.push({ name: "day", day: to.day });
       return;
     case "search":
       nav.push({ name: "search" });
@@ -172,12 +188,22 @@ export function finishClosingMemo() {
 /** Shows the memos of a tag. */
 export const openTag = (tag: string) => go({ kind: "tag", tag });
 
-/** Starts a new memo: the inline composer (desktop) or the compose sheet (phone), on phones with `text` to start
- * from (a tag's page starts it with the tag). */
+/** Text a link asked the desktop's inline composer to start with (`memos://new?text=`), taken by the composer. */
+const composeText = signal<string | null>(null);
+/** Takes the text a link asked a new memo to start with, once. */
+export function takeComposeText(): string | null {
+  const text = untracked(composeText);
+  if (text !== null) composeText.set(null);
+  return text;
+}
+
+/** Starts a new memo: the inline composer (desktop) or the compose sheet (phone), with `text` to start from (a tag's
+ * page starts it with the tag; a `memos://new?text=` link with its text). */
 export function compose(text?: string) {
   if (pointer) {
     batch(() => {
       if (untracked(destination).kind !== "home") destinationSignal.set({ kind: "home" });
+      if (text) composeText.set(text);
       composeRequests.update((n) => n + 1);
     });
   } else {

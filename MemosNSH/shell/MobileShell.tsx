@@ -1,23 +1,28 @@
 // The phone: a navigation stack with the system's header and back gesture, and the floating capture bar over the
 // timeline.
 
-import { computed, createMotion, effect, type JSX, keyboardFrame, safeArea, Scroll, signal, Text, untracked, View } from "nsh";
+import { computed, createMotion, effect, type JSX, keyboardFrame, safeArea, Scroll, signal, Text, untracked, View, type ViewRef } from "nsh";
 import { NavPage, NavStack } from "nsh/base";
 import type { MenuItem as DesktopMenuItem } from "nsh/desktop";
 import { Composer } from "../components/Composer";
 import { SearchHighlight } from "../components/MemoContent";
 import { CommentBox, createCommentThread, MemoDetail } from "../components/MemoDetail";
 import { account } from "../store/session";
-import { headerMenuItems, memoCommands, MemoMenuItems } from "../components/memoCommands";
+import { headerMenuItems, memoCommands, MemoMenuItems, shareMemo } from "../components/memoCommands";
 import type { Memo } from "../api/types";
 import { SettingsContent } from "../components/SettingsContent";
 import { TagList } from "../components/TagList";
 import { Timeline } from "../components/Timeline";
 import { GalleryContent } from "../pages/Gallery";
+import { InboxContent } from "../components/Inbox";
+import { AttachmentsContent, dayName, LibraryContent } from "../components/Library";
+import { FILTERS } from "../lib/filters";
+import type { MemoFilter } from "../api/types";
+import { refreshInbox, unreadCount } from "../store/inbox";
 import { closeComposeSheet, compose, composeSheet, editMemo, go, nav, openTag, type Route, search } from "../nav";
 import { archiveFeed, areTagsLoaded, feedFor, homeFeed, memoByName, refreshTags, scoped, tags } from "../store/memos";
 import { selectedSpace, selectSpace, spaceByName, spaceLabel, spaces } from "../store/spaces";
-import { Button, Card, duration, Empty, PageSheet, Pill, GlassBar, haptics, IconButton, Menu, MenuItem, MenuLabel, MenuSeparator, SearchField } from "../ui";
+import { Button, Card, duration, Empty, Icon, PageSheet, Pill, GlassBar, haptics, IconButton, Menu, MenuItem, MenuLabel, MenuSeparator, SearchField } from "../ui";
 
 /** The system header in the app's paper, title and buttons in its ink and tint, in both appearances. */
 const header = { headerClass: "bg-background text-foreground tint-primary", headerShadowVisible: false } as const;
@@ -126,6 +131,10 @@ function homeMenu(): DesktopMenuItem[] {
       label: "",
       inline: true,
       submenu: [
+        ...(account()?.kind === "server"
+          ? [{ label: unreadCount() > 0 ? `Inbox (${unreadCount()})` : "Inbox", symbol: "bell", onSelect: () => go({ kind: "inbox" }) }]
+          : []),
+        { label: "Library", symbol: "books.vertical", onSelect: () => go({ kind: "library" }) },
         { label: "Tags", symbol: "number", onSelect: () => nav.push({ name: "tags" }) },
         { label: "Archive", symbol: "archivebox", onSelect: () => go({ kind: "archive" }) },
         ...spaceItems,
@@ -183,13 +192,32 @@ function HomePage() {
       // header of the other phones.
       ios={{
         headerRightItems: [
-          // Search lives at the foot, beside New memo (Notes): the header keeps the menu.
+          // Search lives at the foot, beside New memo (Notes): the header keeps the menu, and the Inbox's bell beside
+          // it on a server (a dot on the bell while something is unread, as Mail's badge).
           { key: "home-more", symbol: "ellipsis", label: "More", menu: homeMenu() },
+          ...(account()?.kind === "server"
+            ? [
+                {
+                  key: "home-inbox",
+                  symbol: unreadCount() > 0 ? "bell.badge" : "bell",
+                  label: unreadCount() > 0 ? `Inbox, ${unreadCount()} unread` : "Inbox",
+                  onPress: () => go({ kind: "inbox" }),
+                },
+              ]
+            : []),
         ],
       }}
       headerRight={
         <View class="flex-row items-center">
           <IconButton icon="search" label="Search" onPress={() => search()} testID="open-search" />
+          <If when={account()?.kind === "server"}>
+            <IconButton
+              icon="bell"
+              label={unreadCount() > 0 ? `Inbox, ${unreadCount()} unread` : "Inbox"}
+              onPress={() => go({ kind: "inbox" })}
+              testID="open-inbox"
+            />
+          </If>
           <Menu trigger={<IconButton icon="ellipsis" label="More" hasPopup testID="home-more" />}>
             <If when={spaces().length > 0}>
               <MenuLabel label="Spaces" />
@@ -204,6 +232,7 @@ function HomePage() {
               ))}
               <MenuSeparator />
             </If>
+            <MenuItem label="Library" icon="library" onSelect={() => go({ kind: "library" })} testID="open-library" />
             <MenuItem label="Tags" icon="tag" onSelect={() => nav.push({ name: "tags" })} testID="open-tags" />
             <MenuItem label="Archive" icon="archive" onSelect={() => go({ kind: "archive" })} testID="open-archive" />
             <MenuSeparator />
@@ -308,16 +337,42 @@ function SearchPage(props: { query?: string }) {
     const timer = setTimeout(() => settled.set(value), 250);
     return () => clearTimeout(timer);
   });
-  const feed = computed(() => feedFor(scoped({ state: "NORMAL", text: settled() })));
+  // Quick filters (Open tasks, This week, Files…), alone or with words.
+  const filters = signal<MemoFilter[]>([]);
+  const toggleFilter = (id: MemoFilter) => {
+    haptics.selection();
+    filters.update((list) => (list.includes(id) ? list.filter((f) => f !== id) : [...list, id]));
+  };
+  const feed = computed(() => feedFor(scoped({ state: "NORMAL", text: settled(), filters: filters() })));
+  const filterLabel = () =>
+    filters()
+      .map((id) => FILTERS.find((f) => f.id === id)?.label ?? id)
+      .join(", ");
   // iOS 26's search: the field floats at the foot in Liquid Glass, over the results and above the keyboard.
   const bottom = () => Math.max(safeArea().bottom, keyboardFrame().height);
   return (
     <NavPage {...header} title="Search">
       <View class="flex-1 bg-background">
+        {/* The quick filters, a row of pills under the header: each narrows the results, alone or with words. A tap
+            toggles one at once, with the keyboard up too (it would otherwise only put the keyboard away). */}
+        <Scroll horizontal scrollbar={false} class="grow-0" contentClass="flex-row gap-2 px-4 pt-1 pb-2" keyboardShouldPersistTaps="handled">
+          <Each of={FILTERS} key={(f) => f.id}>
+            {(filter) => (
+              <Pill
+                label={filter().label}
+                leading={<Icon name={filter().icon} size={14} tone={filters().includes(filter().id) ? "onSolid" : "muted"} />}
+                selected={filters().includes(filter().id)}
+                onPress={() => toggleFilter(filter().id)}
+                testID={`filter-${filter().id}`}
+              />
+            )}
+          </Each>
+        </Scroll>
         {() => {
           const query = settled().trim();
+          const filtered = filters().length > 0;
           // Centered in the room the keyboard and the floating field leave, so neither covers it.
-          if (!query)
+          if (!query && !filtered)
             return (
               // Scrolls (a small phone, a large text size) and a drag puts the keyboard away.
               <Scroll class="flex-1" contentClass="grow" keyboardDismissMode="on-drag" contentStyle={{ paddingBottom: bottom() + SEARCH_CLEARANCE - 24 }}>
@@ -350,11 +405,17 @@ function SearchPage(props: { query?: string }) {
                 header={
                   <If when={count() > 0}>
                     <Text class="px-1 text-sm text-muted-foreground tabular-nums">
-                      {`${count()}${feed().hasMore() ? "+" : ""} ${count() === 1 ? "memo contains" : "memos contain"} “${query}”`}
+                      {query
+                        ? `${count()}${feed().hasMore() ? "+" : ""} ${count() === 1 ? "memo contains" : "memos contain"} “${query}”${filtered ? ` · ${filterLabel()}` : ""}`
+                        : `${count()}${feed().hasMore() ? "+" : ""} ${count() === 1 ? "memo" : "memos"} · ${filterLabel()}`}
                     </Text>
                   </If>
                 }
-                empty={{ icon: "search", title: "No matches", description: `Nothing you wrote contains “${query}”.` }}
+                empty={{
+                  icon: "search",
+                  title: "No matches",
+                  description: query ? `Nothing you wrote contains “${query}”${filtered ? ` with these filters` : ""}.` : "No memo answers these filters.",
+                }}
                 testID="search-results"
               />
             </SearchHighlight.Provider>
@@ -392,6 +453,9 @@ function MemoPage(props: { memo: string }) {
   const thread = createCommentThread(props.memo);
   // A server's memo (not a comment) takes comments.
   const docked = () => account()?.kind === "server" && !!memo() && !memo()!.parent;
+  // What the memo shares: its web address on a server, its text on the device.
+  const sharable = () => !!memo() && memoCommands(memo()!).some((c) => c.id === "share");
+  let shareAnchor: ViewRef | undefined;
   const bottom = () => Math.max(safeArea().bottom, keyboardFrame().height);
   return (
     <NavPage
@@ -426,18 +490,28 @@ function MemoPage(props: { memo: string }) {
         <Scroll
           class="flex-1"
           contentClass="px-4 pt-4"
-          contentStyle={{ paddingBottom: docked() ? COMMENT_CLEARANCE + bottom() : safeArea().bottom + 16 }}
+          contentStyle={{ paddingBottom: sharable() || docked() ? COMMENT_CLEARANCE + bottom() : safeArea().bottom + 16 }}
           keyboardDismissMode="interactive"
         >
           <MemoDetail name={props.memo} comments={docked() ? thread : undefined} />
         </Scroll>
         <TopEdge />
-        {/* The comment box at the foot, in Liquid Glass over the scroll edge, riding the keyboard (Messages). */}
-        <If when={docked()}>
+        {/* The comment box at the foot, in Liquid Glass over the scroll edge, riding the keyboard (Messages), and Share
+            beside it in a glass circle of the bar's height (the SwiftUI app's foot). On the device, Share alone. */}
+        <If when={docked() || sharable()}>
           <View class={`absolute right-0 bottom-0 left-0 px-4 pt-10 ${scrollEdge}`} style={{ paddingBottom: bottom() + 12, pointerEvents: "box-none" }}>
-            <GlassBar shape="pill">
-              <CommentBox thread={thread} bare />
-            </GlassBar>
+            <View class="flex-row items-center justify-end gap-2" style={{ pointerEvents: "box-none" }}>
+              <If when={docked()}>
+                <GlassBar shape="pill" class="flex-1">
+                  <CommentBox thread={thread} bare />
+                </GlassBar>
+              </If>
+              <If when={sharable()}>
+                <View ref={shareAnchor}>
+                  <IconButton icon="share" label="Share" variant="glass" shape="round" size="lg" onPress={() => void shareMemo(memo()!, shareAnchor)} testID="memo-page-share" />
+                </View>
+              </If>
+            </View>
           </View>
         </If>
       </View>
@@ -466,8 +540,22 @@ const groupedHeader = { headerClass: "bg-paper-2 text-foreground tint-primary", 
 const largePlace = (bg: "bg-background" | "bg-paper-2") =>
   ({ headerClass: `${bg} text-foreground tint-primary`, headerShadowVisible: false, headerLargeTitle: true, headerTransparent: true, headerBackgroundOnScroll: true }) as const;
 
-function ScrollPage(props: { title: string; grouped?: boolean; large?: boolean; children: JSX.Element }) {
+function ScrollPage(props: {
+  title: string;
+  grouped?: boolean;
+  large?: boolean;
+  /** Pull to refresh: what reads the page's content again. */
+  onRefresh?: () => Promise<void>;
+  children: JSX.Element;
+}) {
   const collapsed = signal(false);
+  const refreshing = signal(false);
+  const refresh = props.onRefresh
+    ? () => {
+        refreshing.set(true);
+        void props.onRefresh!().finally(() => refreshing.set(false));
+      }
+    : undefined;
   return (
     <NavPage {...(props.large ? largePlace(props.grouped ? "bg-paper-2" : "bg-background") : props.grouped ? groupedHeader : header)} title={props.title}>
       <View class={`flex-1 ${props.grouped ? "bg-paper-2" : "bg-background"}`}>
@@ -475,6 +563,8 @@ function ScrollPage(props: { title: string; grouped?: boolean; large?: boolean; 
           class="flex-1"
           contentClass="px-4 pt-4 pb-[env(safe-area-inset-bottom)]"
           onScroll={props.large ? (e) => collapsed.set(e.offset.y > LARGE_TITLE_COLLAPSE) : undefined}
+          refreshing={refresh ? refreshing() : undefined}
+          onRefresh={refresh}
         >
           {props.children}
         </Scroll>
@@ -530,6 +620,32 @@ function page(route: Route): JSX.Element {
         <ScrollPage title="Settings" grouped large>
           <SettingsContent />
         </ScrollPage>
+      );
+    case "inbox":
+      return (
+        <ScrollPage title="Inbox" grouped large onRefresh={refreshInbox}>
+          <InboxContent />
+        </ScrollPage>
+      );
+    case "library":
+      return (
+        <ScrollPage title="Library" grouped large>
+          <LibraryContent />
+        </ScrollPage>
+      );
+    case "attachments":
+      return (
+        <ScrollPage title="Files">
+          <AttachmentsContent />
+        </ScrollPage>
+      );
+    case "day":
+      return (
+        <FeedPage
+          title={dayName(route.day)}
+          feed={untracked(() => feedFor(scoped({ state: "NORMAL", day: route.day })))}
+          empty={{ icon: "calendar", title: "Nothing written that day" }}
+        />
       );
     case "gallery":
       return (

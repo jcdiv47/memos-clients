@@ -29,6 +29,9 @@ import { selectedSpace, spaceByName, spaceLabel } from "../store/spaces";
 import { Button, Chip, Empty, GlassBar, IconButton, SearchField } from "../ui";
 import { MemoPageContent, MemoSheet, type SheetDepth } from "./MemoSheet";
 import { Sidebar } from "./Sidebar";
+import { InboxContent } from "../components/Inbox";
+import { AttachmentsContent, dayName, LibraryContent } from "../components/Library";
+import { refreshInbox } from "../store/inbox";
 
 function refreshButton(feed: () => Feed) {
   return (
@@ -243,6 +246,24 @@ function SettingsPage() {
   );
 }
 
+/** A page of content in the reading column, under a floating header: Inbox, Library, Files. */
+function ContentPage(props: { title: string; children: JSX.Element; toolbar?: JSX.Element }) {
+  const scrolled = signal(false);
+  return (
+    <View class="flex-1">
+      <Scroll
+        class="flex-1"
+        contentClass="items-center px-6 pb-6"
+        contentStyle={{ paddingTop: PAGE_CONTENT_TOP }}
+        onScroll={(e) => scrolled.set(e.offset.y > 1)}
+      >
+        <View class={`w-full ${READABLE}`}>{props.children}</View>
+      </Scroll>
+      <PageHeader floating scrolled={scrolled()} title={props.title} toolbar={props.toolbar} />
+    </View>
+  );
+}
+
 /** A memo on a page of its own (opened from a link): back to where the user was. */
 function MemoPage(props: { memo: string }) {
   keymap.bind("escape", leaveMemoPage, { when: "notEditing" });
@@ -254,7 +275,7 @@ function Main() {
   // A new destination or a new Space builds the page again: its list starts at the top, with its entrance.
   const key = computed(() => {
     const d = destination();
-    const where = d.kind === "tag" ? `tag:${d.tag}` : d.kind === "memo" ? `memo:${d.memo}` : d.kind;
+    const where = d.kind === "tag" ? `tag:${d.tag}` : d.kind === "memo" ? `memo:${d.memo}` : d.kind === "day" ? `day:${d.day}` : d.kind;
     return `${where}|${selectedSpace() ?? ""}`;
   });
   // The column's size, for the open memo's page; the scrim it casts over the timeline.
@@ -304,6 +325,40 @@ function Main() {
             );
           case "search":
             return <SearchPage />;
+          case "inbox":
+            return (
+              <ContentPage
+                title="Inbox"
+                toolbar={
+                  <GlassBar shape="capsule">
+                    <IconButton icon="refresh-cw" label="Refresh" shortcut={keymap.label("mod+r")} onPress={() => void refreshInbox()} />
+                  </GlassBar>
+                }
+              >
+                <InboxContent />
+              </ContentPage>
+            );
+          case "library":
+            return (
+              <ContentPage title="Library">
+                <LibraryContent />
+              </ContentPage>
+            );
+          case "attachments":
+            return (
+              <ContentPage title="Files">
+                <AttachmentsContent />
+              </ContentPage>
+            );
+          case "day":
+            return (
+              <TimelinePage
+                title={dayName(d.day)}
+                readOnly
+                feed={() => feedFor(scoped({ state: "NORMAL", day: d.day }))}
+                empty={{ icon: "calendar", title: "Nothing written that day" }}
+              />
+            );
           case "settings":
             return <SettingsPage />;
           case "gallery":
@@ -368,6 +423,8 @@ function setApplicationMenu() {
         { label: "Memos", shortcut: "mod+1", onSelect: () => go({ kind: "home" }) },
         { label: "Search", shortcut: "mod+2", onSelect: () => search() },
         { label: "Archive", shortcut: "mod+3", onSelect: () => go({ kind: "archive" }) },
+        { label: "Inbox", shortcut: "mod+4", onSelect: () => go({ kind: "inbox" }) },
+        { label: "Library", shortcut: "mod+5", onSelect: () => go({ kind: "library" }) },
         { type: "separator" },
         { label: "Refresh", shortcut: "mod+r", onSelect: () => void currentFeed()?.refresh() },
         { label: "Toggle Sidebar", shortcut: "ctrl+mod+s", onSelect: toggleSidebar },

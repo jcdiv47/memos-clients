@@ -45,6 +45,8 @@ export interface MemoProperty {
 export interface Attachment {
   /** `attachments/{uid}`. */
   name: string;
+  /** The memo it belongs to (`memos/{uid}`), when it is attached to one (the Library's list). */
+  memo?: string;
   filename: string;
   type: string;
   size?: string | number;
@@ -101,6 +103,23 @@ export interface InstanceProfile {
 /** Which API a server speaks: Memos 26.x serves `memos.api`, 0.31 serves `memos.api.v1`. */
 export type Dialect = "current" | "v1";
 
+/** A quick filter of search (and the Library's day): what kind of memos to keep. */
+export type MemoFilter = "openTasks" | "tasks" | "links" | "code" | "files" | "pinned" | "week";
+
+/** Something that happened to the user (Memos' Inbox). */
+export interface UserNotification {
+  /** `users/{user}/notifications/{id}`. */
+  name: string;
+  sender?: string;
+  senderUser?: User;
+  type: "MEMO_COMMENT" | "MEMO_MENTION" | "SPACE_INVITATION" | string;
+  status?: "UNREAD" | "ARCHIVED" | string;
+  createTime?: string;
+  memoComment?: { memo?: string; relatedMemo?: string; memoSnippet?: string; relatedMemoSnippet?: string };
+  memoMention?: { memo?: string; relatedMemo?: string; memoSnippet?: string; relatedMemoSnippet?: string };
+  spaceInvitation?: { spaceInvitation?: string; space?: Space; role?: string; state?: "PENDING" | "ACCEPTED" | string };
+}
+
 /** The app's question to a timeline: which memos, in which order. */
 export interface MemoQuery {
   state: MemoState;
@@ -110,6 +129,10 @@ export interface MemoQuery {
   tag?: string;
   /** Memos whose content contains this text, ignoring case. */
   text?: string;
+  /** Kinds of memos to keep (all of them). */
+  filters?: MemoFilter[];
+  /** Memos written on this local day (`YYYY-MM-DD`). */
+  day?: string;
 }
 
 export interface MemoPage {
@@ -119,7 +142,7 @@ export interface MemoPage {
 }
 
 /** What an edit of a memo changes. */
-export type MemoPatch = Partial<Pick<Memo, "content" | "visibility" | "pinned" | "state">>;
+export type MemoPatch = Partial<Pick<Memo, "content" | "visibility" | "pinned" | "state" | "space">>;
 
 /** The fields a new memo starts with. */
 export interface NewMemo {

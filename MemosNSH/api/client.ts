@@ -38,10 +38,14 @@ function toV1Request(method: string, body: Record<string, unknown>): Record<stri
     }
   };
   switch (method) {
+    case "MemoService/UpsertMemoReaction":
+      // 0.31's reaction names the memo it is on.
+      if (json.reaction && typeof json.reaction === "object") json.reaction = { ...(json.reaction as object), contentId: json.parent };
+      rename("parent", "name");
+      break;
     case "MemoService/CreateMemoComment":
     case "MemoService/ListMemoComments":
     case "MemoService/ListMemoReactions":
-    case "MemoService/UpsertMemoReaction":
     case "MemoService/ListMemoRelations":
     case "MemoService/ListMemoAttachments":
       rename("parent", "name");

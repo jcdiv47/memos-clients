@@ -66,6 +66,14 @@ import userRound from "../assets/icons/user-round.svg";
 import usersRound from "../assets/icons/users-round.svg";
 import users from "../assets/icons/users.svg";
 import x from "../assets/icons/x.svg";
+import bell from "../assets/icons/bell.svg";
+import code from "../assets/icons/code.svg";
+import smilePlus from "../assets/icons/smile-plus.svg";
+import eyeOff from "../assets/icons/eye-off.svg";
+import library from "../assets/icons/library.svg";
+import share from "../assets/icons/share.svg";
+import flame from "../assets/icons/flame.svg";
+import arrowUpRight from "../assets/icons/arrow-up-right.svg";
 
 export const icons = {
   "archive-restore": archiveRestore,
@@ -133,6 +141,14 @@ export const icons = {
   "users-round": usersRound,
   "users": users,
   "x": x,
+  "bell": bell,
+  "code": code,
+  "smile-plus": smilePlus,
+  "eye-off": eyeOff,
+  "library": library,
+  "share": share,
+  "flame": flame,
+  "arrow-up-right": arrowUpRight,
 } as const;
 
 export type IconName = keyof typeof icons;

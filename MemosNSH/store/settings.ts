@@ -1,7 +1,8 @@
 // The user's preferences, kept on the device.
 
-import { setColorScheme, signal, Storage } from "nsh";
+import { setColorScheme, signal, Storage, untracked } from "nsh";
 import type { Visibility } from "../api/types";
+import { backend } from "./session";
 
 export type Appearance = "system" | "light" | "dark";
 
@@ -47,7 +48,16 @@ export const setAppearance = (value: Appearance) => update({ appearance: value }
 
 /** Who can read a new memo unless the composer says otherwise (tracked). */
 export const defaultVisibility = () => settings().defaultVisibility;
-export const setDefaultVisibility = (value: Visibility) => update({ defaultVisibility: value });
+/** Sets the default here and, signed in to a server, on the account there (the web's "Default memo visibility"), so
+ * every client starts new memos alike. */
+export function setDefaultVisibility(value: Visibility) {
+  update({ defaultVisibility: value });
+  untracked(backend)?.setDefaultVisibility(value).catch(() => undefined);
+}
+/** Takes the server's default, read at sign-in. */
+export function adoptDefaultVisibility(value: Visibility) {
+  if (untracked(settings).defaultVisibility !== value) update({ defaultVisibility: value });
+}
 
 /** Whether long memos show whole in the timeline (tracked). */
 export const expandLongMemos = () => settings().expandLongMemos;

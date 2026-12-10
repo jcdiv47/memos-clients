@@ -3,9 +3,12 @@
 
 import { createMotion, effect, mount, platform, untracked, UrlScheme, View } from "nsh";
 import { Window } from "nsh/desktop";
-import { compose, go, openTag, resetNavigation, search, showMemo } from "./nav";
+import { compose, go, nav, openTag, resetNavigation, search, showMemo } from "./nav";
+import { refreshInbox, resetInbox } from "./store/inbox";
+import { loadProfile, resetProfile } from "./store/profile";
 import { closePictureViewer, DocumentViewerHost, PictureViewer } from "./components/Attachments";
 import { SignIn } from "./pages/SignIn";
+import { LinkPickerHost } from "./components/MemoLinks";
 import { prefillFromCache, resetMemos } from "./store/memos";
 import { resetFiles } from "./store/files";
 import { loadSpaces, resetSpaces, selectSpace } from "./store/spaces";
@@ -15,7 +18,8 @@ import { DesktopShell } from "./shell/DesktopShell";
 import { MobileShell } from "./shell/MobileShell";
 import { duration, Toaster } from "./ui";
 
-/** Opens a `memos://` link: memo/{uid}, new, search?q=, tag/{tag}, archive, space/{id}, settings. */
+/** Opens a `memos://` link: memo/{uid}, new?text=, search?q=, tag/{tag}, archive, space/{id}, settings, inbox,
+ * library (and library/{activity|attachments|tags|archived}). */
 function openLink(url: string) {
   let parsed: URL;
   try {
@@ -37,8 +41,27 @@ function openLink(url: string) {
       return;
     case "new":
     case "capture":
-      compose();
+      compose(parsed.searchParams.get("text") ?? undefined);
       return;
+    case "inbox":
+      go({ kind: "inbox" });
+      return;
+    case "library":
+      switch (parts[1]) {
+        case "attachments":
+          go({ kind: "attachments" });
+          return;
+        case "archived":
+          go({ kind: "archive" });
+          return;
+        case "tags":
+          if (platform.desktop) go({ kind: "library" });
+          else nav.push({ name: "tags" });
+          return;
+        default:
+          go({ kind: "library" });
+          return;
+      }
     case "search":
       search(parsed.searchParams.get("q") ?? undefined);
       return;
@@ -89,10 +112,14 @@ effect(() => {
     closePictureViewer();
     resetFiles();
     resetSpaces();
+    resetInbox();
+    resetProfile();
     resetNavigation();
     if (a) {
       void prefillFromCache();
       void loadSpaces();
+      void loadProfile();
+      void refreshInbox();
       const link = pendingLink;
       pendingLink = null;
       if (link) openLink(link);
@@ -116,6 +143,9 @@ function App() {
       </If>
       <PictureViewer />
       <DocumentViewerHost />
+      <If when={account()}>
+        <LinkPickerHost />
+      </If>
       <Toaster />
     </View>
   );

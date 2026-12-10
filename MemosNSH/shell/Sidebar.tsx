@@ -7,7 +7,8 @@ import { TITLE_BAR_HEIGHT } from "../components/PageHeader";
 import { TagList } from "../components/TagList";
 import { closeMemo, type Destination, destination, go, toggleSidebar } from "../nav";
 import { areSpacesLoaded, selectedSpace, selectSpace, spaceByName, spaceLabel, spaces } from "../store/spaces";
-import { currentUser, resolveUrl } from "../store/session";
+import { account, currentUser, resolveUrl } from "../store/session";
+import { unreadCount } from "../store/inbox";
 import { Avatar, GlassPanel, Icon, IconButton, type IconName, ListRow, Menu, MenuItem, MenuSeparator, ScopeButton, SectionHeader } from "../ui";
 
 /** The sidebar's inset from the window's edges. */
@@ -19,16 +20,17 @@ function chooseSpace(name: string | null) {
   const kind = destination().kind;
   // On the memo page, closing it would go back first: go home at once instead.
   if (kind !== "memo") closeMemo();
-  if (kind === "tag" || kind === "settings" || kind === "gallery" || kind === "memo") go({ kind: "home" });
+  if (kind === "tag" || kind === "settings" || kind === "gallery" || kind === "memo" || kind === "day" || kind === "inbox") go({ kind: "home" });
   selectSpace(name);
 }
 
-function DestinationRow(props: { to: Destination; label: string; icon: IconName; testID: string }) {
+function DestinationRow(props: { to: Destination; label: string; icon: IconName; detail?: string; testID: string }) {
   const current = () => destination().kind === props.to.kind;
   return (
     <ListRow
       label={props.label}
       icon={props.icon}
+      detail={props.detail}
       dense
       selected={current()}
       onPress={() => go(props.to)}
@@ -127,6 +129,16 @@ export function Sidebar() {
           <View class="gap-0.5">
             <DestinationRow to={{ kind: "home" }} label="Memos" icon="house" testID="nav-home" />
             <DestinationRow to={{ kind: "search" }} label="Search" icon="search" testID="nav-search" />
+            <If when={account()?.kind === "server"}>
+              <DestinationRow
+                to={{ kind: "inbox" }}
+                label="Inbox"
+                icon="bell"
+                detail={unreadCount() > 0 ? String(unreadCount()) : undefined}
+                testID="nav-inbox"
+              />
+            </If>
+            <DestinationRow to={{ kind: "library" }} label="Library" icon="library" testID="nav-library" />
             <DestinationRow to={{ kind: "archive" }} label="Archive" icon="archive" testID="nav-archive" />
           </View>
           <If when={areSpacesLoaded()}>

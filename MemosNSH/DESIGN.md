@@ -146,7 +146,8 @@ Features import only from `ui/` and layout primitives (`View`, `Text`, `Scroll`,
 help / error), `TextArea` (the composer's editor), `Select`, `Switch`, `Segmented` (a `ToggleGroup`), `Menu` /
 `MenuItem` / `MenuSeparator` / `MenuLabel` and `ContextMenu`, `hint` (tooltips), `Dialog`, `confirm` (`AlertDialog`),
 `Toaster` / `toast`, `ListRow`, `Card`, `Chip` (tags), `Badge`, `Avatar`, `Separator`, `GlassBar`, `ScrollEdge`, `Empty`,
-`Skeleton`, `Spinner`, `Banner`, `TextArea`, `SearchField`, `Thumbnail` and `Lightbox` (pictures). No screen needs a `Sheet` yet (menus and selects become
+`Skeleton`, `Spinner`, `Banner`, `TextArea`, `SearchField`, `Thumbnail` and `Lightbox` (pictures), `ReactionChip`
+and `Heatmap` / `HeatmapLegend` (the Library). No screen needs a `Sheet` yet (menus and selects become
 sheets on phones by `nsh/base`); add one to `ui` with the first feature that does. `pages/Gallery.tsx` shows each in every variant, size and state (Settings → Developer
 → Component gallery).
 
@@ -283,6 +284,71 @@ Other files open in `DocumentViewer` (a web view loaded with the session's token
 documents on iOS), on the Mac with "Open" (a copy in the app's data folder handed to its own app with `/usr/bin/open`)
 and "Save to Downloads". `nsh.json` declares the capabilities this needs, and so lists everything the app uses.
 
+### Reactions, links and Move to (an open memo)
+
+Reactions sit under the memo's words as small pills (`ReactionChip`: the emoji, its count in `tabular-nums`, the
+user's own on Memos Blue's wash), with a smile that adds one of the instance's emoji (the system's menu on iOS, a
+drawn `Menu` on the Mac). Cards show the same pills, quiet and not pressable. Links follow: "Links" and "Linked from",
+each memo a row a tap from opening. Share…, Move to, Copy link, Create share link and Link a memo… are memo commands
+(every menu of the memo has them); Move to is a submenu of the Spaces with the memo's own checked. Share… hands the
+memo to the system's share sheet (`nsh-extra`'s `Share`): its web address with its title and a preview on a server,
+its text on the device; where there is no sheet, the same goes to the clipboard with a toast saying so. On iPhone,
+as in the SwiftUI app, Share is also a glass circle of the bar's height (48pt) beside the comment box at the open
+memo's foot (alone on the device), the sheet pointing at it on iPad.
+
+| Change | Motion |
+| --- | --- |
+| Reaction toggled | The pill's count and wash change in place at once (optimistic); a new emoji's pill appears, one taken back to nothing leaves; press scale 0.95 `fast` ease-settle |
+| Share pressed (phone's foot) | `ui` press: scale 0.95 `fast` ease-settle with a light impact; the system's share sheet slides up (system motion) |
+| Reaction picker opens | iOS: the system's `UIMenu` grows from the smile. Mac: `popupStartingFor` |
+| Link a memo… | Phone: page sheet (system motion), the field focused; Mac: `Dialog` fade. Choosing closes it and the row appears under "Links" |
+| Moved to another Space | `glideNextLayout`: the card leaves a timeline scoped to the old Space; a toast says where it went |
+| Reduced motion | Press scale off; sheets and menus as the system does |
+
+### Inbox
+
+A grouped card of rows (avatar, what happened in a line, the words it is about, when), unread rows in ink with Memos
+Blue's dot (Mail), read ones muted. A comment or mention offers Open memo and Done; an invitation Join and Decline in
+place. A held finger (or a right click) marks one done or deletes it. The bell beside ⋯ on the phone's home shows
+`bell.badge` while something is unread; the Mac's sidebar row counts them.
+
+| Change | Motion |
+| --- | --- |
+| Opens | System push (phone); the page builds with the card rising 8pt and fading in over 240ms |
+| Marked done | The dot goes and the headline turns muted at once (optimistic) |
+| Deleted | The row leaves at once |
+| Pull to refresh (phone) | System refresh control |
+| Reduced motion | No rise |
+
+### Library
+
+Activity first: three numbers (memos, days written, day streak), then a 27-week heatmap (Sunday at the top, today in
+the last column) in five depths of Memos Blue by each day's rank among the active days, with a Less–More legend. A day
+with memos is a button that opens that day's timeline. Then Collections: Files (every attached file, as a memo's
+files show), Tags (phone), Archive.
+
+| Change | Motion |
+| --- | --- |
+| Activity arrives | Skeletons give way to the stats and heatmap rising 8pt and fading in over 240ms |
+| A day pressed | Scale 0.9 `fast` ease-settle, then the day's timeline is pushed (phone) or shown (Mac) |
+| Reduced motion | No rise or press scale |
+
+### Search filters (phone)
+
+A row of pills under the header (Open tasks, This week, Files, Tasks, Links, Code, Pinned), each toggling; the
+chosen ones filled in Memos Blue with a white glyph. With filters alone, the results show without words, headed by
+their count and the filters' names.
+
+| Change | Motion |
+| --- | --- |
+| Filter toggled | Fill and ink change at once (a selection, never a size change); results come in with the entrance wave |
+
+### Sensitive memos
+
+A memo carrying a tag the web marks "blur content" shows, in place of its words and files, a well with an eye-off
+glyph, "Sensitive content" and Show; Show reveals it for the session. The open memo shows it whole (opening it is
+the user's choice). Screen readers hear "Sensitive content", never the words.
+
 ### Toasts
 
 | Change | Motion |
@@ -351,7 +417,7 @@ and "Save to Downloads". `nsh.json` declares the capabilities this needs, and so
 
 ## Verification
 
-Automated: `nsh test` (55 tests: pure helpers, and headless flows on iOS and macOS against a fake Connect server in
+Automated: `nsh test` (87 tests: pure helpers, and headless flows on iOS and macOS against a fake Connect server in
 `tests/fakeServer.ts`: password and token sign-in, validation, capture, comments, pin, delete confirmation, tags,
 archive, search, on-device library, sign-out, ⌘N / ⌘↩ / Escape, opening a memo over the timeline and back by Esc,
 ⌘[ and the back button, a long memo whole on its page, the trackpad swipe's decisions (`lib/swipe.test.tsx`: follow,
@@ -359,7 +425,9 @@ rest, leave, spring back, flick, vertical and leftward scrolls ignored, momentum
 Space, members' memos read-only, the visibility rule, menus following the memo (Pin → Unpin), drafts not coming back
 after a quick save, Undo of an archive restoring the pin, comments in a Space's audience, links to memos no timeline
 shows, links that arrive before sign-in, a failed next page with Retry, pictures with the session's token and stepping between them, uploads by paste and
-picker, removing a file from a memo, a PDF in the viewer, the sidebar stepping aside in a narrow window).
+picker, removing a file from a memo, a PDF in the viewer, the sidebar stepping aside in a narrow window, and the
+features in `features.test.tsx`, Share among them: the link to the fake share sheet, the device's text, the clipboard
+where there is no sheet).
 
 On real targets (Dec 2026, NSH 0.8.0, against a local Memos 26.11 server seeded by `scripts/seed_dev_server.py`),
 screens captured with `nsh test --target macos` and `--target ios` in light and dark:
@@ -373,6 +441,7 @@ screens captured with `nsh test --target macos` and `--target ios` in light and 
 | Spaces (sidebar, subtitle, member's memos, composer's Space) | ✓ local and production | headless only |
 | Production server (Memos 26.11.0, 112 memos, read-only, token sign-in) | ✓ CJK, attachments, long memos | — |
 | Composer | ✓ inline | ✓ page (Space badge) |
+| Open memo foot: comment box with Share beside it | — | ✓ light / dark |
 | Settings | ✓ | ✓ |
 | Pictures (production: thumbnail, lightbox, Escape / close) | ✓ | ✓ |
 | Writes on a local 26.11 server (create, pin, comment, edit, archive + Undo) | ✓ | headless |

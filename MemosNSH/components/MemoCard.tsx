@@ -9,16 +9,18 @@ import { openMemo } from "../nav";
 import { account, currentUser } from "../store/session";
 import { selectedSpace, spaceByName, spaceLabel } from "../store/spaces";
 import { expandLongMemos } from "../store/settings";
-import { Avatar, Badge, Card, ContextMenu, duration, hint, Icon, IconButton, Menu, pointer, SystemMenu } from "../ui";
+import { Avatar, Badge, Button, Card, ContextMenu, duration, hint, Icon, IconButton, Menu, pointer, SystemMenu } from "../ui";
 import { Attachments } from "./Attachments";
 import { visibilityIcon, visibilityLabel } from "./visibility";
 import { isOwn, MemoContent } from "./MemoContent";
 import { MemoMenuItems, runCommand, systemMenuItems } from "./memoCommands";
+import { ReactionSummary } from "./Reactions";
+import { isHidden, reveal } from "../store/profile";
 
 
 /** What a screen reader says for a card: what it is about, then when, so a timeline can be skimmed by ear. */
 function memoLabel(memo: Memo): string {
-  const title = memoTitle(memo.content, 80) || (memo.attachments?.length ? `${memo.attachments.length} files` : "Empty memo");
+  const title = (isHidden(memo) ? "Sensitive content" : memoTitle(memo.content, 80)) || (memo.attachments?.length ? `${memo.attachments.length} files` : "Empty memo");
   return `${title}, ${relativeTime(memo.displayTime ?? memo.createTime, now())}${memo.pinned ? ", pinned" : ""}`;
 }
 
@@ -39,6 +41,20 @@ function Dot() {
     <Text accessibilityElementsHidden class="text-xs text-faint">
       ·
     </Text>
+  );
+}
+
+/** In place of a sensitive memo's words: what it is, and how to see it. */
+function SensitiveCover(props: { onReveal: () => void }) {
+  return (
+    <View class={`flex-row items-center gap-3 rounded-(--radius-inner) bg-well ${pointer ? "px-3 py-2.5" : "px-3.5 py-3"}`}>
+      <Icon name="eye-off" size={pointer ? 16 : 18} tone="muted" />
+      <View class="flex-1 gap-0.5">
+        <Text class={`font-medium text-foreground ${pointer ? "text-[13px]" : "text-[15px]"}`}>Sensitive content</Text>
+        <Text class={`text-muted-foreground ${pointer ? "text-xs" : "text-[13px]"}`}>Hidden by a tag’s setting.</Text>
+      </View>
+      <Button label="Show" variant="secondary" size="sm" onPress={props.onReveal} testID="reveal-memo" />
+    </View>
   );
 }
 
@@ -226,7 +242,11 @@ export function MemoCard(props: { memo: Memo; enterDelay?: number; class?: strin
                 </Menu>
               </If>
             </View>
-            <If when={props.memo.content.trim()}>
+            <If when={isHidden(props.memo)}>
+              {/* A tag the user marked sensitive (the web's "blur content"): its words wait behind a press. */}
+              <SensitiveCover onReveal={() => reveal(props.memo.name)} />
+            </If>
+            <If when={!isHidden(props.memo) && props.memo.content.trim()}>
               <View class={long() ? "max-h-72 overflow-hidden" : ""}>
                 <MemoContent memo={props.memo.name} content={props.memo.content} readOnly={!isOwn(props.memo)} />
                 <If when={long()}>
@@ -239,10 +259,13 @@ export function MemoCard(props: { memo: Memo; enterDelay?: number; class?: strin
                 </If>
               </View>
             </If>
-            <If when={(props.memo.attachments ?? []).length > 0}>
+            <If when={!isHidden(props.memo) && (props.memo.attachments ?? []).length > 0}>
               <Attachments attachments={props.memo.attachments ?? []} />
             </If>
-            <If when={long()}>
+            <If when={(props.memo.reactions ?? []).length > 0}>
+              <ReactionSummary memo={props.memo} />
+            </If>
+            <If when={long() && !isHidden(props.memo)}>
               <View class="flex-row items-center gap-1 pt-0.5">
                 <Text class="text-sm font-medium text-primary">Show more</Text>
                 <Icon name="chevron-down" size={14} tone="primary" />
