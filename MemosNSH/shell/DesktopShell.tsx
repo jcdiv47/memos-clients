@@ -515,6 +515,9 @@ export function DesktopShell() {
   setApplicationMenu();
   return (
     <View class="flex-1 flex-row bg-background">
+      {/* The window's first key view, drawing nothing: when the window opens AppKit hands the keyboard focus to it
+          rather than to the sidebar's first button, which would show its focus ring before anyone pressed a key. */}
+      <View focusable accessibilityElementsHidden class="absolute top-0 left-0 size-px opacity-0" />
       <If when={sidebarVisible()}>
         <Sidebar />
       </If>

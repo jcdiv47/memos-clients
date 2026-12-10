@@ -12,10 +12,7 @@ import { unreadCount } from "../store/inbox";
 import { everyoneChosen, othersReadable, showEveryone } from "../store/scope";
 import { views, viewTitle } from "../store/views";
 import { ViewEmoji } from "../components/SavedViews";
-import { Avatar, GlassPanel, Icon, IconButton, type IconName, ListRow, Menu, MenuItem, MenuSeparator, ScopeButton, SectionHeader } from "../ui";
-
-/** The sidebar's inset from the window's edges. */
-const INSET = 8;
+import { Avatar, Icon, IconButton, type IconName, ListRow, Menu, MenuItem, MenuSeparator, ScopeButton, SectionHeader } from "../ui";
 
 /** Shows a Space's memos in the current destination; a tag page goes back to the timeline, as its tag belongs to the
  * Space it was chosen in. */
@@ -116,94 +113,95 @@ export function Sidebar() {
   const win = currentWindow();
   const user = () => currentUser();
   return (
-    // A floating pane of glass, inset from the window's edges (macOS 26's sidebar), the traffic lights in its top row.
-    <View class="w-64 min-w-56 p-2" desktop={{ windowDrag: true }}>
-      <GlassPanel class="flex-1 overflow-hidden" accessibilityLabel="Sidebar">
-        {/* The traffic lights' row: only the sidebar's own toggle, just after them (Mail, Notes); New Memo is the
-            content's command, in its toolbar. */}
-        <View
-          desktop={{ windowDrag: true }}
-          class="flex-row items-center"
-          style={{ minHeight: (win.titleBar().height || TITLE_BAR_HEIGHT) - INSET * 2, paddingLeft: Math.max(0, win.titleBar().left - INSET + 10) }}
-        >
-          <IconButton
-            icon="panel-left"
-            label="Hide sidebar"
-            shape="round"
-            tone="muted"
-            shortcut={keymap.label("ctrl+mod+s")}
-            onPress={toggleSidebar}
-            testID="toggle-sidebar"
-          />
+    // Full height, flush with the window's edges (Mail): no pane of its own whose corners would sit inside the
+    // window's, set off from the content by a hairline. The traffic lights lead its top row.
+    <View class="w-64 min-w-56 bg-sidebar border-r border-sidebar-border" accessibilityLabel="Sidebar">
+      {/* The traffic lights' row: only the sidebar's own toggle, at its trailing end (Mail); New Memo is the
+          content's command, in its toolbar. */}
+      <View
+        desktop={{ windowDrag: true }}
+        class="flex-row items-center justify-end px-3"
+        style={{ minHeight: win.titleBar().height || TITLE_BAR_HEIGHT, paddingLeft: win.titleBar().left + 8 }}
+      >
+        <IconButton
+          icon="panel-left"
+          label="Hide sidebar"
+          shape="round"
+          tone="muted"
+          shortcut={keymap.label("ctrl+mod+s")}
+          onPress={toggleSidebar}
+          // Not a Tab stop, so the window doesn't open with it focused; ⌃⌘S and View ▸ Toggle Sidebar reach it.
+          focusable={false}
+          testID="toggle-sidebar"
+        />
+      </View>
+      {/* What the sidebar shows is scoped by one Space, chosen here (Slack's and Craft's switchers): the rows below it
+          have a single selection, the current destination. */}
+      <If when={(areSpacesLoaded() && spaces().length > 0) || othersReadable()}>
+        {/* The scope, set off from the destinations it governs by a hairline. */}
+        <View class="gap-2 px-2 pt-1.5">
+          <SpacePicker />
+          <View accessibilityElementsHidden class="mx-2 h-px bg-sidebar-border" />
         </View>
-        {/* What the sidebar shows is scoped by one Space, chosen here (Slack's and Craft's switchers): the rows below it
-            have a single selection, the current destination. */}
-        <If when={(areSpacesLoaded() && spaces().length > 0) || othersReadable()}>
-          {/* The scope, set off from the destinations it governs by a hairline. */}
-          <View class="gap-2 px-2 pt-1.5">
-            <SpacePicker />
-            <View accessibilityElementsHidden class="mx-2 h-px bg-sidebar-border" />
+      </If>
+      {/* A little air under the traffic lights (or the Space) before the first destination. */}
+      <Scroll class="flex-1" contentClass="gap-5 px-2 pt-2 pb-4">
+        <View class="gap-0.5">
+          <DestinationRow to={{ kind: "home" }} label="Memos" icon="house" testID="nav-home" />
+          <DestinationRow to={{ kind: "search" }} label="Search" icon="search" testID="nav-search" />
+          <If when={account()?.kind === "server"}>
+            <DestinationRow
+              to={{ kind: "inbox" }}
+              label="Inbox"
+              icon="bell"
+              detail={unreadCount() > 0 ? String(unreadCount()) : undefined}
+              testID="nav-inbox"
+            />
+          </If>
+          <DestinationRow to={{ kind: "library" }} label="Library" icon="library" testID="nav-library" />
+          <DestinationRow to={{ kind: "archive" }} label="Archive" icon="archive" testID="nav-archive" />
+        </View>
+        <If when={views().length > 0}>
+          <View class="gap-1">
+            <SectionHeader title="Views" class="px-2" />
+            <View class="gap-0.5">
+              <Each of={views()} key={(v) => v.name}>
+                {(view) => (
+                  <ListRow
+                    label={viewTitle(view())}
+                    leading={<ViewEmoji view={view()} dense />}
+                    dense
+                    selected={destination().kind === "view" && (destination() as { view: string }).view === view().name}
+                    onPress={() => go({ kind: "view", view: view().name })}
+                    testID={`nav-view-${view().name.split("/").pop()}`}
+                    class="rounded-(--radius-inner)"
+                  />
+                )}
+              </Each>
+            </View>
           </View>
         </If>
-        {/* A little air under the traffic lights (or the Space) before the first destination. */}
-        <Scroll class="flex-1" contentClass="gap-5 px-2 pt-2 pb-4">
-          <View class="gap-0.5">
-            <DestinationRow to={{ kind: "home" }} label="Memos" icon="house" testID="nav-home" />
-            <DestinationRow to={{ kind: "search" }} label="Search" icon="search" testID="nav-search" />
-            <If when={account()?.kind === "server"}>
-              <DestinationRow
-                to={{ kind: "inbox" }}
-                label="Inbox"
-                icon="bell"
-                detail={unreadCount() > 0 ? String(unreadCount()) : undefined}
-                testID="nav-inbox"
-              />
-            </If>
-            <DestinationRow to={{ kind: "library" }} label="Library" icon="library" testID="nav-library" />
-            <DestinationRow to={{ kind: "archive" }} label="Archive" icon="archive" testID="nav-archive" />
+        <If when={areSpacesLoaded()}>
+          <View class="gap-1">
+            <SectionHeader title="Tags" class="px-2" />
+            <TagList dense rowClass="rounded-(--radius-inner)" />
           </View>
-          <If when={views().length > 0}>
-            <View class="gap-1">
-              <SectionHeader title="Views" class="px-2" />
-              <View class="gap-0.5">
-                <Each of={views()} key={(v) => v.name}>
-                  {(view) => (
-                    <ListRow
-                      label={viewTitle(view())}
-                      leading={<ViewEmoji view={view()} dense />}
-                      dense
-                      selected={destination().kind === "view" && (destination() as { view: string }).view === view().name}
-                      onPress={() => go({ kind: "view", view: view().name })}
-                      testID={`nav-view-${view().name.split("/").pop()}`}
-                      class="rounded-(--radius-inner)"
-                    />
-                  )}
-                </Each>
-              </View>
-            </View>
-          </If>
-          <If when={areSpacesLoaded()}>
-            <View class="gap-1">
-              <SectionHeader title="Tags" class="px-2" />
-              <TagList dense rowClass="rounded-(--radius-inner)" />
-            </View>
-          </If>
-        </Scroll>
-        {/* Set off from the Tags scrolling above it by an inset hairline. */}
-        <View class="mx-4 h-px bg-sidebar-border" />
-        <View class="p-2">
-          <ListRow
-            label={user().displayName || user().username}
-            selected={destination().kind === "settings"}
-            onPress={() => go({ kind: "settings" })}
-            leading={<Avatar name={user().displayName || user().username} src={user().avatarUrl ? resolveUrl(user().avatarUrl!) : null} size="sm" />}
-            accessory={<Icon name="settings" size={14} tone={destination().kind === "settings" ? "primary" : "faint"} />}
-            testID="nav-settings"
-            // Room around the avatar, and concentric with the pane's bottom corners: its 24-point radius less the footer's 8-point inset.
-            class="rounded-(--radius-card) py-1.5 pl-1.5 pr-2.5"
-          />
-        </View>
-      </GlassPanel>
+        </If>
+      </Scroll>
+      {/* Set off from the Tags scrolling above it by an inset hairline. */}
+      <View class="mx-4 h-px bg-sidebar-border" />
+      <View class="p-2">
+        <ListRow
+          label={user().displayName || user().username}
+          selected={destination().kind === "settings"}
+          onPress={() => go({ kind: "settings" })}
+          leading={<Avatar name={user().displayName || user().username} src={user().avatarUrl ? resolveUrl(user().avatarUrl!) : null} size="sm" />}
+          accessory={<Icon name="settings" size={14} tone={destination().kind === "settings" ? "primary" : "faint"} />}
+          testID="nav-settings"
+          // Room around the avatar; the same corners as the rows above it.
+          class="rounded-(--radius-inner) py-1.5 pl-1.5 pr-2.5"
+        />
+      </View>
     </View>
   );
 }

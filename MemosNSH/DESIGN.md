@@ -67,7 +67,7 @@ items, and a dark popup over a dark card needs its edge drawn.
 
 | Where | macOS | iOS |
 | --- | --- | --- |
-| Navigation | The sidebar: a pane of glass inset 8pt from the window's edges, the traffic lights inside its top row (`titleBar.controlsOffset` 20, 19), its buttons round so their washes keep clear of its corners | The system header's bar buttons (`ios.headerRightItems`: SF Symbols, one glass capsule) |
+| Navigation | The sidebar: full height and flush with the window's edges (Mail), `sidebar` paper set off from the content by a hairline, so no corners of its own sit inside the window's; the traffic lights lead its top row (`titleBar.controlsOffset` 20, 19) and its toggle ends it, a round button reached by ⌃⌘S rather than Tab | The system header's bar buttons (`ios.headerRightItems`: SF Symbols, one glass capsule) |
 | Toolbar | Page headers float over the content with no bar of their own (macOS 26): words and glass over the page, never a fill or a rule. Once content scrolls under them, the soft scroll edge (`ScrollEdge`) raises the page's paper behind the title and fades it out 24pt below, so what passes under dissolves into the page instead of being cut at a line. The title lines up with the 680pt column of memos; the page's commands sit in a Liquid Glass capsule at the pane's trailing edge (`toolbar`), Back at its leading edge. The title stays on that column with the sidebar shown or hidden, and Settings' narrower form starts on the same left edge, so the title never moves between destinations. With the sidebar hidden the capsule gains Search | — |
 | Bars at the foot | — | The capture bar, the compose sheet's controls, an open memo's comment box and the search field: `GlassBar` over a scroll edge (the paper rising behind it, so text passing under the glass never competes with its words) |
 | Menus | Drawn menus, selects and popovers on glass (`popupMaterial`) | The system's menus (`UIMenu`): the header's ⋯, a memo's ⋯ (`SystemMenu`), every `Select` (the composer's audience, Settings' default visibility: one choice checked, growing from its trigger above the keyboard), and a held finger on a memo, which lifts it over the blurred timeline (`ContextMenu items`) |
@@ -77,7 +77,7 @@ items, and a dark popup over a dark card needs its edge drawn.
 Settings, cards, the composer on the Mac and every memo stay paper: they are what you wrote, or read like a form.
 
 Icon buttons in a glass capsule are round (`IconButtonShapeContext`), concentric with its ends.
-The sidebar’s bottom account row has a 16pt radius, concentric with the pane’s 24pt corners at an 8pt inset.
+The sidebar’s bottom account row has the rows’ 10pt radius.
 The iOS Compose bar’s Save button is a pill, concentric with the bar.
 
 ## Layout stability
@@ -271,7 +271,7 @@ section, the page header's subtitle. Phone: the home title and a checked section
 | Change | Motion |
 | --- | --- |
 | Content scrolls under a page header | The soft scroll edge fades in, opacity `fast` `ease-settle` (none with reduced motion) |
-| Hidden / shown (⌃⌘S, its toggle; below 820pt the window starts without it) | `glideNextLayout` springs the timeline into the available width |
+| Hidden / shown (⌃⌘S, its toggle; below 820pt the window starts without it). The window opens with no focus ring: a transparent first key view takes AppKit's initial focus | `glideNextLayout` springs the timeline into the available width |
 | Row hover / press | Wash `instant`; press deepens wash (rows do not scale) |
 | Current destination changes | The row's neutral selection fill cross-fades (`instant`). Deviation: a single sliding fill was deferred because the tag rows scroll; revisit with `scrollValue` |
 | Space switcher opens | Anchored menu (`popupStartingFor`) |
