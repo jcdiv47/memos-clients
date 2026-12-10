@@ -11,6 +11,8 @@ import {
   type MemoPage,
   type MemoPatch,
   type MemoQuery,
+  type MemoView,
+  type AccessToken,
   type NewMemo,
   type Reaction,
   type Visibility,
@@ -81,6 +83,19 @@ export interface Backend {
   /** The visibility new memos start with, kept on the server; null where there is none. */
   defaultVisibility(): Promise<Visibility | null>;
   setDefaultVisibility(visibility: Visibility): Promise<void>;
+  /** Whether anyone else's memos are readable here: the Everyone timeline is offered only then. */
+  othersReadable(): Promise<boolean>;
+  /** The user's saved views, in the server's order. Empty where the server has none (0.31, the device). */
+  listViews(): Promise<MemoView[]>;
+  createView(view: Omit<MemoView, "name">): Promise<MemoView>;
+  /** Renames a view, or changes its emoji. */
+  updateView(view: MemoView): Promise<MemoView>;
+  deleteView(name: string): Promise<void>;
+  /** The user's personal access tokens, newest first. */
+  listAccessTokens(): Promise<AccessToken[]>;
+  /** Makes a token; the secret comes back this once. `expiresInDays` 0: it never expires. */
+  createAccessToken(description: string, expiresInDays: number): Promise<{ token: AccessToken; secret: string }>;
+  deleteAccessToken(name: string): Promise<void>;
 }
 
 export const PAGE_SIZE = 30;
@@ -90,14 +105,16 @@ export function celString(value: string): string {
   return `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 }
 
-/** The CEL filter of a query, for the user `creator`: everyone's memos in a Space, else the user's own. */
+/** The CEL filter of a query, for the user `creator`: everyone's memos in a Space or on the Everyone timeline, else
+ * the user's own. A saved view's own filter goes last, in parentheses, as the server keeps it. */
 export function celFilter(query: MemoQuery, creator: string): string {
-  const parts = [query.space ? `space == ${celString(query.space)}` : `creator == ${celString(creator)}`];
+  const parts = query.space ? [`space == ${celString(query.space)}`] : query.everyone ? [] : [`creator == ${celString(creator)}`];
   if (query.tag) parts.push(`tag in [${celString(query.tag)}]`);
   const text = query.text?.trim();
   // Each word its own clause, as the iOS app and the web search.
   if (text) for (const word of text.split(/\s+/)) parts.push(`content.contains(${celString(word)})`);
   parts.push(...filterClauses(query.filters, query.day));
+  if (query.filter?.trim()) parts.push(`(${query.filter.trim()})`);
   return parts.join(" && ");
 }
 
@@ -307,11 +324,73 @@ export class ServerBackend implements Backend {
     });
   }
 
+  async othersReadable(): Promise<boolean> {
+    const response = await this.client.call<{ memos?: Memo[] }>("MemoService/ListMemos", {
+      pageSize: 1,
+      state: "NORMAL",
+      filter: `creator != ${celString(this.client.user.name)}`,
+    });
+    return (response.memos ?? []).length > 0;
+  }
+
+  async listViews(): Promise<MemoView[]> {
+    // Saved views came with 26.x; 0.31 has none.
+    if (this.client.current.dialect !== "current") return [];
+    const response = await this.client.call<{ memoViews?: MemoView[] }>("UserService/ListMemoViews", { parent: this.client.user.name });
+    return (response.memoViews ?? []).map(normalizeView);
+  }
+
+  async createView(view: Omit<MemoView, "name">): Promise<MemoView> {
+    if (this.client.current.dialect !== "current") throw new ApiError("unimplemented", "Saved views need Memos 26 or later.");
+    return normalizeView(await this.client.call<MemoView>("UserService/CreateMemoView", { parent: this.client.user.name, memoView: view }));
+  }
+
+  async updateView(view: MemoView): Promise<MemoView> {
+    return normalizeView(
+      await this.client.call<MemoView>("UserService/UpdateMemoView", {
+        // Without an icon, the `icon` mask resets it to the default.
+        memoView: view,
+        updateMask: "title,icon",
+      }),
+    );
+  }
+
+  async deleteView(name: string): Promise<void> {
+    await this.client.call("UserService/DeleteMemoView", { name });
+  }
+
+  async listAccessTokens(): Promise<AccessToken[]> {
+    const response = await this.client.call<{ personalAccessTokens?: AccessToken[] }>("UserService/ListPersonalAccessTokens", {
+      parent: this.client.user.name,
+      pageSize: 100,
+    });
+    return (response.personalAccessTokens ?? []).slice().sort((a, b) => (b.createTime ?? "").localeCompare(a.createTime ?? ""));
+  }
+
+  async createAccessToken(description: string, expiresInDays: number): Promise<{ token: AccessToken; secret: string }> {
+    const response = await this.client.call<{ personalAccessToken?: AccessToken; token?: string }>("UserService/CreatePersonalAccessToken", {
+      parent: this.client.user.name,
+      description,
+      ...(expiresInDays > 0 ? { expiresInDays } : {}),
+    });
+    if (!response.personalAccessToken || !response.token) throw new ApiError("unknown", "The server made no token.");
+    return { token: response.personalAccessToken, secret: response.token };
+  }
+
+  async deleteAccessToken(name: string): Promise<void> {
+    await this.client.call("UserService/DeletePersonalAccessToken", { name });
+  }
+
   async listSpaces(): Promise<Space[]> {
     if (this.client.current.dialect !== "current") return [];
     const response = await this.client.call<{ spaces?: Space[] }>("SpaceService/ListSpaces", { pageSize: 100 });
     return response.spaces ?? [];
   }
+}
+
+/** A view as the app keeps it: Connect's JSON leaves out an empty filter. */
+function normalizeView(raw: MemoView): MemoView {
+  return { ...raw, title: raw.title ?? "", filter: raw.filter ?? "" };
 }
 
 /** The key the on-device library is kept under in Storage. */
@@ -498,6 +577,34 @@ export class LocalBackend implements Backend {
   }
 
   async setDefaultVisibility(): Promise<void> {}
+
+  async othersReadable(): Promise<boolean> {
+    return false;
+  }
+
+  async listViews(): Promise<MemoView[]> {
+    return [];
+  }
+
+  async createView(): Promise<MemoView> {
+    throw new ApiError("unimplemented", "Saved views need a server.");
+  }
+
+  async updateView(): Promise<MemoView> {
+    throw new ApiError("unimplemented", "Saved views need a server.");
+  }
+
+  async deleteView(): Promise<void> {}
+
+  async listAccessTokens(): Promise<AccessToken[]> {
+    return [];
+  }
+
+  async createAccessToken(): Promise<{ token: AccessToken; secret: string }> {
+    throw new ApiError("unimplemented", "Access tokens need a server.");
+  }
+
+  async deleteAccessToken(): Promise<void> {}
 
   async tagCounts(): Promise<Record<string, number>> {
     const counts: Record<string, number> = {};

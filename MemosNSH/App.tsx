@@ -6,9 +6,12 @@ import { Window } from "nsh/desktop";
 import { compose, go, nav, openTag, resetNavigation, search, showMemo } from "./nav";
 import { refreshInbox, resetInbox } from "./store/inbox";
 import { loadProfile, resetProfile } from "./store/profile";
+import { loadScope, resetScope } from "./store/scope";
+import { loadViews, resetViews } from "./store/views";
 import { closePictureViewer, DocumentViewerHost, PictureViewer } from "./components/Attachments";
 import { SignIn } from "./pages/SignIn";
 import { LinkPickerHost } from "./components/MemoLinks";
+import { ViewEditorHost } from "./components/SavedViews";
 import { prefillFromCache, resetMemos } from "./store/memos";
 import { resetFiles } from "./store/files";
 import { loadSpaces, resetSpaces, selectSpace } from "./store/spaces";
@@ -114,11 +117,15 @@ effect(() => {
     resetSpaces();
     resetInbox();
     resetProfile();
+    resetScope();
+    resetViews();
     resetNavigation();
     if (a) {
       void prefillFromCache();
       void loadSpaces();
       void loadProfile();
+      void loadScope();
+      void loadViews();
       void refreshInbox();
       const link = pendingLink;
       pendingLink = null;
@@ -145,6 +152,7 @@ function App() {
       <DocumentViewerHost />
       <If when={account()}>
         <LinkPickerHost />
+        <ViewEditorHost />
       </If>
       <Toaster />
     </View>

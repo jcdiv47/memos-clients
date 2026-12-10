@@ -343,6 +343,53 @@ their count and the filters' names.
 | --- | --- |
 | Filter toggled | Fill and ink change at once (a selection, never a size change); results come in with the entrance wave |
 
+### Saved views
+
+The web's named filters (`users/{user}/views/{view}`, Memos 26 and later). The Library lists them under Collections
+(and the Mac's sidebar under Views): the view's emoji in the icon column (its icon, else an emoji leading its title,
+as the web names views it has no icon for, else 🔖), its name, and its filter in words ("#idea · Pinned") unless that
+is its name; a filter search could not have written shows as written. A view opens its memos on a timeline of its
+own, titled by its emoji and name, with Rename… and Delete view in its ⋯ menu. Search saves one (the bookmark beside
+it): its words, tag and quick filters as the web's CEL, "This week" as `now - duration("168h")` so it rolls.
+
+| Change | Motion |
+| --- | --- |
+| Name sheet (phone) / dialog (Mac) opens and closes | `FormSheet`: the system's page sheet; the Mac's dialog fades |
+| View opened | Pushed (phone) / shown (Mac); its memos come in with the entrance wave |
+| View deleted | Its page is left at once; the row goes from the Library |
+
+### Mine / Everyone
+
+Where someone else's memos are readable, the home menu (phone) and the sidebar's scope picker (Mac) offer Mine and
+Everyone; Everyone titles the home timeline and lists every memo the user may read, each other author named on
+its card, in search too. Kept per account. Not offered where nobody else shares (the choice would change nothing).
+
+| Change | Motion |
+| --- | --- |
+| Scope chosen | The timeline is built again from its top, with the entrance wave (as choosing a Space) |
+
+### Access tokens
+
+Settings → Access tokens (a page on phones, a group on the Mac): each token's name, when it was last used and when it
+ends, revoked with the trash after asking. New access token… asks a description and a lifetime (30, 90 days, a year,
+never), then shows the secret once, selectable, with Copy.
+
+| Change | Motion |
+| --- | --- |
+| New token sheet / dialog | `FormSheet` (as Saved views); the secret replaces the form in place |
+| Token revoked | After the system's alert, the list reloads without it |
+
+### Dates written out (composer)
+
+A date typed the way people say it at the end of the text ("tomorrow 8pm", "next Wednesday", "Dec 20", "明天晚上8点")
+is offered written out in full ("Fri, Dec 11, 2026 at 8:00 PM") in a tinted suggestion over the controls; a tag being
+typed comes first. Not in code or math, not a span ("until tomorrow"), not a date already naming its year.
+
+| Change | Motion |
+| --- | --- |
+| Suggestion appears / goes | At once, with the text it follows (a suggestion tracks typing; a fade would lag it) |
+| Taken | The phrase is replaced in place; the caret stays at the end |
+
 ### Sensitive memos
 
 A memo carrying a tag the web marks "blur content" shows, in place of its words and files, a well with an eye-off
@@ -447,6 +494,10 @@ screens captured with `nsh test --target macos` and `--target ios` in light and 
 | Writes on a local 26.11 server (create, pin, comment, edit, archive + Undo) | ✓ | headless |
 | iOS large title, Space title, visibility sheet, member's memo page, dark | — | ✓ |
 | Narrow window (660 × 560) | ✓ | — |
+| Mine / Everyone (local: Mira's shared memo, her name on the card) | headless | ✓ light |
+| Saved views (local and production, read-only: emoji titles, web filters, `now` filter, rename sheet) | headless | ✓ light / dark |
+| Access tokens (local: made, secret once, list) | headless | ✓ light / dark |
+| Date written out in the composer | headless | ✓ dark |
 
 Motion lines verified so far: press scale and hover washes (desktop), the segmented control's sliding fill, the
 timeline's entrance wave, the open memo sliding in, the swipe back (held, cancelled, completed), the folded preview's fade, toast enter / exit, the

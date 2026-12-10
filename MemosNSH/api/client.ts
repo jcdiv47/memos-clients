@@ -81,10 +81,28 @@ function fromV1Response(method: string, body: Record<string, unknown>): Record<s
     case "UserService/GetUserStats":
       rename("tagCount", "tagCounts");
       break;
+    case "UserService/ListPersonalAccessTokens":
+      if (Array.isArray(json.personalAccessTokens)) json.personalAccessTokens = json.personalAccessTokens.map(v1AccessToken);
+      break;
+    case "UserService/CreatePersonalAccessToken":
+      if (json.personalAccessToken && typeof json.personalAccessToken === "object") json.personalAccessToken = v1AccessToken(json.personalAccessToken);
+      break;
     default:
       break;
   }
   return json;
+}
+
+/** A 0.31 personal access token, with its times under 26.x's names. */
+function v1AccessToken(token: unknown): unknown {
+  if (!token || typeof token !== "object") return token;
+  const { createdAt, expiresAt, lastUsedAt, ...rest } = token as Record<string, unknown>;
+  return {
+    ...rest,
+    ...(createdAt !== undefined ? { createTime: createdAt } : {}),
+    ...(expiresAt !== undefined ? { expireTime: expiresAt } : {}),
+    ...(lastUsedAt !== undefined ? { lastUseTime: lastUsedAt } : {}),
+  };
 }
 
 /** The `memos_refresh` cookie's value in a response's `Set-Cookie`, or null when it set none. */

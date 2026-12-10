@@ -28,6 +28,8 @@ import {
   Skeleton,
 } from "../ui";
 import { Attachments } from "./Attachments";
+import { SavedViewsGroup } from "./SavedViews";
+import { viewsSupported } from "../store/views";
 
 /** A local day's title ("Monday, December 7"). */
 export function dayName(day: string): string {
@@ -130,6 +132,10 @@ export function LibraryContent() {
           <ListRow label="Archive" icon="archive" chevron onPress={() => go({ kind: "archive" })} testID="library-archive" class={pointer ? "" : "-mx-3"} />
         </Card>
       </View>
+
+      <If when={viewsSupported()}>
+        <SavedViewsGroup />
+      </If>
     </View>
   );
 }

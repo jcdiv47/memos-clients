@@ -24,9 +24,13 @@ import {
   searchRequest,
   setSearchQuery,
 } from "../nav";
-import { archiveFeed, type Feed, feedFor, homeFeed, scoped, tags } from "../store/memos";
+import { archiveFeed, type Feed, feedFor, homeFeed, scoped, tags, timelineScoped } from "../store/memos";
+import { everyoneShown } from "../store/scope";
+import { viewByName, viewEmoji, viewsSupported, viewTitle } from "../store/views";
+import { deleteViewPrompt, renameViewPrompt, saveAsView } from "../components/SavedViews";
+import { suggestedTitle, viewFilter } from "../lib/viewFilter";
 import { selectedSpace, spaceByName, spaceLabel } from "../store/spaces";
-import { Button, Chip, Empty, GlassBar, IconButton, SearchField } from "../ui";
+import { Button, Chip, Empty, GlassBar, IconButton, Menu, MenuItem, MenuSeparator, SearchField } from "../ui";
 import { MemoPageContent, MemoSheet, type SheetDepth } from "./MemoSheet";
 import { Sidebar } from "./Sidebar";
 import { InboxContent } from "../components/Inbox";
@@ -57,6 +61,10 @@ function TimelinePage(props: {
   feed: () => Feed;
   header?: JSX.Element;
   empty: Parameters<typeof Timeline>[0]["empty"];
+  /** Before the title, its emoji (a saved view's). */
+  titleEmoji?: string;
+  /** The page's own commands (a saved view's), in a ⋯ menu at the toolbar's end. */
+  menu?: JSX.Element;
 }) {
   const space = () => (selectedSpace() ? spaceByName(selectedSpace()) : undefined);
   const scrolled = signal(false);
@@ -75,7 +83,7 @@ function TimelinePage(props: {
         scrolled={scrolled()}
         // A Space's own timeline is titled by the Space; other pages inside it name it beside their title.
         title={props.home && space() ? space()!.title : props.title}
-        titleEmoji={props.home ? space()?.icon?.emoji : undefined}
+        titleEmoji={props.home ? space()?.icon?.emoji : props.titleEmoji}
         titleMark={props.titleMark}
         subtitle={!props.home && space() ? spaceLabel(space()) : undefined}
         toolbar={
@@ -89,6 +97,7 @@ function TimelinePage(props: {
               <IconButton icon="search" label="Search" shortcut={keymap.label("mod+f")} onPress={() => search()} />
             </If>
             {refreshButton(props.feed)}
+            {props.menu}
           </GlassBar>
         }
       />
@@ -129,8 +138,12 @@ function SearchPage() {
     searchRequest();
     field?.focus();
   });
-  const feed = computed(() => feedFor(scoped({ state: "NORMAL", text: settled() })));
+  const feed = computed(() => feedFor(timelineScoped({ state: "NORMAL", text: settled() })));
   const height = signal(0);
+  const save = () => {
+    const search = { text: untracked(settled) };
+    saveAsView(viewFilter(search), suggestedTitle(search));
+  };
   const scrolled = signal(false);
   return (
     <View class="flex-1" onLayout={({ bounds }) => height.set(bounds.size.height)}>
@@ -205,6 +218,13 @@ function SearchPage() {
         scrolled={scrolled() && !!settled().trim()}
         title="Search"
         subtitle={selectedSpace() ? spaceLabel(spaceByName(selectedSpace())) : undefined}
+        toolbar={
+          <If when={viewsSupported() && !!settled().trim()}>
+            <GlassBar shape="capsule">
+              <IconButton icon="bookmark" label="Save as view" onPress={save} testID="search-save" />
+            </GlassBar>
+          </If>
+        }
         // The page's one input leads, under its title in the column the results fill.
         accessory={
           <SearchField
@@ -264,6 +284,33 @@ function ContentPage(props: { title: string; children: JSX.Element; toolbar?: JS
   );
 }
 
+/** A saved view's memos, under its emoji and name, with Rename… and Delete in its ⋯ menu. */
+function ViewPage(props: { view: string }) {
+  const view = untracked(() => viewByName(props.view));
+  if (!view)
+    return (
+      <ContentPage title="Saved view">
+        <Empty icon="bookmark" title="This view is gone" description="It was deleted, here or on the web." />
+      </ContentPage>
+    );
+  const current = () => viewByName(props.view) ?? view;
+  return (
+    <TimelinePage
+      title={viewTitle(current())}
+      titleEmoji={viewEmoji(current())}
+      feed={() => feedFor(scoped({ state: "NORMAL", filter: view.filter }))}
+      empty={{ icon: "bookmark", title: "Nothing in this view", description: "Memos matching it show here as you write them." }}
+      menu={
+        <Menu align="end" trigger={<IconButton icon="ellipsis" label="View actions" hasPopup testID="view-more" />}>
+          <MenuItem label="Rename…" icon="pencil" onSelect={() => renameViewPrompt(current())} testID="view-rename" />
+          <MenuSeparator />
+          <MenuItem label="Delete View" icon="trash-2" destructive onSelect={() => void deleteViewPrompt(current())} testID="view-delete" />
+        </Menu>
+      }
+    />
+  );
+}
+
 /** A memo on a page of its own (opened from a link): back to where the user was. */
 function MemoPage(props: { memo: string }) {
   keymap.bind("escape", leaveMemoPage, { when: "notEditing" });
@@ -275,8 +322,9 @@ function Main() {
   // A new destination or a new Space builds the page again: its list starts at the top, with its entrance.
   const key = computed(() => {
     const d = destination();
-    const where = d.kind === "tag" ? `tag:${d.tag}` : d.kind === "memo" ? `memo:${d.memo}` : d.kind === "day" ? `day:${d.day}` : d.kind;
-    return `${where}|${selectedSpace() ?? ""}`;
+    const where =
+      d.kind === "tag" ? `tag:${d.tag}` : d.kind === "memo" ? `memo:${d.memo}` : d.kind === "day" ? `day:${d.day}` : d.kind === "view" ? `view:${d.view}` : d.kind;
+    return `${where}|${selectedSpace() ?? ""}|${everyoneShown() ? "everyone" : "mine"}`;
   });
   // The column's size, for the open memo's page; the scrim it casts over the timeline.
   const size = signal({ width: 0, height: 0 });
@@ -298,7 +346,7 @@ function Main() {
           case "home":
             return (
               <TimelinePage
-                title="Memos"
+                title={everyoneShown() ? "Everyone" : "Memos"}
                 home
                 feed={homeFeed}
                 header={<Composer variant="inline" focusRequest={composeRequest} />}
@@ -359,6 +407,8 @@ function Main() {
                 empty={{ icon: "calendar", title: "Nothing written that day" }}
               />
             );
+          case "view":
+            return <ViewPage view={d.view} />;
           case "settings":
             return <SettingsPage />;
           case "gallery":
@@ -450,7 +500,11 @@ function currentFeed(): Feed | null {
     case "search": {
       // An empty search shows no feed: ⌘R there has nothing to refresh.
       const text = untracked(searchQuery).trim();
-      return text ? feedFor(untracked(() => scoped({ state: "NORMAL", text }))) : null;
+      return text ? feedFor(untracked(() => timelineScoped({ state: "NORMAL", text }))) : null;
+    }
+    case "view": {
+      const view = untracked(() => viewByName(d.view));
+      return view ? feedFor(untracked(() => scoped({ state: "NORMAL", filter: view.filter }))) : null;
     }
     default:
       return null;

@@ -73,9 +73,9 @@ To try it against a local server, follow "Running Against a Local Memos Server" 
 
 ## Not yet
 
-Compared with the SwiftUI app: SSO sign-in, saved views, the Everyone feed, the Library's map of places, an offline
-outbox, voice memos and transcription, camera / document scan / location in the composer, natural-language date
-phrases, math and syntax-highlighted code, link previews, access-token management, localization, and what lives
+Compared with the SwiftUI app: SSO sign-in, the Library's map of places, an offline outbox, voice memos and
+transcription, camera / document scan / location in the composer, math and syntax-highlighted code, link previews,
+localization, and what lives
 outside the app's TSX: widgets, the share extension and Control Center are app extensions, written in Swift and
 packaged through `ios.extensions`, sharing data with the app through an App Group; Spotlight, App Intents /
 Shortcuts and Home Screen quick actions have no NSH API and would need native code in `ext/memos-native`.

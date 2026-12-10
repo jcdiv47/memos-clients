@@ -133,6 +133,29 @@ export interface MemoQuery {
   filters?: MemoFilter[];
   /** Memos written on this local day (`YYYY-MM-DD`). */
   day?: string;
+  /** Outside a Space: everyone's memos the user can read, not only their own (the Everyone timeline). */
+  everyone?: boolean;
+  /** A saved view's CEL filter, as written on the server (by the web or this app): the server's to evaluate. */
+  filter?: string;
+}
+
+/** A saved view: a named filter of memos (`users/{user}/views/{view}`), shared with the web. */
+export interface MemoView {
+  name: string;
+  title: string;
+  /** A CEL filter, the grammar of ListMemos' `filter`. */
+  filter: string;
+  icon?: { emoji?: string };
+}
+
+/** A personal access token (`users/{user}/personalAccessTokens/{id}`): a long-lived key for scripts and other apps. */
+export interface AccessToken {
+  name: string;
+  description?: string;
+  createTime?: string;
+  /** Unset: it never expires. */
+  expireTime?: string;
+  lastUseTime?: string;
 }
 
 export interface MemoPage {

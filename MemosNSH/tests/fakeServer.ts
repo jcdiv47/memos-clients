@@ -63,6 +63,10 @@ export interface FakeServerOptions {
   sensitiveTags?: string[];
   /** The account's default visibility on the server (GENERAL setting). */
   defaultVisibility?: string;
+  /** The user's saved views. */
+  views?: { name: string; title: string; filter: string; icon?: { emoji?: string } }[];
+  /** The user's personal access tokens. */
+  tokens?: { name: string; description?: string; createTime?: string; expireTime?: string; lastUseTime?: string }[];
 }
 
 /** The fake server's routes, and its state for assertions. */
@@ -95,6 +99,8 @@ export function fakeServer(options: FakeServerOptions = {}) {
 
   /** Switches a test flips while the app runs. */
   const control = { failMore: false, failUpdates: false };
+  const views = [...(options.views ?? [])];
+  const tokens = [...(options.tokens ?? [])];
   /** Files uploaded, attached or not. */
   const attachments: FakeAttachment[] = [];
   const json = (body: unknown, status = 200, headers: Record<string, string> = {}): StubResponse => ({
@@ -152,6 +158,7 @@ export function fakeServer(options: FakeServerOptions = {}) {
       const filter = String(b.filter ?? "");
       const tag = /tag in \["([^"]+)"\]/.exec(filter)?.[1];
       const creator = /creator == "([^"]+)"/.exec(filter)?.[1];
+      const notCreator = /creator != "([^"]+)"/.exec(filter)?.[1];
       const space = /space == "([^"]+)"/.exec(filter)?.[1];
       const words = [...filter.matchAll(/content\.contains\("([^"]*)"\)/g)].map((m) => m[1].toLowerCase());
       const after = Number(/created_ts > (\d+)/.exec(filter)?.[1] ?? 0) * 1000;
@@ -169,7 +176,10 @@ export function fakeServer(options: FakeServerOptions = {}) {
       const list = ordered().filter(
         (m) =>
           m.state === (b.state ?? "NORMAL") &&
+          // Someone else's private memo is never listed to you.
+          (m.creator === "users/you" || m.visibility !== "PRIVATE") &&
           (!creator || m.creator === creator) &&
+          (!notCreator || m.creator !== notCreator) &&
           (!space || m.space === space) &&
           (!tag || (m.tags ?? []).some((t) => t === tag || t.startsWith(`${tag}/`))) &&
           words.every((w) => (m.content ?? "").toLowerCase().includes(w)) &&
@@ -348,6 +358,45 @@ export function fakeServer(options: FakeServerOptions = {}) {
       generalVisibility = b.userSetting?.generalSetting?.memoVisibility ?? generalVisibility;
       return json(b.userSetting ?? {});
     }),
+    ...route("UserService/ListMemoViews", () => json({ memoViews: views })),
+    ...route("UserService/CreateMemoView", (req) => {
+      const b = body(req);
+      const view = { ...b.memoView, name: `${b.parent}/views/view-${++counter}` };
+      views.push(view);
+      return json(view);
+    }),
+    ...route("UserService/UpdateMemoView", (req) => {
+      const input = body(req).memoView;
+      const view = views.find((v) => v.name === input.name);
+      if (!view) return error("not_found", "view not found", 404);
+      view.title = input.title;
+      if (input.icon) view.icon = input.icon;
+      else delete view.icon;
+      return json(view);
+    }),
+    ...route("UserService/DeleteMemoView", (req) => {
+      const at = views.findIndex((v) => v.name === body(req).name);
+      if (at >= 0) views.splice(at, 1);
+      return json({});
+    }),
+    ...route("UserService/ListPersonalAccessTokens", () => json({ personalAccessTokens: tokens })),
+    ...route("UserService/CreatePersonalAccessToken", (req) => {
+      const b = body(req);
+      const created = new Date(now).toISOString();
+      const token = {
+        name: `${b.parent}/personalAccessTokens/pat-${++counter}`,
+        description: b.description,
+        createTime: created,
+        ...(b.expiresInDays ? { expireTime: new Date(now + b.expiresInDays * 86_400_000).toISOString() } : {}),
+      };
+      tokens.push(token);
+      return json({ personalAccessToken: token, token: `memos_pat_secret${counter}` });
+    }),
+    ...route("UserService/DeletePersonalAccessToken", (req) => {
+      const at = tokens.findIndex((t) => t.name === body(req).name);
+      if (at >= 0) tokens.splice(at, 1);
+      return json({});
+    }),
     ...route("UserService/GetUserStats", (req) => {
       const space = /space == "([^"]+)"/.exec(String(body(req).filter ?? ""))?.[1];
       const tagCounts: Record<string, number> = {};
@@ -362,6 +411,8 @@ export function fakeServer(options: FakeServerOptions = {}) {
     memos,
     attachments,
     notifications,
+    views,
+    tokens,
     requests,
     control,
     /** The methods the app called, in order. */

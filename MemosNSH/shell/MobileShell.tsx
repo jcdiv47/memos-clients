@@ -20,7 +20,13 @@ import { FILTERS } from "../lib/filters";
 import type { MemoFilter } from "../api/types";
 import { refreshInbox, unreadCount } from "../store/inbox";
 import { closeComposeSheet, compose, composeSheet, editMemo, go, nav, openTag, type Route, search } from "../nav";
-import { archiveFeed, areTagsLoaded, feedFor, homeFeed, memoByName, refreshTags, scoped, tags } from "../store/memos";
+import { archiveFeed, areTagsLoaded, feedFor, homeFeed, memoByName, refreshTags, scoped, tags, timelineScoped } from "../store/memos";
+import { everyoneChosen, everyoneShown, othersReadable, showEveryone } from "../store/scope";
+import { viewByName, viewEmoji, viewsSupported, viewTitle } from "../store/views";
+import { deleteViewPrompt, renameViewPrompt, saveAsView } from "../components/SavedViews";
+import { AccessTokensContent } from "../components/AccessTokens";
+import { suggestedTitle, viewFilter } from "../lib/viewFilter";
+import type { IconName } from "../ui";
 import { selectedSpace, selectSpace, spaceByName, spaceLabel, spaces } from "../store/spaces";
 import { Button, Card, duration, Empty, Icon, PageSheet, Pill, GlassBar, haptics, IconButton, Menu, MenuItem, MenuLabel, MenuSeparator, SearchField } from "../ui";
 
@@ -125,8 +131,22 @@ function homeMenu(): DesktopMenuItem[] {
           },
         ]
       : [];
+  // Whose memos, first, where someone else's are readable: the user's own, or everyone's (the SwiftUI app's title menu).
+  const scopeItems: DesktopMenuItem[] = othersReadable()
+    ? [
+        {
+          label: "",
+          inline: true,
+          submenu: [
+            { label: "Mine", symbol: "person", checked: !everyoneChosen(), onSelect: () => showEveryone(false) },
+            { label: "Everyone", symbol: "person.3", checked: everyoneChosen(), onSelect: () => showEveryone(true) },
+          ],
+        },
+      ]
+    : [];
   // The places first; the Space (also the pills over the timeline) after them, for when the pills have scrolled away.
   return [
+    ...scopeItems,
     {
       label: "",
       inline: true,
@@ -186,7 +206,7 @@ function HomePage() {
   return (
     <NavPage
       {...largeTitleHeader}
-      title={selectedSpace() ? (spaceByName(selectedSpace())?.title ?? "Memos") : "Memos"}
+      title={selectedSpace() ? (spaceByName(selectedSpace())?.title ?? "Memos") : everyoneShown() ? "Everyone" : "Memos"}
       headerLargeTitle
       // iOS: the system's bar buttons, in Liquid Glass, the ⋯ opening the system's menu. `headerRight` stays the
       // header of the other phones.
@@ -219,6 +239,11 @@ function HomePage() {
             />
           </If>
           <Menu trigger={<IconButton icon="ellipsis" label="More" hasPopup testID="home-more" />}>
+            <If when={othersReadable()}>
+              <MenuItem label="Mine" checked={!everyoneChosen()} onSelect={() => showEveryone(false)} testID="scope-mine" />
+              <MenuItem label="Everyone" checked={everyoneChosen()} onSelect={() => showEveryone(true)} testID="scope-everyone" />
+              <MenuSeparator />
+            </If>
             <If when={spaces().length > 0}>
               <MenuLabel label="Spaces" />
               <MenuItem label="All Spaces" checked={!selectedSpace()} onSelect={() => selectSpace(null)} testID="space-all" />
@@ -243,8 +268,9 @@ function HomePage() {
     >
       <View class="flex-1 bg-background">
         {() => {
-          // Another Space builds the timeline again, from its top.
+          // Another Space, or Mine / Everyone, builds the timeline again, from its top.
           const space = selectedSpace();
+          const everyone = everyoneShown();
           return (
             <Timeline
               feed={untracked(homeFeed)}
@@ -255,7 +281,9 @@ function HomePage() {
               empty={
                 space
                   ? { icon: "users-round", title: `Nothing in ${spaceByName(space)?.title ?? "this Space"} yet`, description: "Capture a thought and it lands here." }
-                  : { icon: "sticky-note", title: "No memos yet", description: "Capture your first thought with the bar below." }
+                  : everyone
+                    ? { icon: "users", title: "Nothing to read yet", description: "Memos you write and others share with you show here." }
+                    : { icon: "sticky-note", title: "No memos yet", description: "Capture your first thought with the bar below." }
               }
               testID="timeline"
             />
@@ -278,6 +306,8 @@ function FeedPage(props: {
   composeWith?: string;
   /** A top-level place (Archive): a large title. */
   large?: boolean;
+  /** The page's own commands (a saved view's Rename… and Delete), in its ⋯ menu. */
+  actions?: PageAction[];
 }) {
   const write = () => {
     haptics.impact("light");
@@ -288,6 +318,8 @@ function FeedPage(props: {
     <NavPage
       {...(props.large ? largePlace("bg-background") : header)}
       title={props.title}
+      ios={props.actions ? { headerRightItems: [{ key: "page-more", symbol: "ellipsis", label: "More", menu: props.actions.map(systemAction) }] } : undefined}
+      headerRight={props.actions ? <PageActionsMenu actions={props.actions} /> : undefined}
     >
       <View class="flex-1 bg-background pb-[env(safe-area-inset-bottom)]">
         <Timeline
@@ -328,6 +360,54 @@ function FeedPage(props: {
   );
 }
 
+/** A command of a page's ⋯ menu. */
+interface PageAction {
+  label: string;
+  /** The SF Symbol of iOS's menu, and the icon elsewhere. */
+  symbol: string;
+  icon: IconName;
+  destructive?: boolean;
+  onSelect: () => void;
+  testID: string;
+}
+
+const systemAction = (a: PageAction): DesktopMenuItem => ({ label: a.label, symbol: a.symbol, destructive: a.destructive, onSelect: a.onSelect });
+
+/** A page's ⋯ menu on the phones without the system's header menu. */
+function PageActionsMenu(props: { actions: PageAction[] }) {
+  return (
+    <Menu trigger={<IconButton icon="ellipsis" label="More" hasPopup testID="page-more" />}>
+      {props.actions.map((a) => (
+        <MenuItem label={a.label} icon={a.icon} destructive={a.destructive} onSelect={a.onSelect} testID={a.testID} />
+      ))}
+    </Menu>
+  );
+}
+
+/** A saved view's memos, under its emoji and name, with Rename… and Delete in its menu. */
+function ViewPage(props: { view: string }) {
+  const view = untracked(() => viewByName(props.view));
+  if (!view)
+    return (
+      <NavPage {...header} title="Saved view">
+        <View class="flex-1 bg-background">
+          <Empty icon="bookmark" title="This view is gone" description="It was deleted, here or on the web." class="flex-1" />
+        </View>
+      </NavPage>
+    );
+  return (
+    <FeedPage
+      title={`${viewEmoji(viewByName(props.view) ?? view)} ${viewTitle(viewByName(props.view) ?? view)}`}
+      feed={untracked(() => feedFor(scoped({ state: "NORMAL", filter: view.filter })))}
+      empty={{ icon: "bookmark", title: "Nothing in this view", description: "Memos matching it show here as you write them." }}
+      actions={[
+        { label: "Rename…", symbol: "pencil", icon: "pencil", onSelect: () => renameViewPrompt(viewByName(props.view) ?? view), testID: "view-rename" },
+        { label: "Delete view", symbol: "trash", icon: "trash-2", destructive: true, onSelect: () => void deleteViewPrompt(viewByName(props.view) ?? view), testID: "view-delete" },
+      ]}
+    />
+  );
+}
+
 function SearchPage(props: { query?: string }) {
   if (!untracked(areTagsLoaded)) void refreshTags();
   const text = signal(props.query ?? "");
@@ -343,7 +423,14 @@ function SearchPage(props: { query?: string }) {
     haptics.selection();
     filters.update((list) => (list.includes(id) ? list.filter((f) => f !== id) : [...list, id]));
   };
-  const feed = computed(() => feedFor(scoped({ state: "NORMAL", text: settled(), filters: filters() })));
+  const feed = computed(() => feedFor(timelineScoped({ state: "NORMAL", text: settled(), filters: filters() })));
+  // A search worth keeping: words, or a filter.
+  const savable = () => viewsSupported() && (!!settled().trim() || filters().length > 0);
+  const save = () => {
+    haptics.selection();
+    const search = { text: untracked(settled), filters: untracked(filters) };
+    saveAsView(viewFilter(search), suggestedTitle(search));
+  };
   const filterLabel = () =>
     filters()
       .map((id) => FILTERS.find((f) => f.id === id)?.label ?? id)
@@ -351,7 +438,16 @@ function SearchPage(props: { query?: string }) {
   // iOS 26's search: the field floats at the foot in Liquid Glass, over the results and above the keyboard.
   const bottom = () => Math.max(safeArea().bottom, keyboardFrame().height);
   return (
-    <NavPage {...header} title="Search">
+    <NavPage
+      {...header}
+      title="Search"
+      ios={{ headerRightItems: savable() ? [{ key: "search-save", symbol: "bookmark", label: "Save as view", onPress: save }] : [] }}
+      headerRight={
+        <If when={savable()}>
+          <IconButton icon="bookmark" label="Save as view" onPress={save} testID="search-save" />
+        </If>
+      }
+    >
       <View class="flex-1 bg-background">
         {/* The quick filters, a row of pills under the header: each narrows the results, alone or with words. A tap
             toggles one at once, with the keyboard up too (it would otherwise only put the keyboard away). */}
@@ -646,6 +742,14 @@ function page(route: Route): JSX.Element {
           feed={untracked(() => feedFor(scoped({ state: "NORMAL", day: route.day })))}
           empty={{ icon: "calendar", title: "Nothing written that day" }}
         />
+      );
+    case "view":
+      return <ViewPage view={route.view} />;
+    case "tokens":
+      return (
+        <ScrollPage title="Access tokens" grouped>
+          <AccessTokensContent />
+        </ScrollPage>
       );
     case "gallery":
       return (

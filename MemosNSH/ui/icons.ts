@@ -67,6 +67,8 @@ import usersRound from "../assets/icons/users-round.svg";
 import users from "../assets/icons/users.svg";
 import x from "../assets/icons/x.svg";
 import bell from "../assets/icons/bell.svg";
+import bookmark from "../assets/icons/bookmark.svg";
+import keyRound from "../assets/icons/key-round.svg";
 import code from "../assets/icons/code.svg";
 import smilePlus from "../assets/icons/smile-plus.svg";
 import eyeOff from "../assets/icons/eye-off.svg";
@@ -142,6 +144,8 @@ export const icons = {
   "users": users,
   "x": x,
   "bell": bell,
+  "bookmark": bookmark,
+  "key-round": keyRound,
   "code": code,
   "smile-plus": smilePlus,
   "eye-off": eyeOff,

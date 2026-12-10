@@ -10,6 +10,8 @@ import { defaultVisibility } from "../store/settings";
 import { takeComposeText } from "../nav";
 import { Badge, Button, Chip, GlassBar, glideNextLayout, haptics, Icon, IconButton, pointer, Select, type SelectOption, TextArea, toastError } from "../ui";
 import { selectedSpace, spaceByName, spaceLabel, spaces } from "../store/spaces";
+import { datePhraseBefore, formatFullDate, writeOutDate } from "../lib/datePhrases";
+import { now } from "../store/clock";
 
 /** The Space picker's value for a memo in none. */
 const NO_SPACE = "none";
@@ -131,6 +133,19 @@ export function Composer(props: ComposerProps) {
     input?.focus();
   };
   if (!untracked(areTagsLoaded)) void refreshTags();
+
+  // A date said the way people say it at the end of the text ("tomorrow 8pm"): offered written out in full, so the memo
+  // still says which day it meant when read next month. A tag being typed comes first.
+  const datePhrase = () => (tagSuggestions().length > 0 ? null : datePhraseBefore(draft(), draft().length, new Date(now())));
+  const writeOut = () => {
+    const phrase = untracked(datePhrase);
+    if (!phrase) return;
+    haptics.selection();
+    const { text } = writeOutDate(untracked(draft), phrase);
+    draft.set(text);
+    keepDraft(text);
+    input?.focus();
+  };
 
   // A memo of only files is a memo too.
   const empty = () => !draft().trim() && uploads.attachments().length === 0;
@@ -421,6 +436,24 @@ export function Composer(props: ComposerProps) {
             {(tag) => <Chip label={`#${tag()}`} size={floatingBar ? "md" : "sm"} onPress={() => completeTag(tag())} testID={`tag-suggestion-${tag()}`} />}
           </Each>
         </Scroll>
+      </If>
+      <If when={datePhrase()}>
+        {(phrase) => {
+          const written = () => formatFullDate(phrase().date, phrase().includesTime);
+          return (
+            <View class="flex-row items-center py-0.5">
+              <Button
+                label={written()}
+                icon="calendar"
+                variant="tinted"
+                size="sm"
+                accessibilityLabel={`Write out as ${written()}`}
+                onPress={writeOut}
+                testID="date-suggestion"
+              />
+            </View>
+          );
+        }}
       </If>
       {/* Phones: the composer's controls float over the page in Liquid Glass, above the keyboard. */}
       {floatingBar ? (

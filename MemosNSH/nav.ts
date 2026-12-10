@@ -20,7 +20,9 @@ export type Destination =
   /** The memos written on a local day (`YYYY-MM-DD`), from the Library's heatmap. */
   | { kind: "day"; day: string }
   /** One memo on a page of its own (a `memos://memo/…` link, which may name a memo no timeline shows). */
-  | { kind: "memo"; memo: string };
+  | { kind: "memo"; memo: string }
+  /** A saved view's memos (`users/{user}/views/{view}`). */
+  | { kind: "view"; view: string };
 
 /** A page of the phone's stack. */
 export type Route =
@@ -36,7 +38,9 @@ export type Route =
   | { name: "inbox" }
   | { name: "library" }
   | { name: "attachments" }
-  | { name: "day"; day: string };
+  | { name: "day"; day: string }
+  | { name: "view"; view: string }
+  | { name: "tokens" };
 
 /** The phone's navigation stack. */
 export const nav = createNavStack<Route>([{ name: "home" }]);
@@ -78,6 +82,7 @@ function sameDestination(a: Destination, b: Destination): boolean {
   if (a.kind === "tag") return a.tag === (b as { tag: string }).tag;
   if (a.kind === "memo") return a.memo === (b as { memo: string }).memo;
   if (a.kind === "day") return a.day === (b as { day: string }).day;
+  if (a.kind === "view") return a.view === (b as { view: string }).view;
   return true;
 }
 
@@ -112,6 +117,9 @@ export function go(to: Destination) {
       return;
     case "day":
       nav.push({ name: "day", day: to.day });
+      return;
+    case "view":
+      nav.push({ name: "view", view: to.view });
       return;
     case "search":
       nav.push({ name: "search" });

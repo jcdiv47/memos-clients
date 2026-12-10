@@ -10,6 +10,7 @@ import { ApiError, type Attachment, type Memo, type MemoPatch, type MemoQuery, t
 import { extractTags, setTask } from "../lib/markdown";
 import { type Backend, compareMemos, matchesQuery } from "./backend";
 import { account, backend, currentUser } from "./session";
+import { everyoneShown } from "./scope";
 import { selectedSpace } from "./spaces";
 
 const byName = signal<Record<string, Memo>>({});
@@ -198,13 +199,22 @@ const HOME_KEY = "home";
 const feeds = new Map<string, Feed>();
 
 function keyOf(query: MemoQuery): string {
-  return JSON.stringify([query.state, query.space ?? "", query.tag ?? "", query.text?.trim() ?? "", [...(query.filters ?? [])].sort(), query.day ?? ""]);
+  return JSON.stringify([
+    query.state,
+    query.space ?? "",
+    query.tag ?? "",
+    query.text?.trim() ?? "",
+    [...(query.filters ?? [])].sort(),
+    query.day ?? "",
+    !!query.everyone && !query.space,
+    query.filter?.trim() ?? "",
+  ]);
 }
 
 /** The feed of `query`, made once and kept (its memos and its place survive leaving the page). */
 export function feedFor(query: MemoQuery): Feed {
   const isHome =
-    query.state === "NORMAL" && !query.space && !query.tag && !query.text?.trim() && !query.filters?.length && !query.day;
+    query.state === "NORMAL" && !query.space && !query.tag && !query.text?.trim() && !query.filters?.length && !query.day && !query.everyone && !query.filter;
   const key = isHome ? HOME_KEY : keyOf(query);
   let feed = feeds.get(key);
   if (!feed) {
@@ -220,8 +230,15 @@ export function scoped(query: MemoQuery): MemoQuery {
   return space ? { ...query, space } : query;
 }
 
-/** The timeline of the memos in use, in the selected Space (tracked). */
-export const homeFeed = () => feedFor(scoped({ state: "NORMAL" }));
+/** `query` on the timeline's scope (tracked): in the selected Space, or outside one everyone's memos when the user
+ * chose Everyone. The home timeline and search follow it; tags, days and the archive stay the user's own. */
+export function timelineScoped(query: MemoQuery): MemoQuery {
+  const q = scoped(query);
+  return !q.space && everyoneShown() ? { ...q, everyone: true } : q;
+}
+
+/** The timeline of the memos in use, in the selected Space or on the Everyone timeline (tracked). */
+export const homeFeed = () => feedFor(timelineScoped({ state: "NORMAL" }));
 /** Archived memos, in the selected Space (tracked). */
 export const archiveFeed = () => feedFor(scoped({ state: "ARCHIVED" }));
 

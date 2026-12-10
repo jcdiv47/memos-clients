@@ -9,6 +9,9 @@ import { closeMemo, type Destination, destination, go, toggleSidebar } from "../
 import { areSpacesLoaded, selectedSpace, selectSpace, spaceByName, spaceLabel, spaces } from "../store/spaces";
 import { account, currentUser, resolveUrl } from "../store/session";
 import { unreadCount } from "../store/inbox";
+import { everyoneChosen, othersReadable, showEveryone } from "../store/scope";
+import { views, viewTitle } from "../store/views";
+import { ViewEmoji } from "../components/SavedViews";
 import { Avatar, GlassPanel, Icon, IconButton, type IconName, ListRow, Menu, MenuItem, MenuSeparator, ScopeButton, SectionHeader } from "../ui";
 
 /** The sidebar's inset from the window's edges. */
@@ -40,36 +43,54 @@ function DestinationRow(props: { to: Destination; label: string; icon: IconName;
   );
 }
 
-/** The Space the app shows, and the menu that changes it: All Spaces, then each Space, the chosen one checked. */
+/** Whose memos the timeline shows outside a Space; the home and search follow it. */
+function chooseScope(everyone: boolean) {
+  const kind = destination().kind;
+  if (kind !== "home" && kind !== "search") go({ kind: "home" });
+  showEveryone(everyone);
+}
+
+/** The Space the app shows, and the menu that changes it: Mine / Everyone where someone else's memos are readable,
+ * then All Spaces and each Space, the chosen ones checked. */
 function SpacePicker() {
   const current = () => (selectedSpace() ? spaceByName(selectedSpace()) : undefined);
+  const outside = () => (everyoneChosen() && othersReadable() ? "Everyone" : spaces().length > 0 ? "All Spaces" : "Mine");
   return (
     <Menu
       align="start"
       popupWidth="w-56"
       trigger={
         <ScopeButton
-          label={current()?.title ?? "All Spaces"}
-          accessibilityLabel={`Space: ${current()?.title ?? "All Spaces"}`}
+          label={current()?.title ?? outside()}
+          accessibilityLabel={`Space: ${current()?.title ?? outside()}`}
           leading={
             current()?.icon?.emoji ? (
               <Text class="text-center text-[13px] leading-none" accessibilityElementsHidden>{current()!.icon!.emoji}</Text>
             ) : (
-              <Icon name={current() ? "users-round" : "layers"} size={15} tone="muted" />
+              <Icon name={current() ? "users-round" : outside() === "Everyone" ? "users" : "layers"} size={15} tone="muted" />
             )
           }
           testID="space-picker"
         />
       }
     >
-      <MenuItem
-        label="All Spaces"
-        leading={<Icon name="layers" size={15} tone="muted" />}
-        checked={!selectedSpace()}
-        onSelect={() => chooseSpace(null)}
-        testID="space-all"
-      />
-      <MenuSeparator />
+      <If when={othersReadable()}>
+        <MenuItem label="Mine" leading={<Icon name="user-round" size={15} tone="muted" />} checked={!everyoneChosen()} onSelect={() => chooseScope(false)} testID="scope-mine" />
+        <MenuItem label="Everyone" leading={<Icon name="users" size={15} tone="muted" />} checked={everyoneChosen()} onSelect={() => chooseScope(true)} testID="scope-everyone" />
+        <If when={spaces().length > 0}>
+          <MenuSeparator />
+        </If>
+      </If>
+      <If when={spaces().length > 0}>
+        <MenuItem
+          label="All Spaces"
+          leading={<Icon name="layers" size={15} tone="muted" />}
+          checked={!selectedSpace()}
+          onSelect={() => chooseSpace(null)}
+          testID="space-all"
+        />
+        <MenuSeparator />
+      </If>
       <Each of={spaces()} key={(s) => s.name}>
         {(space) => (
           <MenuItem
@@ -117,7 +138,7 @@ export function Sidebar() {
         </View>
         {/* What the sidebar shows is scoped by one Space, chosen here (Slack's and Craft's switchers): the rows below it
             have a single selection, the current destination. */}
-        <If when={areSpacesLoaded() && spaces().length > 0}>
+        <If when={(areSpacesLoaded() && spaces().length > 0) || othersReadable()}>
           {/* The scope, set off from the destinations it governs by a hairline. */}
           <View class="gap-2 px-2 pt-1.5">
             <SpacePicker />
@@ -141,6 +162,26 @@ export function Sidebar() {
             <DestinationRow to={{ kind: "library" }} label="Library" icon="library" testID="nav-library" />
             <DestinationRow to={{ kind: "archive" }} label="Archive" icon="archive" testID="nav-archive" />
           </View>
+          <If when={views().length > 0}>
+            <View class="gap-1">
+              <SectionHeader title="Views" class="px-2" />
+              <View class="gap-0.5">
+                <Each of={views()} key={(v) => v.name}>
+                  {(view) => (
+                    <ListRow
+                      label={viewTitle(view())}
+                      leading={<ViewEmoji view={view()} dense />}
+                      dense
+                      selected={destination().kind === "view" && (destination() as { view: string }).view === view().name}
+                      onPress={() => go({ kind: "view", view: view().name })}
+                      testID={`nav-view-${view().name.split("/").pop()}`}
+                      class="rounded-(--radius-inner)"
+                    />
+                  )}
+                </Each>
+              </View>
+            </View>
+          </If>
           <If when={areSpacesLoaded()}>
             <View class="gap-1">
               <SectionHeader title="Tags" class="px-2" />

@@ -1,7 +1,7 @@
 // The app's styled components. Features import from here, never from `nsh/base`.
 export { Button, ButtonRow, IconButton, type ButtonVariant } from "./Button";
 export { Select, Switch, type SelectOption } from "./controls";
-export { confirm, Dialog, PageSheet } from "./Dialog";
+export { confirm, Dialog, FormSheet, PageSheet } from "./Dialog";
 export { Banner, Empty, Skeleton, Spinner } from "./feedback";
 export { Field, SearchField, TextArea } from "./Field";
 export { Icon, type IconName, type IconTone } from "./Icon";
