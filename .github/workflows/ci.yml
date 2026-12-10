@@ -20,7 +20,9 @@ jobs:
   check:
     name: Check, test, build
     runs-on: macos-latest
-    timeout-minutes: 30
+    # A cold cache (a new nsh) builds the test host with the app's Rust crate from
+    # scratch, about 30 min; the cache is saved only when the job succeeds.
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: MemosNSH

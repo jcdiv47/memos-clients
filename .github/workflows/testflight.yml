@@ -100,7 +100,8 @@ jobs:
         platform: ${{ fromJSON(needs.plan.outputs.platforms) }}
     # macOS 27 with Xcode 27: App Store Connect wants the newest SDKs.
     runs-on: xcode-27
-    timeout-minutes: 60
+    # Room for a cold Rust cache (a new nsh) plus Apple's processing.
+    timeout-minutes: 90
     defaults:
       run:
         working-directory: MemosNSH
