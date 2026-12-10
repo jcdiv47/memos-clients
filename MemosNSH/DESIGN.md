@@ -199,7 +199,8 @@ provider's page opens in the browser; the system has no sign-in sheet for NSH 0.
 | Loading more | Footer spinner rotates; fades out `fast` when done |
 | Loading more fails | Banner with Retry at the list's foot, where the user scrolled; the list keeps its memos |
 | Error banner | Rises 4pt and fades in, `base` |
-| Reduced motion | No waves, swaps or glides; skeleton stays still |
+| Reading down (phone: home, a tag's page and the Library) | After 44pt of scrolling down, the split bar minimizes to New memo: the Search pill fades, shrinks to 0.9 and slides 8pt toward its leading edge, and the scroll edge behind the bar fades out, `base` ease-move. Scrolling back up 20pt, or coming within 24pt of the top or 44pt of the end, reverses it. Lists with less than 120pt to scroll never minimize. Switching Space or Mine / Everyone rebuilds the timeline at its top with the bar whole. The bar stays whole with VoiceOver on or at accessibility text sizes (`lib/barScroll`, the Swift app's `BottomBarScrollTracker`) |
+| Reduced motion | No waves, swaps or glides; skeleton stays still; the split bar minimizes without moving |
 
 ### Composer (inline on desktop, a sheet on phone)
 
@@ -349,12 +350,14 @@ place. A held finger (or a right click) marks one done or deletes it. The bell b
 Activity first: three numbers (memos, days written, day streak), then a 27-week heatmap (Sunday at the top, today in
 the last column) in five depths of Memos Blue by each day's rank among the active days, with a Less–More legend. A day
 with memos is a button that opens that day's timeline. Then Collections: Files (every attached file, as a memo's
-files show), Tags (phone), Archive.
+files show), Tags (phone), Archive. On the phone the home's split bar floats at its foot (Search, New memo), its
+scroll edge on the grouped page's deeper paper, as the SwiftUI app's Library has it.
 
 | Change | Motion |
 | --- | --- |
 | Activity arrives | Skeletons give way to the stats and heatmap rising 8pt and fading in over 240ms |
 | A day pressed | Scale 0.9 `fast` ease-settle, then the day's timeline is pushed (phone) or shown (Mac) |
+| Reading down (phone) | The split bar minimizes to New memo and comes back as on the timeline |
 | Reduced motion | No rise or press scale |
 
 ### Search filters (phone)
@@ -482,7 +485,8 @@ colors are there on first draw, and an appearance change recolors in place with 
   keyboard on its own at the far edge. The editor writes at the 17pt the memo is read at. Cancel keeps the draft, even
   straight after typing. A disabled ✓ recedes to plain glass with a muted glyph.
 - **The home's foot is iOS 26's split bar** (Notes): a Search pill, and New memo as a prominent glass circle beside
-  it; the header keeps only the ⋯ menu.
+  it; the header keeps only the ⋯ menu. Reading down minimizes it to New memo alone, as the Swift app's bar and iOS 26's
+  tab bars do, so memos read to the screen's edge; scrolling back up brings Search back.
 - **Spaces are a row of pills** over the home timeline (All, then each Space), the chosen one filled in Memos Blue; the ⋯
   menu keeps them too. The chosen pill takes Memos Blue (`primary-solid`), of a piece with the rest of the accent. The home's header is clear at rest and turns paper once the memos scroll under it.
 - **The open memo** reads at iOS's 17pt body with no page title (its words head it), Edit beside ⋯ in the header's

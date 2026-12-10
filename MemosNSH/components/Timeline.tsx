@@ -2,6 +2,7 @@
 // scrolling; the page around it owns the header.
 
 import { effect, type JSX, List, signal, Text, View } from "nsh";
+import type { ScrollEvent } from "nsh/types";
 import type { Memo } from "../api/types";
 import { dayGroup } from "../lib/time";
 import { now } from "../store/clock";
@@ -52,6 +53,8 @@ export function Timeline(props: {
   onScrolledChange?: (scrolled: boolean) => void;
   /** How far the list has scrolled, for what depends on more than leaving the top (a header out of view). */
   onScrollOffset?: (y: number) => void;
+  /** Where the list is, all of it (offset, content and viewport): a bar that minimizes as the memos scroll. */
+  onScroll?: (event: ScrollEvent) => void;
   testID?: string;
 }) {
   effect(() => props.feed.ensureLoaded());
@@ -150,10 +153,11 @@ export function Timeline(props: {
       keyboardDismissMode="on-drag"
       onLayout={({ bounds }) => height.set(bounds.size.height)}
       onScroll={
-        props.onScrolledChange || props.onScrollOffset
+        props.onScrolledChange || props.onScrollOffset || props.onScroll
           ? (e) => {
               props.onScrolledChange?.(e.offset.y > 1);
               props.onScrollOffset?.(e.offset.y);
+              props.onScroll?.(e);
             }
           : undefined
       }
