@@ -3,13 +3,13 @@
 A second client for self-hosted [Memos](https://github.com/usememos/memos), written once in TSX on
 [Native Shell](https://nsh.dev) **0.8** and rendered with each platform's own views: two columns on macOS (sidebar
 and timeline, a memo sliding in over the timeline and going back with a two-finger swipe),
-a navigation stack with the system header and a Liquid Glass capture bar on iOS. It sits beside the SwiftUI app in
-this repository and shares its look (`theme.json` is the iOS app's asset colors) and its server support.
+a navigation stack with the system header and a Liquid Glass capture bar on iOS. It follows the SwiftUI app (now on the
+[`swift-ios`](https://github.com/jcdiv47/memos-ios/tree/swift-ios) branch) and shares its look (`theme.json` is the iOS app's asset colors) and its server support.
 
 ## What it does
 
 - Sign in with a password (refresh-cookie rotation) or a personal access token; Memos **26.x** (`memos.api`) and
-  **0.31** (`memos.api.v1`, translated as `ServerDialect.swift` does) are detected automatically.
+  **0.31** (`memos.api.v1`, translated as the SwiftUI app's `ServerDialect.swift` does) are detected automatically.
 - Or keep memos **on this device** only, with no server.
 - Timeline with pinned memos first, paging, pull to refresh (iOS), a cached first page for fast launches.
 - Markdown rendering with `#tag` chips that open the tag's timeline and task boxes that check off in place.

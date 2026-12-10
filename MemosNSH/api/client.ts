@@ -1,7 +1,7 @@
 // The Connect client for one Memos instance, over Connect's JSON encoding (`POST /<package>.<Service>/<Method>`).
 //
 // It speaks both APIs the app supports: Memos 26.x (`memos.api`) and 0.31 (`memos.api.v1`), translating the few
-// fields 0.31 named differently, as `MemosKit/Sources/MemosAPI/ServerDialect.swift` does for the iOS app. Sessions
+// fields 0.31 named differently, as `MemosKit/Sources/MemosAPI/ServerDialect.swift` does for the iOS app (`swift-ios` branch). Sessions
 // follow the web client: a short-lived access token, refreshed through the `memos_refresh` cookie before it expires
 // and once more when a call comes back `unauthenticated`. A personal access token stands in for the access token and
 // is never refreshed.

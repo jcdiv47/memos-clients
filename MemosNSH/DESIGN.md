@@ -1,7 +1,7 @@
 # Memos for NSH — design
 
 The Native Shell (NSH 0.9) client for self-hosted [Memos](https://github.com/usememos/memos), for macOS and iOS
-from one TSX code base. It keeps the idea of the SwiftUI app in this repository
+from one TSX code base. It keeps the idea of the SwiftUI app (on the `swift-ios` branch)
 ([`design/DESIGN_SYSTEM.md`](../design/DESIGN_SYSTEM.md)): **paper for what you wrote, glass for what you do.**
 This file holds the decisions every screen follows; the NSH Design and Coding Guides are the rules beneath it.
 
