@@ -210,13 +210,16 @@ export function MemoCard(props: { memo: Memo; enterDelay?: number; class?: strin
                       icon="ellipsis"
                       label="Memo actions"
                       size="sm"
+                      shape="round"
                       hasPopup
                       tooltip={false}
                       testID={`memo-menu-${props.memo.name}`}
                       // Out of sight at rest so the writing leads (Things, Mail): it shows with the pointer over the card,
                       // or the keyboard on it.
-                      // Pulled into the line (-my-1.5) so its 28-point box does not make the 16-point line taller.
-                      class="-my-1.5 -mr-1.5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity duration-120 motion-reduce:transition-none"
+                      // A 28-point circle, a step past `sm`'s 24. Pulled into the line (-my-1.5) so it does not make the
+                      // 16-point line taller, and out to the right (-mr-2.5) so it sits 7 points from both the card's top
+                      // and right edges: centered on the corner's diagonal, it follows the card's rounded corner.
+                      class="size-7 -my-1.5 -mr-2.5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity duration-120 motion-reduce:transition-none"
                     />}
                 >
                   <MemoMenuItems memo={props.memo} />

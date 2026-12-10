@@ -68,7 +68,7 @@ items, and a dark popup over a dark card needs its edge drawn.
 | Where | macOS | iOS |
 | --- | --- | --- |
 | Navigation | The sidebar: a pane of glass inset 8pt from the window's edges, the traffic lights inside its top row (`titleBar.controlsOffset` 20, 19), its buttons round so their washes keep clear of its corners | The system header's bar buttons (`ios.headerRightItems`: SF Symbols, one glass capsule) |
-| Toolbar | Page headers float over the content: clear at the top, solid paper with a hairline once the content scrolls under them (the scroll edge). The title lines up with the 680pt column of memos; the page's commands sit in a Liquid Glass capsule at the pane's trailing edge (`toolbar`), Back at its leading edge. The title stays on that column with the sidebar shown or hidden, and Settings' narrower form starts on the same left edge, so the title never moves between destinations. With the sidebar hidden the capsule gains Search | — |
+| Toolbar | Page headers float over the content with no bar of their own (macOS 26): words and glass over the page, never a fill or a rule. Once content scrolls under them, the soft scroll edge (`ScrollEdge`) raises the page's paper behind the title and fades it out 24pt below, so what passes under dissolves into the page instead of being cut at a line. The title lines up with the 680pt column of memos; the page's commands sit in a Liquid Glass capsule at the pane's trailing edge (`toolbar`), Back at its leading edge. The title stays on that column with the sidebar shown or hidden, and Settings' narrower form starts on the same left edge, so the title never moves between destinations. With the sidebar hidden the capsule gains Search | — |
 | Bars at the foot | — | The capture bar, the compose sheet's controls, an open memo's comment box and the search field: `GlassBar` over a scroll edge (the paper rising behind it, so text passing under the glass never competes with its words) |
 | Menus | Drawn menus, selects and popovers on glass (`popupMaterial`) | The system's menus (`UIMenu`): the header's ⋯, a memo's ⋯ (`SystemMenu`), every `Select` (the composer's audience, Settings' default visibility: one choice checked, growing from its trigger above the keyboard), and a held finger on a memo, which lifts it over the blurred timeline (`ContextMenu items`) |
 | Sheets | — | Drawn sheets (`Menu`s without system items) on glass, rounded at the top |
@@ -96,8 +96,10 @@ part.
 - **The page title.** One voice in one place: the 22pt serif title lines up with the 680pt column of memos it heads
   (Things, Craft), with the sidebar shown or hidden, stepping aside only when a narrow pane would put it under the
   toolbar's items. The toolbar's commands keep to the pane's edges.
-- **The scroll edge.** Headers are clear over content at rest and turn solid paper with a hairline once the content
-  scrolls under them, so nothing half-shows under the title; what passes under the hairline is clipped there.
+- **The scroll edge.** Headers are clear over content at rest; once the content scrolls under them, the paper rises
+  behind the title and fades out below it (no fill shape, no hairline), so nothing half-shows under the title and
+  nothing is cut at a line. A fade, not a blur: NSH 0.9 draws a masked backdrop blur on macOS with almost no strength,
+  and the unmasked system material ends in a hard edge.
 - **One selection in the sidebar.** The Space is a scope, chosen from the switcher at the sidebar's top and set off by
   a hairline; the rows below have a single selection, the current destination, as a neutral fill with an accent icon.
 - **The open memo is a page.** On the Mac and the phone it is read straight on the paper, no card around it (on the
@@ -143,7 +145,7 @@ Features import only from `ui/` and layout primitives (`View`, `Text`, `Scroll`,
 `Icon`, `Button` (primary / secondary / ghost / outline / danger × sm / md / lg), `IconButton`, `Field` (label, `Input`,
 help / error), `TextArea` (the composer's editor), `Select`, `Switch`, `Segmented` (a `ToggleGroup`), `Menu` /
 `MenuItem` / `MenuSeparator` / `MenuLabel` and `ContextMenu`, `hint` (tooltips), `Dialog`, `confirm` (`AlertDialog`),
-`Toaster` / `toast`, `ListRow`, `Card`, `Chip` (tags), `Badge`, `Avatar`, `Separator`, `GlassBar`, `Empty`,
+`Toaster` / `toast`, `ListRow`, `Card`, `Chip` (tags), `Badge`, `Avatar`, `Separator`, `GlassBar`, `ScrollEdge`, `Empty`,
 `Skeleton`, `Spinner`, `Banner`, `TextArea`, `SearchField`, `Thumbnail` and `Lightbox` (pictures). No screen needs a `Sheet` yet (menus and selects become
 sheets on phones by `nsh/base`); add one to `ui` with the first feature that does. `pages/Gallery.tsx` shows each in every variant, size and state (Settings → Developer
 → Component gallery).
@@ -243,7 +245,7 @@ section, the page header's subtitle. Phone: the home title and a checked section
 
 | Change | Motion |
 | --- | --- |
-| Content scrolls under a page header | The header turns solid with a hairline (instant: it is state, not decoration) |
+| Content scrolls under a page header | The soft scroll edge fades in, opacity `fast` `ease-settle` (none with reduced motion) |
 | Hidden / shown (⌃⌘S, its toggle; below 820pt the window starts without it) | `glideNextLayout` springs the timeline into the available width |
 | Row hover / press | Wash `instant`; press deepens wash (rows do not scale) |
 | Current destination changes | The row's neutral selection fill cross-fades (`instant`). Deviation: a single sliding fill was deferred because the tag rows scroll; revisit with `scrollValue` |

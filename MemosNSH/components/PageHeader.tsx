@@ -4,7 +4,7 @@
 import { type JSX, keymap, signal, Text, View } from "nsh";
 import { currentWindow } from "nsh/desktop";
 import { sidebarVisible, toggleSidebar } from "../nav";
-import { GlassBar, IconButton } from "../ui";
+import { GlassBar, IconButton, ScrollEdge } from "../ui";
 import { READABLE } from "./Timeline";
 
 /** Height of the window's top row, the hidden title bar's (nsh.json `window.titleBar.height`). */
@@ -39,11 +39,11 @@ export function PageHeader(props: {
   /** A row under the title, in the column (the search page's field): the header grows by
    * `HEADER_ACCESSORY_HEIGHT`. */
   accessory?: JSX.Element;
-  /** Over the page's scrolling content, which passes under it (macOS 26's toolbar): no rule, the paper fading out
-   * below the title so it stays legible; the page leaves `PAGE_HEADER_HEIGHT` of room at its top. */
+  /** Over the page's scrolling content, which passes under it (macOS 26's toolbar): no fill and no rule, the content
+   * blurring and fading into the bar so the title stays legible; the page leaves `PAGE_HEADER_HEIGHT` of room at its
+   * top. */
   floating?: boolean;
-  /** The content under it has scrolled: the header turns solid with a hairline at its foot (the scroll edge), so
-   * nothing half-shows under the title. At the top it is clear. */
+  /** The content under it has scrolled: the soft scroll edge fades in under the bar. At the top nothing is drawn. */
   scrolled?: boolean;
   /** The column the title lines up with, when the page's is not the memos' (Settings' narrower form). */
   column?: string;
@@ -74,14 +74,17 @@ export function PageHeader(props: {
       onLayout={({ bounds }) => width.set(bounds.size.width)}
       desktop={{ windowDrag: true }}
       class={`px-6 ${
-        // Over scrolling content: clear at the top; once the content scrolls under it, solid paper with a hairline at
-        // its foot (the scroll edge), so text never half-shows under the title.
-        props.floating
-          ? `absolute top-0 right-0 left-0 z-10 ${props.scrolled ? "bg-background" : "bg-background/0"}`
-          : "border-b border-border"
+        // Over scrolling content it is clear, a toolbar of glass and words over the page; what scrolls under it is
+        // softened by the scroll edge below, never cut by a fill or a rule.
+        props.floating ? "absolute top-0 right-0 left-0 z-10" : "border-b border-border"
       } ${props.class ?? ""}`}
       style={{ height: props.accessory ? ACCESSORY_HEADER_HEIGHT : props.floating ? PAGE_HEADER_HEIGHT : barHeight() }}
     >
+      {/* The scroll edge (macOS 26): the content passing under the bar blurs and fades into it, first in the stack
+          so the title and the glass draw over it. */}
+      <If when={props.floating}>
+        <ScrollEdge height={props.accessory ? ACCESSORY_HEADER_HEIGHT - 12 : PAGE_HEADER_HEIGHT} visible={!!props.scrolled} />
+      </If>
       {/* The title lines up with the column of memos below (Things, Craft); the row is the title bar's height, so it
           centers on the traffic lights. */}
       <View
@@ -121,10 +124,6 @@ export function PageHeader(props: {
         <View class={`w-full justify-center pt-2 ${READABLE}`} style={{ height: HEADER_ACCESSORY_HEIGHT }}>
           {props.accessory}
         </View>
-      </If>
-      {/* The scroll edge: a hairline across the pane, kept the sidebar's 8pt inset clear of it. */}
-      <If when={props.floating && props.scrolled}>
-        <View accessibilityElementsHidden class={`absolute right-0 bottom-0 h-px bg-border/80 ${bare() ? "left-0" : "left-2"}`} style={{ pointerEvents: "none" }} />
       </If>
       {/* The toolbar's items keep to the pane's edges, as macOS toolbars do; the title stays with the column. */}
       <View
