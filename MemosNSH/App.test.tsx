@@ -2,6 +2,9 @@
 import { expect, open, test } from "nsh/test";
 import { fakeServer, SERVER } from "./tests/fakeServer";
 
+/** Tests that scroll a long timeline: a few seconds here, four times that on a CI runner. */
+const SLOW_ON_CI = 60_000;
+
 const SEED = [
   "## This week\n\n- [ ] Write the changelog\n- [x] Draft the capture spec #work",
   "Morning light over the harbor. #walks",
@@ -228,7 +231,7 @@ test("mac: a long memo shows whole on its page", async () => {
   await app.waitFor("Line 1 of a long note.");
   await app.scroll("text:/^Line 40 of/", 4000);
   await app.waitFor("Line 80 of a long note.");
-});
+}, SLOW_ON_CI);
 
 const SPACES = [
   { name: "spaces/studio", title: "Studio", icon: { emoji: "🎨" } },
@@ -513,7 +516,7 @@ test("mac: a page that fails to load says so at the foot of the list, and retrie
   await app.press("Retry");
   await app.scroll("id:timeline", 20000);
   await app.waitFor("text:/^Note number 45$/");
-});
+}, SLOW_ON_CI);
 
 test("pictures show as thumbnails and open whole", async () => {
   const server = fakeServer({ memos: SEED });
