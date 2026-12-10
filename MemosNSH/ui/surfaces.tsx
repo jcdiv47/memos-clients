@@ -283,6 +283,38 @@ export function GlassBar(props: { children: JSX.Element; shape?: "panel" | "caps
   );
 }
 
+/**
+ * The soft scroll edge under a floating toolbar (macOS 26): no bar, no rule. The page's own paper rises behind the
+ * toolbar's words and glass and fades out over `fade` points below it, so what scrolls under them dissolves into
+ * the page instead of being cut at a line, and the title never competes with the text beneath it. Paper on paper, it
+ * shows as no shape of its own; it appears once something is under it (`visible`).
+ *
+ * A fade rather than a blur: NSH draws a masked backdrop blur on macOS with almost no strength, and an unmasked one
+ * is the system material, whose foot is a hard edge again.
+ */
+export function ScrollEdge(props: {
+  /** The toolbar's height: the paper is solid over most of it. */
+  height: number;
+  /** How far past the toolbar the fade runs out. */
+  fade?: number;
+  visible: boolean;
+  class?: string;
+}) {
+  const fade = () => props.fade ?? 24;
+  // Solid under the title's row, nearly so at the toolbar's foot, then easing out to nothing.
+  const mask = () =>
+    `linear-gradient(to bottom, rgb(0 0 0 / 1) 0px, rgb(0 0 0 / 1) ${Math.round(props.height * 0.7)}px, rgb(0 0 0 / 0.85) ${props.height}px, rgb(0 0 0 / 0.3) ${props.height + Math.round(fade() * 0.55)}px, rgb(0 0 0 / 0) ${props.height + fade()}px)`;
+  return (
+    <View
+      accessibilityElementsHidden
+      class={`absolute top-0 right-0 left-0 bg-background transition-opacity duration-180 ease-settle motion-reduce:transition-none ${
+        props.visible ? "opacity-100" : "opacity-0"
+      } ${props.class ?? ""}`}
+      style={{ height: props.height + fade(), pointerEvents: "none", maskImage: mask() }}
+    />
+  );
+}
+
 /** A floating panel of glass (the desktop's sidebar): its rows sit on the material. */
 export function GlassPanel(props: { children: JSX.Element; class?: string; accessibilityLabel?: string }) {
   return (
