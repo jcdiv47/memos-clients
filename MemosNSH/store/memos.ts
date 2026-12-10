@@ -6,10 +6,11 @@
 // shows at once and is rolled back if the backend refuses it.
 
 import { batch, computed, signal, Storage, untracked } from "nsh";
-import { ApiError, type Attachment, type Memo, type MemoPatch, type MemoQuery, type Visibility } from "../api/types";
+import { ApiError, type Attachment, type Memo, type MemoPatch, type MemoQuery, type Reaction, type Visibility } from "../api/types";
 import { extractTags, setTask } from "../lib/markdown";
 import { type Backend, compareMemos, matchesQuery } from "./backend";
-import { account, backend } from "./session";
+import { account, backend, currentUser } from "./session";
+import { everyoneShown } from "./scope";
 import { selectedSpace } from "./spaces";
 
 const byName = signal<Record<string, Memo>>({});
@@ -198,12 +199,22 @@ const HOME_KEY = "home";
 const feeds = new Map<string, Feed>();
 
 function keyOf(query: MemoQuery): string {
-  return JSON.stringify([query.state, query.space ?? "", query.tag ?? "", query.text?.trim() ?? ""]);
+  return JSON.stringify([
+    query.state,
+    query.space ?? "",
+    query.tag ?? "",
+    query.text?.trim() ?? "",
+    [...(query.filters ?? [])].sort(),
+    query.day ?? "",
+    !!query.everyone && !query.space,
+    query.filter?.trim() ?? "",
+  ]);
 }
 
 /** The feed of `query`, made once and kept (its memos and its place survive leaving the page). */
 export function feedFor(query: MemoQuery): Feed {
-  const isHome = query.state === "NORMAL" && !query.space && !query.tag && !query.text?.trim();
+  const isHome =
+    query.state === "NORMAL" && !query.space && !query.tag && !query.text?.trim() && !query.filters?.length && !query.day && !query.everyone && !query.filter;
   const key = isHome ? HOME_KEY : keyOf(query);
   let feed = feeds.get(key);
   if (!feed) {
@@ -219,8 +230,15 @@ export function scoped(query: MemoQuery): MemoQuery {
   return space ? { ...query, space } : query;
 }
 
-/** The timeline of the memos in use, in the selected Space (tracked). */
-export const homeFeed = () => feedFor(scoped({ state: "NORMAL" }));
+/** `query` on the timeline's scope (tracked): in the selected Space, or outside one everyone's memos when the user
+ * chose Everyone. The home timeline and search follow it; tags, days and the archive stay the user's own. */
+export function timelineScoped(query: MemoQuery): MemoQuery {
+  const q = scoped(query);
+  return !q.space && everyoneShown() ? { ...q, everyone: true } : q;
+}
+
+/** The timeline of the memos in use, in the selected Space or on the Everyone timeline (tracked). */
+export const homeFeed = () => feedFor(timelineScoped({ state: "NORMAL" }));
 /** Archived memos, in the selected Space (tracked). */
 export const archiveFeed = () => feedFor(scoped({ state: "ARCHIVED" }));
 
@@ -391,6 +409,77 @@ export async function deleteMemo(memo: Memo): Promise<void> {
     put([memo]);
     throw error;
   }
+}
+
+/** Moves a memo into a Space, or out of every Space with null. Its audience follows the Space rule: into a Space,
+ * Workspace and Public narrow to the Space's members (Private stays); out of one, the members' memo turns Private. */
+export function moveMemo(memo: Memo, space: string | null): Promise<Memo> {
+  const visibility: Visibility = space
+    ? memo.visibility === "PRIVATE"
+      ? "PRIVATE"
+      : "SPACE"
+    : memo.visibility === "SPACE"
+      ? "PRIVATE"
+      : memo.visibility;
+  // The server takes a Space's audience only with its Space, in one write.
+  return updateMemo(memo.name, { space: space ?? undefined, visibility });
+}
+
+/** The user's reaction of `emoji` on a memo, if they left one. */
+export function myReaction(memo: Memo, emoji: string): Reaction | undefined {
+  const me = untracked(currentUser).name;
+  return (memo.reactions ?? []).find((r) => r.creator === me && r.reactionType === emoji);
+}
+
+/** Adds the user's `emoji` to a memo, or takes it back if it is there: shown at once, then the server's word. */
+export async function toggleReaction(name: string, emoji: string): Promise<void> {
+  const before = untracked(() => byName()[name]);
+  if (!before) throw new ApiError("not_found", "This memo no longer exists.");
+  const mine = myReaction(before, emoji);
+  const me = untracked(currentUser).name;
+  const reactions = mine
+    ? (before.reactions ?? []).filter((r) => r !== mine)
+    : [...(before.reactions ?? []), { creator: me, reactionType: emoji }];
+  put([{ ...before, reactions }]);
+  try {
+    const source = requireBackend();
+    if (mine) {
+      if (mine.name) await source.unreact(mine.name);
+    } else {
+      const added = await source.react(name, emoji);
+      const latest = untracked(() => byName()[name]);
+      // The pending one gets the server's name, so it can be taken back.
+      if (latest)
+        put([{ ...latest, reactions: (latest.reactions ?? []).map((r) => (r.creator === me && r.reactionType === emoji && !r.name ? { ...r, ...added } : r)) }]);
+    }
+  } catch (error) {
+    const latest = untracked(() => byName()[name]);
+    if (latest) put([{ ...latest, reactions: before.reactions }]);
+    throw error;
+  }
+}
+
+/** The memos a memo links to (its REFERENCE relations from it). */
+export function linksOf(memo: Memo): { name: string; snippet?: string }[] {
+  return (memo.relations ?? [])
+    .filter((r) => r.type === "REFERENCE" && r.memo.name === memo.name)
+    .map((r) => r.relatedMemo);
+}
+
+/** The memos that link to a memo. */
+export function backlinksOf(memo: Memo): { name: string; snippet?: string }[] {
+  return (memo.relations ?? [])
+    .filter((r) => r.type === "REFERENCE" && r.relatedMemo.name === memo.name)
+    .map((r) => r.memo);
+}
+
+/** Links a memo to `target` (or unlinks it with `linked` false), then reads both again for their sides. */
+export async function setLinked(memo: Memo, target: string, linked: boolean): Promise<void> {
+  const current = linksOf(memo).map((m) => m.name);
+  if (linked === current.includes(target)) return;
+  const next = linked ? [...current, target] : current.filter((n) => n !== target);
+  await requireBackend().setLinks(memo.name, next);
+  await Promise.all([reloadMemo(memo.name), reloadMemo(target).catch(() => undefined)]);
 }
 
 /** Fetches one memo again (opening a link to it, or after an edit elsewhere). */

@@ -11,12 +11,28 @@ import {
   type MemoPage,
   type MemoPatch,
   type MemoQuery,
+  type MemoView,
+  type AccessToken,
   type NewMemo,
+  type Reaction,
+  type Visibility,
   memoTime,
   type Space,
   type Upload,
+  type UserNotification,
 } from "../api/types";
 import { extractTags, matchesTag } from "../lib/markdown";
+import { filterClauses, matchesFilters } from "../lib/filters";
+
+/** The emoji offered for reactions when the instance names none (the iOS app's). */
+export const DEFAULT_REACTIONS = ["👍", "❤️", "💡", "🎉", "👀", "😂", "🙏", "🌱"];
+
+/** What the Library draws: when each memo was written, and how many there are. */
+export interface Activity {
+  /** Each memo's creation time, in epoch ms. */
+  created: number[];
+  total: number;
+}
 
 export interface Backend {
   /** `"server"`: memos sync with an instance; `"local"`: they stay on this device. */
@@ -41,6 +57,45 @@ export interface Backend {
   deleteAttachment(name: string): Promise<void>;
   /** Sets a memo's files to exactly `attachments`. */
   setAttachments(memo: string, attachments: Attachment[]): Promise<void>;
+  /** Adds the user's reaction to a memo. */
+  react(memo: string, emoji: string): Promise<Reaction>;
+  /** Takes a reaction back (`memos/{uid}/reactions/{id}`). */
+  unreact(reaction: string): Promise<void>;
+  /** The emoji the instance offers for reactions. */
+  reactionChoices(): Promise<string[]>;
+  /** Sets the memos a memo links to (REFERENCE relations), exactly. */
+  setLinks(memo: string, targets: string[]): Promise<void>;
+  /** A link anyone can open to read the memo. */
+  createShareLink(memo: string): Promise<string>;
+  /** The user's notifications, newest first. */
+  listNotifications(): Promise<UserNotification[]>;
+  /** Marks a notification handled (archived). */
+  archiveNotification(name: string): Promise<void>;
+  deleteNotification(name: string): Promise<void>;
+  /** Joins (or declines) the Space an invitation offers (`spaces/{id}/invitations/{id}`). */
+  answerInvitation(invitation: string, accept: boolean): Promise<void>;
+  /** When the user's memos were written (the Library's heatmap). */
+  activity(): Promise<Activity>;
+  /** Every file the user attached to a memo, newest first. */
+  listAttachments(): Promise<Attachment[]>;
+  /** The tags whose memos are hidden until revealed (the web's tag settings, "blur content"): exact names or patterns. */
+  sensitiveTags(): Promise<string[]>;
+  /** The visibility new memos start with, kept on the server; null where there is none. */
+  defaultVisibility(): Promise<Visibility | null>;
+  setDefaultVisibility(visibility: Visibility): Promise<void>;
+  /** Whether anyone else's memos are readable here: the Everyone timeline is offered only then. */
+  othersReadable(): Promise<boolean>;
+  /** The user's saved views, in the server's order. Empty where the server has none (0.31, the device). */
+  listViews(): Promise<MemoView[]>;
+  createView(view: Omit<MemoView, "name">): Promise<MemoView>;
+  /** Renames a view, or changes its emoji. */
+  updateView(view: MemoView): Promise<MemoView>;
+  deleteView(name: string): Promise<void>;
+  /** The user's personal access tokens, newest first. */
+  listAccessTokens(): Promise<AccessToken[]>;
+  /** Makes a token; the secret comes back this once. `expiresInDays` 0: it never expires. */
+  createAccessToken(description: string, expiresInDays: number): Promise<{ token: AccessToken; secret: string }>;
+  deleteAccessToken(name: string): Promise<void>;
 }
 
 export const PAGE_SIZE = 30;
@@ -50,12 +105,16 @@ export function celString(value: string): string {
   return `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 }
 
-/** The CEL filter of a query, for the user `creator`: everyone's memos in a Space, else the user's own. */
+/** The CEL filter of a query, for the user `creator`: everyone's memos in a Space or on the Everyone timeline, else
+ * the user's own. A saved view's own filter goes last, in parentheses, as the server keeps it. */
 export function celFilter(query: MemoQuery, creator: string): string {
-  const parts = [query.space ? `space == ${celString(query.space)}` : `creator == ${celString(creator)}`];
+  const parts = query.space ? [`space == ${celString(query.space)}`] : query.everyone ? [] : [`creator == ${celString(creator)}`];
   if (query.tag) parts.push(`tag in [${celString(query.tag)}]`);
   const text = query.text?.trim();
-  if (text) parts.push(`content.contains(${celString(text)})`);
+  // Each word its own clause, as the iOS app and the web search.
+  if (text) for (const word of text.split(/\s+/)) parts.push(`content.contains(${celString(word)})`);
+  parts.push(...filterClauses(query.filters, query.day));
+  if (query.filter?.trim()) parts.push(`(${query.filter.trim()})`);
   return parts.join(" && ");
 }
 
@@ -114,7 +173,9 @@ export class ServerBackend implements Backend {
 
   async updateMemo(name: string, patch: MemoPatch): Promise<Memo> {
     const mask = Object.keys(patch).join(",");
-    return normalizeMemo(await this.client.call<Memo>("MemoService/UpdateMemo", { memo: { name, ...patch }, updateMask: mask }));
+    // Out of every Space: an empty name (JSON drops `undefined`).
+    const fields = "space" in patch ? { ...patch, space: patch.space ?? "" } : patch;
+    return normalizeMemo(await this.client.call<Memo>("MemoService/UpdateMemo", { memo: { name, ...fields }, updateMask: mask }));
   }
 
   async deleteMemo(name: string): Promise<void> {
@@ -162,11 +223,174 @@ export class ServerBackend implements Backend {
     await this.client.call("MemoService/SetMemoAttachments", { name: memo, attachments: attachments.map((a) => ({ name: a.name })) });
   }
 
+  async react(memo: string, emoji: string): Promise<Reaction> {
+    return this.client.call<Reaction>("MemoService/UpsertMemoReaction", { parent: memo, reaction: { reactionType: emoji } });
+  }
+
+  async unreact(reaction: string): Promise<void> {
+    await this.client.call("MemoService/DeleteMemoReaction", { name: reaction });
+  }
+
+  async reactionChoices(): Promise<string[]> {
+    try {
+      const setting = await this.client.call<{ memoRelatedSetting?: { reactions?: string[] } }>("InstanceService/GetInstanceSetting", {
+        name: "instance/settings/MEMO_RELATED",
+      });
+      const reactions = setting.memoRelatedSetting?.reactions ?? [];
+      return reactions.length > 0 ? reactions : DEFAULT_REACTIONS;
+    } catch {
+      return DEFAULT_REACTIONS;
+    }
+  }
+
+  async setLinks(memo: string, targets: string[]): Promise<void> {
+    await this.client.call("MemoService/SetMemoRelations", {
+      name: memo,
+      relations: targets.map((target) => ({ memo: { name: memo }, relatedMemo: { name: target }, type: "REFERENCE" })),
+    });
+  }
+
+  async createShareLink(memo: string): Promise<string> {
+    const share = await this.client.call<{ name?: string }>("MemoService/CreateMemoShare", { parent: memo, memoShare: {} });
+    const token = (share.name ?? "").split("/").pop();
+    if (!token) throw new ApiError("unknown", "The server made no share link.");
+    return `${this.client.server}/memos/shares/${token}`;
+  }
+
+  async listNotifications(): Promise<UserNotification[]> {
+    const response = await this.client.call<{ notifications?: UserNotification[] }>("UserService/ListUserNotifications", {
+      parent: this.client.user.name,
+      pageSize: 200,
+    });
+    return (response.notifications ?? []).slice().sort((a, b) => (b.createTime ?? "").localeCompare(a.createTime ?? ""));
+  }
+
+  async archiveNotification(name: string): Promise<void> {
+    await this.client.call("UserService/UpdateUserNotification", { notification: { name, status: "ARCHIVED" }, updateMask: "status" });
+  }
+
+  async deleteNotification(name: string): Promise<void> {
+    await this.client.call("UserService/DeleteUserNotification", { name });
+  }
+
+  async answerInvitation(invitation: string, accept: boolean): Promise<void> {
+    await this.client.call(accept ? "SpaceService/AcceptSpaceInvitation" : "SpaceService/DeclineSpaceInvitation", { name: invitation });
+  }
+
+  async activity(): Promise<Activity> {
+    const stats = await this.client.call<{
+      totalMemoCount?: number;
+      memoCreatedTimestamps?: string[];
+      memoDisplayTimestamps?: string[];
+    }>("UserService/GetUserStats", { name: this.client.user.name });
+    // 0.31 names them for the display time.
+    const times = (stats.memoCreatedTimestamps ?? stats.memoDisplayTimestamps ?? []).map((t) => Date.parse(t)).filter((t) => !Number.isNaN(t));
+    return { created: times, total: stats.totalMemoCount ?? times.length };
+  }
+
+  async listAttachments(): Promise<Attachment[]> {
+    const response = await this.client.call<{ attachments?: Attachment[] }>("AttachmentService/ListAttachments", { pageSize: 500 });
+    return (response.attachments ?? [])
+      .filter((a) => !!a.memo)
+      .sort((a, b) => (b.createTime ?? "").localeCompare(a.createTime ?? ""));
+  }
+
+  async sensitiveTags(): Promise<string[]> {
+    try {
+      const setting = await this.client.call<{ tagsSetting?: { tags?: Record<string, { blurContent?: boolean }> } }>("UserService/GetUserSetting", {
+        name: `${this.client.user.name}/settings/TAGS`,
+      });
+      return Object.entries(setting.tagsSetting?.tags ?? {})
+        .filter(([, meta]) => meta.blurContent)
+        .map(([tag]) => tag);
+    } catch {
+      return [];
+    }
+  }
+
+  async defaultVisibility(): Promise<Visibility | null> {
+    const setting = await this.client.call<{ generalSetting?: { memoVisibility?: string } }>("UserService/GetUserSetting", {
+      name: `${this.client.user.name}/settings/GENERAL`,
+    });
+    const value = setting.generalSetting?.memoVisibility;
+    return value === "PRIVATE" || value === "PROTECTED" || value === "PUBLIC" ? value : null;
+  }
+
+  async setDefaultVisibility(visibility: Visibility): Promise<void> {
+    const name = `${this.client.user.name}/settings/GENERAL`;
+    await this.client.call("UserService/UpdateUserSetting", {
+      userSetting: { name, generalSetting: { memoVisibility: visibility } },
+      updateMask: "memo_visibility",
+    });
+  }
+
+  async othersReadable(): Promise<boolean> {
+    const response = await this.client.call<{ memos?: Memo[] }>("MemoService/ListMemos", {
+      pageSize: 1,
+      state: "NORMAL",
+      filter: `creator != ${celString(this.client.user.name)}`,
+    });
+    return (response.memos ?? []).length > 0;
+  }
+
+  async listViews(): Promise<MemoView[]> {
+    // Saved views came with 26.x; 0.31 has none.
+    if (this.client.current.dialect !== "current") return [];
+    const response = await this.client.call<{ memoViews?: MemoView[] }>("UserService/ListMemoViews", { parent: this.client.user.name });
+    return (response.memoViews ?? []).map(normalizeView);
+  }
+
+  async createView(view: Omit<MemoView, "name">): Promise<MemoView> {
+    if (this.client.current.dialect !== "current") throw new ApiError("unimplemented", "Saved views need Memos 26 or later.");
+    return normalizeView(await this.client.call<MemoView>("UserService/CreateMemoView", { parent: this.client.user.name, memoView: view }));
+  }
+
+  async updateView(view: MemoView): Promise<MemoView> {
+    return normalizeView(
+      await this.client.call<MemoView>("UserService/UpdateMemoView", {
+        // Without an icon, the `icon` mask resets it to the default.
+        memoView: view,
+        updateMask: "title,icon",
+      }),
+    );
+  }
+
+  async deleteView(name: string): Promise<void> {
+    await this.client.call("UserService/DeleteMemoView", { name });
+  }
+
+  async listAccessTokens(): Promise<AccessToken[]> {
+    const response = await this.client.call<{ personalAccessTokens?: AccessToken[] }>("UserService/ListPersonalAccessTokens", {
+      parent: this.client.user.name,
+      pageSize: 100,
+    });
+    return (response.personalAccessTokens ?? []).slice().sort((a, b) => (b.createTime ?? "").localeCompare(a.createTime ?? ""));
+  }
+
+  async createAccessToken(description: string, expiresInDays: number): Promise<{ token: AccessToken; secret: string }> {
+    const response = await this.client.call<{ personalAccessToken?: AccessToken; token?: string }>("UserService/CreatePersonalAccessToken", {
+      parent: this.client.user.name,
+      description,
+      ...(expiresInDays > 0 ? { expiresInDays } : {}),
+    });
+    if (!response.personalAccessToken || !response.token) throw new ApiError("unknown", "The server made no token.");
+    return { token: response.personalAccessToken, secret: response.token };
+  }
+
+  async deleteAccessToken(name: string): Promise<void> {
+    await this.client.call("UserService/DeletePersonalAccessToken", { name });
+  }
+
   async listSpaces(): Promise<Space[]> {
     if (this.client.current.dialect !== "current") return [];
     const response = await this.client.call<{ spaces?: Space[] }>("SpaceService/ListSpaces", { pageSize: 100 });
     return response.spaces ?? [];
   }
+}
+
+/** A view as the app keeps it: Connect's JSON leaves out an empty filter. */
+function normalizeView(raw: MemoView): MemoView {
+  return { ...raw, title: raw.title ?? "", filter: raw.filter ?? "" };
 }
 
 /** The key the on-device library is kept under in Storage. */
@@ -192,8 +416,11 @@ export function matchesQuery(memo: Memo, query: MemoQuery): boolean {
   if (query.space && memo.space !== query.space) return false;
   if (query.tag && !(memo.tags ?? []).some((tag) => matchesTag(tag, query.tag!))) return false;
   const text = query.text?.trim().toLowerCase();
-  if (text && !memo.content.toLowerCase().includes(text)) return false;
-  return true;
+  if (text) {
+    const content = memo.content.toLowerCase();
+    if (!text.split(/\s+/).every((word) => content.includes(word))) return false;
+  }
+  return matchesFilters(memo, query.filters, query.day);
 }
 
 /** Memos kept on this device only, in Storage (as the iOS app's on-device library). */
@@ -298,6 +525,86 @@ export class LocalBackend implements Backend {
   async setAttachments(): Promise<void> {
     throw new ApiError("unimplemented", "Files need a server: memos on this device keep their text only.");
   }
+
+  async react(): Promise<Reaction> {
+    throw new ApiError("unimplemented", "Reactions need a server.");
+  }
+
+  async unreact(): Promise<void> {
+    throw new ApiError("unimplemented", "Reactions need a server.");
+  }
+
+  async reactionChoices(): Promise<string[]> {
+    return [];
+  }
+
+  async setLinks(): Promise<void> {
+    throw new ApiError("unimplemented", "Linking memos needs a server.");
+  }
+
+  async createShareLink(): Promise<string> {
+    throw new ApiError("unimplemented", "Share links need a server.");
+  }
+
+  async listNotifications(): Promise<UserNotification[]> {
+    return [];
+  }
+
+  async archiveNotification(): Promise<void> {}
+
+  async deleteNotification(): Promise<void> {}
+
+  async answerInvitation(): Promise<void> {
+    throw new ApiError("unimplemented", "Spaces need a server.");
+  }
+
+  async activity(): Promise<Activity> {
+    const memos = (await this.all()).filter((m) => m.state === "NORMAL" && !m.parent);
+    const created = memos.map((m) => Date.parse(m.createTime ?? "")).filter((t) => !Number.isNaN(t));
+    return { created, total: memos.length };
+  }
+
+  async listAttachments(): Promise<Attachment[]> {
+    return [];
+  }
+
+  async sensitiveTags(): Promise<string[]> {
+    return [];
+  }
+
+  async defaultVisibility(): Promise<Visibility | null> {
+    return null;
+  }
+
+  async setDefaultVisibility(): Promise<void> {}
+
+  async othersReadable(): Promise<boolean> {
+    return false;
+  }
+
+  async listViews(): Promise<MemoView[]> {
+    return [];
+  }
+
+  async createView(): Promise<MemoView> {
+    throw new ApiError("unimplemented", "Saved views need a server.");
+  }
+
+  async updateView(): Promise<MemoView> {
+    throw new ApiError("unimplemented", "Saved views need a server.");
+  }
+
+  async deleteView(): Promise<void> {}
+
+  async listAccessTokens(): Promise<AccessToken[]> {
+    return [];
+  }
+
+  async createAccessToken(): Promise<{ token: AccessToken; secret: string }> {
+    throw new ApiError("unimplemented", "Access tokens need a server.");
+  }
+
+  async deleteAccessToken(): Promise<void> {}
 
   async tagCounts(): Promise<Record<string, number>> {
     const counts: Record<string, number> = {};

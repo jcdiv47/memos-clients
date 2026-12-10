@@ -23,8 +23,21 @@ a navigation stack with the system header and a Liquid Glass capture bar on iOS.
   (with Undo), copy, delete (confirmed), comments.
 - Spaces (Memos 26.x): All Spaces or one Space, chosen in the sidebar (macOS) or the ⋯ menu (iOS) and kept per
   account; a Space shows its members' memos too, and new memos go into it, never more open than the default.
+- Reactions: each emoji with its count on cards; on an open memo each toggles the user's own, and the smile adds one
+  of the instance's emoji.
+- Inbox: comments on the user's memos, mentions and invitations to Spaces (Join / Decline), with the unread count on
+  the bell; opening one marks it done.
+- Memo actions beyond editing: Share… (the system's share sheet: the memo's web address, or its text on the device;
+  on iPhone a glass button beside the comment box too), Move to another Space (its audience follows the Space rule),
+  Copy link, Create share link, and Link a memo… (the open memo lists its links and what links to it).
+- Library: a six-month activity heatmap with the streak and totals (a day opens its memos), every attached file,
+  tags and the archive.
+- Search's quick filters (Open tasks, This week, Files, Tasks, Links, Code, Pinned), alone or with words.
+- Memos with a tag marked "blur content" on the web stay hidden behind "Sensitive content" until shown; the composer
+  completes the tag being typed; the default visibility is the account's, shared with the web.
 - Tags with counts, Archive, Search, Settings (appearance, default visibility, long-memo folding), `memos://` links
-  (`memo/{uid}`, `new`, `search?q=`, `tag/{tag}`, `archive`, `space/{id}`, `settings`).
+  (`memo/{uid}`, `new?text=`, `search?q=`, `tag/{tag}`, `archive`, `space/{id}`, `settings`, `inbox`, `library`,
+  `library/{attachments|tags|archived}`).
 - macOS: own title bar, a sidebar that steps aside in narrow windows (⌃⌘S), menu bar with shortcuts (⌘N, ⌘F, ⌘R, ⌘1–3, ⌘,), shortcuts on the open memo (⌘E, ⇧⌘P, ⇧⌘A,
   ⌘⌫, Esc / ⌘[ or a two-finger swipe right to go back), context menus, tooltips.
 
@@ -60,6 +73,9 @@ To try it against a local server, follow "Running Against a Local Memos Server" 
 
 ## Not yet
 
-Compared with the SwiftUI app: creating or moving memos
-between Spaces, Inbox, reactions, the activity Library,
-offline outbox, widgets, share extension, SSO, localization, Spotlight / Shortcuts.
+Compared with the SwiftUI app: SSO sign-in, the Library's map of places, an offline outbox, voice memos and
+transcription, camera / document scan / location in the composer, math and syntax-highlighted code, link previews,
+localization, and what lives
+outside the app's TSX: widgets, the share extension and Control Center are app extensions, written in Swift and
+packaged through `ios.extensions`, sharing data with the app through an App Group; Spotlight, App Intents /
+Shortcuts and Home Screen quick actions have no NSH API and would need native code in `ext/memos-native`.

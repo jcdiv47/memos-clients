@@ -2,6 +2,8 @@
 
 import { type JSX, platform, Text, View } from "nsh";
 import { AlertDialog, Dialog as BaseDialog } from "nsh/base";
+import { Button, IconButton } from "./Button";
+import { pointer } from "./size";
 
 /** A titled dialog with a footer of actions (Cancel first, the commit last). */
 export function Dialog(props: {
@@ -10,7 +12,8 @@ export function Dialog(props: {
   title: string;
   description?: string;
   children: JSX.Element;
-  footer: JSX.Element;
+  /** The actions (Cancel first, the commit last); a form that holds its own leaves it out. */
+  footer?: JSX.Element;
   testID?: string;
 }) {
   return (
@@ -33,7 +36,9 @@ export function Dialog(props: {
         </If>
       </View>
       {props.children}
-      <View class="flex-row justify-end gap-2">{props.footer}</View>
+      <If when={props.footer}>
+        <View class="flex-row justify-end gap-2">{props.footer}</View>
+      </If>
     </BaseDialog>
   );
 }
@@ -81,5 +86,78 @@ export function PageSheet(props: {
     >
       {props.children}
     </BaseDialog>
+  );
+}
+
+/** A short form with one commit (name a view, make a token): a `Dialog` with Cancel and the commit at its foot on the
+ * desktops; on phones a `PageSheet` with ✕, the title and a prominent ✓ at its head, as the composer's sheet, so the
+ * keyboard never covers the actions. */
+export function FormSheet(props: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  description?: string;
+  children: JSX.Element;
+  /** The commit's verb ("Save view", "Create"): the desktop's button, the phone's ✓ for screen readers. */
+  commitLabel: string;
+  onCommit: () => void;
+  busy?: boolean;
+  disabled?: boolean;
+  /** Only the commit (a result to acknowledge, "Done"): no Cancel. */
+  commitOnly?: boolean;
+  testID?: string;
+  commitTestID?: string;
+  cancelTestID?: string;
+}) {
+  if (pointer)
+    return (
+      <Dialog
+        open={props.open}
+        onOpenChange={(open) => !open && props.onClose()}
+        title={props.title}
+        description={props.description}
+        testID={props.testID}
+        footer={
+          <>
+            <If when={!props.commitOnly}>
+              <Button label="Cancel" variant="secondary" onPress={props.onClose} testID={props.cancelTestID} />
+            </If>
+            <Button label={props.commitLabel} variant="primary" loading={props.busy} disabled={props.disabled} onPress={props.onCommit} testID={props.commitTestID} />
+          </>
+        }
+      >
+        {props.children}
+      </Dialog>
+    );
+  return (
+    <PageSheet open={props.open} onClose={props.onClose} label={props.title} testID={props.testID}>
+      <View class="flex-1 gap-4 px-4 pt-5">
+        {/* One 44-point row: ✕, the title, ✓, on one center line. */}
+        <View class="min-h-11 flex-row items-center gap-2">
+          <View class="w-12 items-start">
+            <If when={!props.commitOnly}>
+              <IconButton icon="x" label="Cancel" variant="glass" shape="round" onPress={props.onClose} testID={props.cancelTestID} />
+            </If>
+          </View>
+          <Text role="header" class="flex-1 text-center text-[17px] font-semibold text-foreground">{props.title}</Text>
+          <View class="w-12 items-end">
+            <IconButton
+              icon="check"
+              label={props.commitLabel}
+              variant="glassProminent"
+              shape="round"
+              loading={props.busy}
+              disabled={props.disabled}
+              onPress={props.onCommit}
+              testID={props.commitTestID}
+            />
+          </View>
+        </View>
+        <If when={props.description}>
+          <Text class="px-1 text-[15px] leading-snug text-muted-foreground">{props.description}</Text>
+        </If>
+        {props.children}
+      </View>
+    </PageSheet>
   );
 }

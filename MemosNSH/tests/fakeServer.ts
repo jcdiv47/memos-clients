@@ -19,6 +19,19 @@ interface FakeMemo {
   parent?: string;
   space?: string;
   attachments?: FakeAttachment[];
+  reactions?: { name: string; creator: string; reactionType: string }[];
+  relations?: { memo: { name: string }; relatedMemo: { name: string }; type: string }[];
+}
+
+interface FakeNotification {
+  name: string;
+  sender: string;
+  senderUser?: { name: string; username: string; displayName?: string };
+  type: string;
+  status: string;
+  createTime: string;
+  memoComment?: { memo: string; relatedMemo: string; memoSnippet?: string };
+  spaceInvitation?: { spaceInvitation: string; space: { name: string; title: string }; state: string };
 }
 
 interface FakeAttachment {
@@ -44,6 +57,16 @@ export interface FakeServerOptions {
   password?: string;
   /** Fail ListMemos with this Connect code. */
   failList?: string;
+  /** The user's notifications. */
+  notifications?: FakeNotification[];
+  /** Tags whose memos are hidden until revealed (TAGS setting, blur content). */
+  sensitiveTags?: string[];
+  /** The account's default visibility on the server (GENERAL setting). */
+  defaultVisibility?: string;
+  /** The user's saved views. */
+  views?: { name: string; title: string; filter: string; icon?: { emoji?: string } }[];
+  /** The user's personal access tokens. */
+  tokens?: { name: string; description?: string; createTime?: string; expireTime?: string; lastUseTime?: string }[];
 }
 
 /** The fake server's routes, and its state for assertions. */
@@ -67,9 +90,17 @@ export function fakeServer(options: FakeServerOptions = {}) {
     };
   });
   const calls: string[] = [];
+  /** The last request body of each method, for assertions. */
+  const requests: Record<string, any> = {};
+  const notifications: FakeNotification[] = [...(options.notifications ?? [])];
+  const spaces = [...(options.spaces ?? [])];
+  /** The account's default visibility on the server; none until the app sets one. */
+  let generalVisibility: string | undefined = options.defaultVisibility;
 
   /** Switches a test flips while the app runs. */
   const control = { failMore: false, failUpdates: false };
+  const views = [...(options.views ?? [])];
+  const tokens = [...(options.tokens ?? [])];
   /** Files uploaded, attached or not. */
   const attachments: FakeAttachment[] = [];
   const json = (body: unknown, status = 200, headers: Record<string, string> = {}): StubResponse => ({
@@ -83,6 +114,7 @@ export function fakeServer(options: FakeServerOptions = {}) {
   const route = (method: string, handler: Route, auth = true): Record<string, Route> => ({
     [`POST ${PKG}.${method}`]: (req: Request) => {
       calls.push(method);
+      requests[method] = req.body ? JSON.parse(req.body) : {};
       if (auth && !authed(req)) return error("unauthenticated", "not signed in", 401);
       return handler(req);
     },
@@ -126,15 +158,40 @@ export function fakeServer(options: FakeServerOptions = {}) {
       const filter = String(b.filter ?? "");
       const tag = /tag in \["([^"]+)"\]/.exec(filter)?.[1];
       const creator = /creator == "([^"]+)"/.exec(filter)?.[1];
+      const notCreator = /creator != "([^"]+)"/.exec(filter)?.[1];
       const space = /space == "([^"]+)"/.exec(filter)?.[1];
-      const text = /content\.contains\("([^"]*)"\)/.exec(filter)?.[1]?.toLowerCase();
+      const words = [...filter.matchAll(/content\.contains\("([^"]*)"\)/g)].map((m) => m[1].toLowerCase());
+      const after = Number(/created_ts > (\d+)/.exec(filter)?.[1] ?? 0) * 1000;
+      const from = Number(/created_ts >= (\d+)/.exec(filter)?.[1] ?? 0) * 1000;
+      const until = Number(/created_ts < (\d+)/.exec(filter)?.[1] ?? 0) * 1000;
+      const property = (m: FakeMemo) => {
+        const content = m.content ?? "";
+        return {
+          tasks: /^\s*[-*] \[[ xX]\]/m.test(content),
+          openTasks: /^\s*[-*] \[ \]/m.test(content),
+          links: /https?:\/\//.test(content),
+          code: /`/.test(content),
+        };
+      };
       const list = ordered().filter(
         (m) =>
           m.state === (b.state ?? "NORMAL") &&
+          // Someone else's private memo is never listed to you.
+          (m.creator === "users/you" || m.visibility !== "PRIVATE") &&
           (!creator || m.creator === creator) &&
+          (!notCreator || m.creator !== notCreator) &&
           (!space || m.space === space) &&
           (!tag || (m.tags ?? []).some((t) => t === tag || t.startsWith(`${tag}/`))) &&
-          (!text || (m.content ?? "").toLowerCase().includes(text)),
+          words.every((w) => (m.content ?? "").toLowerCase().includes(w)) &&
+          (!filter.includes("has_incomplete_tasks") || property(m).openTasks) &&
+          (!filter.includes("has_task_list") || property(m).tasks) &&
+          (!filter.includes("has_link") || property(m).links) &&
+          (!filter.includes("has_code") || property(m).code) &&
+          (!filter.includes("has_attachments") || (m.attachments ?? []).length > 0) &&
+          (!/(^| )pinned( |$)/.test(filter) || m.pinned) &&
+          (!after || Date.parse(m.createTime) > after) &&
+          (!from || Date.parse(m.createTime) >= from) &&
+          (!until || Date.parse(m.createTime) < until),
       );
       const start = Number(b.pageToken || 0);
       const size = Number(b.pageSize || 30);
@@ -194,8 +251,9 @@ export function fakeServer(options: FakeServerOptions = {}) {
       const memo = memos.find((m) => m.name === b.memo?.name);
       if (!memo) return error("not_found", "memo not found", 404);
       for (const field of String(b.updateMask).split(",")) {
-        (memo as any)[field] = b.memo[field];
+        (memo as any)[field] = field === "space" && !b.memo[field] ? undefined : b.memo[field];
       }
+      if (memo.visibility === "SPACE" && !memo.space) return error("invalid_argument", "SPACE visibility requires a space", 400);
       memo.tags = tagsOf(memo.content);
       memo.updateTime = new Date().toISOString();
       return json(memo);
@@ -228,12 +286,123 @@ export function fakeServer(options: FakeServerOptions = {}) {
       memos.push(comment);
       return json(comment);
     }),
-    ...route("SpaceService/ListSpaces", () => json({ spaces: options.spaces ?? [] })),
+    ...route("SpaceService/ListSpaces", () => json({ spaces })),
+    ...route("MemoService/UpsertMemoReaction", (req) => {
+      const b = body(req);
+      const memo = memos.find((m) => m.name === b.parent);
+      if (!memo) return error("not_found", "memo not found", 404);
+      const reaction = { name: `${memo.name}/reactions/r${++counter}`, creator: "users/you", reactionType: b.reaction?.reactionType };
+      memo.reactions = [...(memo.reactions ?? []), reaction];
+      return json(reaction);
+    }),
+    ...route("MemoService/DeleteMemoReaction", (req) => {
+      const name = body(req).name;
+      for (const m of memos) m.reactions = (m.reactions ?? []).filter((r) => r.name !== name);
+      return json({});
+    }),
+    ...route("InstanceService/GetInstanceSetting", () => json({ name: "instance/settings/MEMO_RELATED", memoRelatedSetting: { reactions: ["👍", "🎉", "🌱"] } })),
+    ...route("MemoService/SetMemoRelations", (req) => {
+      const b = body(req);
+      const memo = memos.find((m) => m.name === b.name);
+      if (!memo) return error("not_found", "memo not found", 404);
+      const refs = (b.relations ?? []) as { relatedMemo: { name: string } }[];
+      // Both sides list the link, as the server's memos do.
+      for (const m of memos) m.relations = (m.relations ?? []).filter((r) => r.memo.name !== memo.name);
+      for (const ref of refs) {
+        const relation = { memo: { name: memo.name }, relatedMemo: { name: ref.relatedMemo.name }, type: "REFERENCE" };
+        memo.relations = [...(memo.relations ?? []), relation];
+        const target = memos.find((m) => m.name === ref.relatedMemo.name);
+        if (target) target.relations = [...(target.relations ?? []), relation];
+      }
+      return json({});
+    }),
+    ...route("MemoService/CreateMemoShare", (req) => json({ name: `${body(req).parent}/shares/share-token-1` })),
+    ...route("UserService/ListUserNotifications", () => json({ notifications })),
+    ...route("UserService/UpdateUserNotification", (req) => {
+      const b = body(req);
+      const n = notifications.find((x) => x.name === b.notification?.name);
+      if (!n) return error("not_found", "notification not found", 404);
+      n.status = b.notification.status;
+      return json(n);
+    }),
+    ...route("UserService/DeleteUserNotification", (req) => {
+      const at = notifications.findIndex((x) => x.name === body(req).name);
+      if (at >= 0) notifications.splice(at, 1);
+      return json({});
+    }),
+    ...route("SpaceService/AcceptSpaceInvitation", (req) => {
+      const n = notifications.find((x) => x.spaceInvitation?.spaceInvitation === body(req).name);
+      if (n?.spaceInvitation) {
+        n.spaceInvitation.state = "ACCEPTED";
+        spaces.push(n.spaceInvitation.space);
+      }
+      return json({});
+    }),
+    ...route("SpaceService/DeclineSpaceInvitation", () => json({})),
+    ...route("AttachmentService/ListAttachments", () => {
+      const listed: (FakeAttachment & { memo: string })[] = [];
+      for (const m of memos) for (const a of m.attachments ?? []) listed.push({ ...a, memo: m.name });
+      return json({ attachments: listed });
+    }),
+    ...route("UserService/GetUserSetting", (req) => {
+      const name = String(body(req).name);
+      if (name.endsWith("/TAGS")) {
+        const tags: Record<string, { blurContent: boolean }> = {};
+        for (const t of options.sensitiveTags ?? []) tags[t] = { blurContent: true };
+        return json({ name, tagsSetting: { tags } });
+      }
+      return json({ name, generalSetting: generalVisibility ? { memoVisibility: generalVisibility } : {} });
+    }),
+    ...route("UserService/UpdateUserSetting", (req) => {
+      const b = body(req);
+      generalVisibility = b.userSetting?.generalSetting?.memoVisibility ?? generalVisibility;
+      return json(b.userSetting ?? {});
+    }),
+    ...route("UserService/ListMemoViews", () => json({ memoViews: views })),
+    ...route("UserService/CreateMemoView", (req) => {
+      const b = body(req);
+      const view = { ...b.memoView, name: `${b.parent}/views/view-${++counter}` };
+      views.push(view);
+      return json(view);
+    }),
+    ...route("UserService/UpdateMemoView", (req) => {
+      const input = body(req).memoView;
+      const view = views.find((v) => v.name === input.name);
+      if (!view) return error("not_found", "view not found", 404);
+      view.title = input.title;
+      if (input.icon) view.icon = input.icon;
+      else delete view.icon;
+      return json(view);
+    }),
+    ...route("UserService/DeleteMemoView", (req) => {
+      const at = views.findIndex((v) => v.name === body(req).name);
+      if (at >= 0) views.splice(at, 1);
+      return json({});
+    }),
+    ...route("UserService/ListPersonalAccessTokens", () => json({ personalAccessTokens: tokens })),
+    ...route("UserService/CreatePersonalAccessToken", (req) => {
+      const b = body(req);
+      const created = new Date(now).toISOString();
+      const token = {
+        name: `${b.parent}/personalAccessTokens/pat-${++counter}`,
+        description: b.description,
+        createTime: created,
+        ...(b.expiresInDays ? { expireTime: new Date(now + b.expiresInDays * 86_400_000).toISOString() } : {}),
+      };
+      tokens.push(token);
+      return json({ personalAccessToken: token, token: `memos_pat_secret${counter}` });
+    }),
+    ...route("UserService/DeletePersonalAccessToken", (req) => {
+      const at = tokens.findIndex((t) => t.name === body(req).name);
+      if (at >= 0) tokens.splice(at, 1);
+      return json({});
+    }),
     ...route("UserService/GetUserStats", (req) => {
       const space = /space == "([^"]+)"/.exec(String(body(req).filter ?? ""))?.[1];
       const tagCounts: Record<string, number> = {};
-      for (const m of memos) if (m.state === "NORMAL" && !m.parent && m.creator === "users/you" && (!space || m.space === space)) for (const t of m.tags ?? []) tagCounts[t] = (tagCounts[t] ?? 0) + 1;
-      return json({ name: "users/you/stats", tagCounts });
+      const mine = memos.filter((m) => m.state === "NORMAL" && !m.parent && m.creator === "users/you");
+      for (const m of mine) if (!space || m.space === space) for (const t of m.tags ?? []) tagCounts[t] = (tagCounts[t] ?? 0) + 1;
+      return json({ name: "users/you/stats", tagCounts, totalMemoCount: mine.length, memoCreatedTimestamps: mine.map((m) => m.createTime) });
     }),
   };
 
@@ -241,6 +410,10 @@ export function fakeServer(options: FakeServerOptions = {}) {
     routes,
     memos,
     attachments,
+    notifications,
+    views,
+    tokens,
+    requests,
     control,
     /** The methods the app called, in order. */
     calls,

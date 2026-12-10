@@ -59,10 +59,10 @@ test("the refresh cookie is read from Set-Cookie", () => {
   expect(refreshCookie(new Headers())).toBe(null);
 });
 
-test("CEL filters quote what the user typed", () => {
+test("CEL filters quote what the user typed, a clause for each word", () => {
   expect(celFilter({ state: "NORMAL" }, "users/you")).toBe('creator == "users/you"');
   expect(celFilter({ state: "NORMAL", tag: "work", text: ' say "hi" \\ ' }, "users/you")).toBe(
-    'creator == "users/you" && tag in ["work"] && content.contains("say \\"hi\\" \\\\")',
+    'creator == "users/you" && tag in ["work"] && content.contains("say") && content.contains("\\"hi\\"") && content.contains("\\\\")',
   );
 });
 

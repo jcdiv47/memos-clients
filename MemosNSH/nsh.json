@@ -98,6 +98,7 @@
     },
     "openUrl": true,
     "clipboard": true,
+    "share": true,
     "picker": true,
     "statusBar": true,
     "application": true,
@@ -122,6 +123,12 @@
   "dependencies": {
     "memos-native": {
       "path": "ext/memos-native"
+    },
+    "nsh-extra": {
+      "version": "^0.9.0",
+      "features": [
+        "share"
+      ]
     }
   },
   "store": {

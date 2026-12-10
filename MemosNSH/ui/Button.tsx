@@ -14,7 +14,7 @@ import { hint } from "./Tooltip";
  * and opens where the writing happens. `glass`: a control floating over content (a toolbar's, a bar's), on Liquid
  * Glass; `glassProminent`: the one commit among floating controls, on glass tinted with the primary color.
  */
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "outline" | "danger" | "prompt" | "glass" | "glassProminent";
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "outline" | "danger" | "prompt" | "glass" | "glassProminent" | "tinted";
 
 const surfaces: Record<ButtonVariant, string> = {
   // A filled commit: AppKit's accent button, white on a saturated blue in both appearances.
@@ -26,6 +26,8 @@ const surfaces: Record<ButtonVariant, string> = {
   prompt: "justify-start bg-transparent hover:bg-hover active:bg-pressed disabled:bg-transparent",
   glass: `rounded-full ${glassFill} hover:bg-hover active:bg-pressed`,
   glassProminent: `rounded-full ${glassProminentFill} active:opacity-90`,
+  // A suggestion to take (a date written out): the tag chips' wash and ink, quieter than a commit.
+  tinted: "bg-primary-wash hover:bg-primary-wash-strong active:bg-primary-wash-strong disabled:bg-primary-wash",
 };
 
 /** The material of the glass variants (none for the others), with continuous (squircle) corners where the outline is a
@@ -55,6 +57,7 @@ const labels: Record<ButtonVariant, string> = {
   prompt: "text-muted-foreground font-normal",
   glass: "text-foreground",
   glassProminent: "text-primary-solid-foreground",
+  tinted: "text-primary",
 };
 
 const iconTones: Record<ButtonVariant, IconTone> = {
@@ -66,6 +69,7 @@ const iconTones: Record<ButtonVariant, IconTone> = {
   prompt: "muted",
   glass: "default",
   glassProminent: "onSolid",
+  tinted: "primary",
 };
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";

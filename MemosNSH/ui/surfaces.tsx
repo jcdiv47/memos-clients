@@ -219,6 +219,40 @@ export function Pill(props: { label: string; leading?: JSX.Element; selected?: b
   );
 }
 
+/** A reaction: its emoji and how many left it, the user's own on Memos Blue's wash. Pressable where it toggles (an open
+ * memo); a quiet label on a card. Its count changes in place (`tabular-nums`), never its size. */
+export function ReactionChip(props: { emoji: string; count: number; mine?: boolean; onPress?: () => void; testID?: string }) {
+  const label = () => `${props.emoji} ${props.count}${props.mine ? ", yours" : ""}`;
+  const box = () =>
+    `flex-row items-center gap-1 rounded-full border ${pointer ? "h-6 px-2" : "h-7 px-2.5"} ${
+      props.mine ? "border-primary/35 bg-primary-wash" : "border-card-border bg-well"
+    }`;
+  const content = (
+    <>
+      <Text accessibilityElementsHidden class={`leading-none ${pointer ? "text-[13px]" : "text-[15px]"}`}>{props.emoji}</Text>
+      <Text class={`tabular-nums font-medium ${pointer ? "text-xs" : "text-[13px]"} ${props.mine ? "text-primary" : "text-muted-foreground"}`}>{String(props.count)}</Text>
+    </>
+  );
+  if (!props.onPress)
+    return (
+      <View accessibilityLabel={label()} class={box()}>
+        {content}
+      </View>
+    );
+  return (
+    <BaseButton
+      onPress={props.onPress}
+      selected={props.mine}
+      accessibilityLabel={label()}
+      testID={props.testID}
+      hitSlop={pointer ? undefined : 6}
+      class={`${box()} ${transition.press} hover:bg-hover active:scale-95 motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-ring`}
+    >
+      {content}
+    </BaseButton>
+  );
+}
+
 /** A short state beside a title (Pinned, Archived): neutral unless it means something. */
 export function Badge(props: { label: string; icon?: IconName; tone?: "neutral" | "primary" }) {
   const primary = () => props.tone === "primary";

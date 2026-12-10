@@ -2,7 +2,8 @@
 
 import { appInfo, Text, View } from "nsh";
 import type { Visibility } from "../api/types";
-import { go } from "../nav";
+import { go, nav } from "../nav";
+import { AccessTokensContent } from "./AccessTokens";
 import { resetMemos } from "../store/memos";
 import { account, currentUser, eraseOnDevice, resolveUrl, serverLabel, signOut } from "../store/session";
 import {
@@ -110,6 +111,13 @@ export function SettingsContent() {
         </Group>
       </If>
 
+      <If when={server()}>
+        <View class="gap-2">
+          <SectionHeader title="Access tokens" class="px-4" />
+          <AccessTokensContent />
+        </View>
+      </If>
+
       <Group title="About">
         <ListRow class="-mx-2" label="Version" detail={version()} />
       </Group>
@@ -203,6 +211,11 @@ function PhoneSettings(props: { server: boolean; leave: () => void; erase: () =>
         </If>
       </Group>
 
+      <If when={props.server}>
+        <Group>
+          <ListRow class="-mx-3" label="Access tokens" icon="key-round" chevron onPress={() => nav.push({ name: "tokens" })} testID="open-tokens" />
+        </Group>
+      </If>
 
       {/* For whoever builds the app: development builds only. */}
       <If when={appInfo().development}>
