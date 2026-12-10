@@ -32,6 +32,7 @@ a navigation stack with the system header and a Liquid Glass capture bar on iOS.
   Copy link, Create share link, and Link a memo… (the open memo lists its links and what links to it).
 - Library: a six-month activity heatmap with the streak and totals (a day opens its memos), every attached file,
   tags and the archive.
+- Fenced code colored by its language (light and dark palettes), and `$…$` / `$$…$$` formulas typeset.
 - Search's quick filters (Open tasks, This week, Files, Tasks, Links, Code, Pinned), alone or with words.
 - Memos with a tag marked "blur content" on the web stay hidden behind "Sensitive content" until shown; the composer
   completes the tag being typed; the default visibility is the account's, shared with the web.
@@ -74,7 +75,7 @@ To try it against a local server, follow "Running Against a Local Memos Server" 
 ## Not yet
 
 Compared with the SwiftUI app: SSO sign-in, the Library's map of places, an offline outbox, voice memos and
-transcription, camera / document scan / location in the composer, math and syntax-highlighted code, link previews,
+transcription, camera / document scan / location in the composer, link previews,
 localization, and what lives
 outside the app's TSX: widgets, the share extension and Control Center are app extensions, written in Swift and
 packaged through `ios.extensions`, sharing data with the app through an App Group; Spotlight, App Intents /

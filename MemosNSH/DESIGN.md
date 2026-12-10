@@ -396,6 +396,15 @@ A memo carrying a tag the web marks "blur content" shows, in place of its words 
 glyph, "Sensitive content" and Show; Show reveals it for the session. The open memo shows it whole (opening it is
 the user's choice). Screen readers hear "Sensitive content", never the words.
 
+### Code and math
+
+A fenced block that names its language (` ```swift `, `py`, `bash`, `json`…) is colored by `TextView`'s own
+highlighter in its code palette, which follows the appearance; a block without a language stays plain `foreground`.
+The block is a `paper-2` box at `radius-inner`, its long lines scrolling sideways without a scroll bar, as the
+SwiftUI app's do. `$…$` and `$$…$$` are typeset by `TextView` (KaTeX) in the text's color; a `$$…$$` block sits at the text's
+leading edge (the SwiftUI app centers it; `TextView`'s `mathBlock` part did not center it on iOS). Nothing here moves: the
+colors are there on first draw, and an appearance change recolors in place with the rest of the screen.
+
 ### Toasts
 
 | Change | Motion |

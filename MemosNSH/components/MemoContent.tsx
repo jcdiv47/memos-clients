@@ -118,6 +118,9 @@ export function MemoContent(props: {
       markdown={query ? markMatches(props.content, query) : props.content}
       extensions={extensions}
       links="open"
+      // Fenced code is colored by its language and `$…$` typeset by the text view itself. A long line scrolls
+      // sideways without a bar, as the SwiftUI app's code does.
+      codeBlockScrollbar={false}
       selectable={props.selectable}
       class={props.class}
       classes={props.reading ? readingClasses : props.comment && !pointer ? commentClasses : classes}

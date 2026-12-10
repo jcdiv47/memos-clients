@@ -309,3 +309,26 @@ test("phone: memos://new?text= starts a memo with the text", async () => {
   await app.openWithUrl("memos://new?text=From%20a%20link");
   await app.waitUntil(() => app.value("id:composer-input") === "From a link");
 });
+
+test("phone: fenced code is colored by its language, in both appearances", async () => {
+  const server = fakeServer({
+    memos: ["Retry helper\n\n```swift\nstruct Retry {\n    let count = 3\n}\n```\n\n```\nstruct plain\n```"],
+  });
+  const app = await open("./App.tsx", { network: server.routes, storage: server.signedInStorage() });
+  await app.waitFor("text:/^Retry helper/");
+  for (const scheme of ["light", "dark"] as const) {
+    await app.setColorScheme(scheme);
+    // The keyword takes the code palette's color; the same word in a block that names no language stays plain.
+    const keyword = app.spanStyle("text:struct Retry").color;
+    const plain = app.spanStyle("text:struct plain").color;
+    expect(keyword).not.toBe(plain);
+  }
+});
+
+test("phone: a formula is read as one, not shown with its dollar signs", async () => {
+  const server = fakeServer({ memos: ["Energy: $E = mc^2$ and done"] });
+  const app = await open("./App.tsx", { network: server.routes, storage: server.signedInStorage() });
+  await app.waitFor("text:/^Energy:/");
+  // Read as a formula: its `$` delimiters are not shown (headless tests see a formula as its text).
+  expect(app.texts().some((text) => text.includes("$"))).toBe(false);
+});
