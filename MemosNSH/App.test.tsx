@@ -148,6 +148,11 @@ test("phone: a failed load says so and retries", async () => {
   const app = await open("./App.tsx", { network: server.routes, storage: server.signedInStorage() });
   await app.waitFor("Couldn’t load memos");
   expect(app.shows("The database is unavailable")).toBe(true);
+  // The server is back: Try again loads the timeline.
+  server.control.failList = undefined;
+  await app.press("Try again");
+  await app.waitFor("text:/^Morning light over the harbor\./");
+  expect(app.shows("Couldn’t load memos")).toBe(false);
 });
 
 test("phone: on-device memos never touch the network", async () => {
@@ -188,7 +193,7 @@ test("mac: writes a memo inline with ⌘↩", async () => {
   expect(app.value("id:composer-input")).toBe("");
 });
 
-test("mac: a memo opens over the timeline, pins, edits and goes back", async () => {
+test("mac: a memo opens over the timeline, pins, edits, and goes back with Escape, its back button or ⌘[", async () => {
   const server = fakeServer({ memos: SEED });
   const app = await open("./App.tsx", { ...desktop, network: server.routes, storage: server.signedInStorage() });
   await app.press("id:memo-card-memos/seed1");
@@ -199,16 +204,13 @@ test("mac: a memo opens over the timeline, pins, edits and goes back", async () 
   await app.waitUntil(() => server.memos.find((m) => m.name === "memos/seed1")!.pinned);
   await app.press("id:open-memo-edit");
   await app.waitFor("id:composer-save >> nth=1");
+  // Escape closes the editor first, then the memo.
   await app.keyboard.press("escape");
   await app.waitFor("id:composer-save >> nth=1", { state: "gone" });
   await app.keyboard.press("escape");
   await app.waitFor("id:memo-sheet", { state: "gone" });
   expect(app.shows("text:/^No comments yet/")).toBe(false);
-});
-
-test("mac: the open memo's back button and ⌘[ go back to the timeline", async () => {
-  const server = fakeServer({ memos: SEED });
-  const app = await open("./App.tsx", { ...desktop, network: server.routes, storage: server.signedInStorage() });
+  // The back button.
   await app.press("id:memo-card-memos/seed1");
   await app.waitFor("id:memo-sheet");
   await app.press("id:memo-page-back");
@@ -288,13 +290,15 @@ test("mac: a memo written in a Space goes into it, never more open than the defa
   expect(created.visibility).toBe("SPACE");
 });
 
-test("phone: the compose sheet starts in the Space the timeline shows, and says so", async () => {
+test("phone: the Space pills switch Spaces, and the compose sheet starts in the one shown", async () => {
   const server = fakeServer({ memos: SPACE_MEMOS, spaces: SPACES });
   const storage = { ...server.signedInStorage(), settings: JSON.stringify({ defaultVisibility: "PROTECTED" }) };
   const app = await open("./App.tsx", { network: server.routes, storage });
   await app.waitFor("text:/^Grandma/");
   await app.press("id:scope-studio");
-  await app.waitFor("text:/^Glaze/");
+  await app.waitFor("text:/^Kiln/");
+  expect(app.shows("text:/^Glaze/")).toBe(true);
+  expect(app.shows("text:/^Grandma/")).toBe(false);
   await app.press("id:capture");
   // Its audience narrowed to the Space's members, its Space chosen, both under the sheet's title.
   await app.waitFor("Space members");
@@ -305,6 +309,9 @@ test("phone: the compose sheet starts in the Space the timeline shows, and says 
   const created = server.memos.find((m) => m.content === "Kiln opens at nine")!;
   expect(created.space).toBe("spaces/studio");
   expect(created.visibility).toBe("SPACE");
+  // And back to All Spaces.
+  await app.press("id:scope-all");
+  await app.waitFor("text:/^Grandma/");
 });
 
 test("phone: the menu switches Spaces and the title follows", async () => {
@@ -317,17 +324,6 @@ test("phone: the menu switches Spaces and the title follows", async () => {
   expect(app.shows("text:/^Grandma/")).toBe(false);
   await app.press("id:home-more");
   await app.press("All Spaces");
-  await app.waitFor("text:/^Grandma/");
-});
-
-test("phone: the Space pills over the timeline switch Spaces", async () => {
-  const server = fakeServer({ memos: SPACE_MEMOS, spaces: SPACES });
-  const app = await open("./App.tsx", { network: server.routes, storage: server.signedInStorage() });
-  await app.waitFor("text:/^Grandma/");
-  await app.press("id:scope-studio");
-  await app.waitFor("text:/^Kiln/");
-  expect(app.shows("text:/^Grandma/")).toBe(false);
-  await app.press("id:scope-all");
   await app.waitFor("text:/^Grandma/");
 });
 

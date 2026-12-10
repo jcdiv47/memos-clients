@@ -56,7 +56,7 @@ export interface FakeServerOptions {
   spaces?: { name: string; title: string; icon?: { emoji?: string } }[];
   /** The password `you` signs in with. */
   password?: string;
-  /** Fail ListMemos with this Connect code. */
+  /** Fail ListMemos with this Connect code, until the test clears `control.failList`. */
   failList?: string;
   /** The user's notifications. */
   notifications?: FakeNotification[];
@@ -107,6 +107,7 @@ export function fakeServer(options: FakeServerOptions = {}) {
 
   /** Switches a test flips while the app runs. */
   const control = { failMore: false, failUpdates: false, /** No request reaches the server: each fails as offline. */ offline: false,
+    /** ListMemos fails with this Connect code (`failList` to start with). */ failList: options.failList,
     /** Updates are refused for good (a rule of the server's). */ refuseUpdates: false };
   const views = [...(options.views ?? [])];
   const tokens = [...(options.tokens ?? [])];
@@ -171,7 +172,7 @@ export function fakeServer(options: FakeServerOptions = {}) {
     ...route("AuthService/GetCurrentUser", () => json({ user: { name: "users/you", username: "you", displayName: "You" } })),
     ...route("AuthService/SignOut", () => json({})),
     ...route("MemoService/ListMemos", (req) => {
-      if (options.failList) return error(options.failList, "the database is unavailable", 503);
+      if (control.failList) return error(control.failList, "the database is unavailable", 503);
       const b = body(req);
       if (b.pageToken && control.failMore) return error("unavailable", "the database is unavailable", 503);
       const filter = String(b.filter ?? "");
