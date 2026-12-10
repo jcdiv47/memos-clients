@@ -9,7 +9,7 @@ import { openMemo } from "../nav";
 import { account, currentUser } from "../store/session";
 import { selectedSpace, spaceByName, spaceLabel } from "../store/spaces";
 import { expandLongMemos } from "../store/settings";
-import { Avatar, Badge, Button, Card, ContextMenu, duration, hint, Icon, IconButton, Menu, pointer, SystemMenu } from "../ui";
+import { Avatar, Badge, Button, Card, ContextMenu, duration, hint, Icon, IconButton, Menu, PlaceLabel, pointer, SystemMenu } from "../ui";
 import { Attachments } from "./Attachments";
 import { visibilityIcon, visibilityLabel } from "./visibility";
 import { isOwn, MemoContent } from "./MemoContent";
@@ -271,6 +271,10 @@ export function MemoCard(props: { memo: Memo; enterDelay?: number; class?: strin
             </If>
             <If when={!isHidden(props.memo) && (props.memo.attachments ?? []).length > 0}>
               <Attachments attachments={props.memo.attachments ?? []} />
+            </If>
+            {/* Where it was written, when it has a name (the SwiftUI app's card). */}
+            <If when={isHidden(props.memo) ? undefined : props.memo.location?.placeholder}>
+              {(name) => <PlaceLabel name={name()} testID={`memo-place-${props.memo.name}`} />}
             </If>
             <SyncNotice memo={props.memo} />
             <If when={(props.memo.reactions ?? []).length > 0}>

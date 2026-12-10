@@ -5,6 +5,7 @@ import { batch, cleanup, Picker, resource, signal, untracked, View } from "nsh";
 import type { Attachment } from "../api/types";
 import { describe } from "../store/memos";
 import { discardUpload, imageSource, type LocalFile, uploadFile } from "../store/files";
+import { canLocate, canTakePhoto, CaptureError, takePhoto } from "../lib/capture";
 import { FileChip, fileSize, IconButton, pointer, SystemMenu, Thumbnail, toastError } from "../ui";
 
 /** A file of the composer: uploading, uploaded (`attachment`), or failed. */
@@ -123,8 +124,20 @@ async function pick(uploads: Uploads, kind: "files" | "photos") {
   }
 }
 
-/** The button that adds files: the open dialog on the desktops; on phones the system's menu of Photos or Files. */
-export function AttachButton(props: { uploads: Uploads }) {
+/** Takes a photo with the system's camera and adds it. */
+async function shoot(uploads: Uploads) {
+  try {
+    const photo = await takePhoto();
+    if (photo) uploads.add([fromFile(photo)]);
+  } catch (error) {
+    if (error instanceof CaptureError) toastError(error.message, error.detail);
+    else toastError("Couldn’t take the photo.", describe(error));
+  }
+}
+
+/** The button that adds files: the open dialog on the desktops; on phones the system's menu of Photos, the camera,
+ * Files and the current location (each where the device has it). */
+export function AttachButton(props: { uploads: Uploads; onLocate?: () => void }) {
   return (
     <If
       when={pointer}
@@ -136,9 +149,15 @@ export function AttachButton(props: { uploads: Uploads }) {
           tone="default"
           items={[
             { id: "photos", label: "Photo Library", icon: "photo.on.rectangle" },
+            ...(canTakePhoto() ? [{ id: "camera", label: "Take Photo", icon: "camera" }] : []),
             { id: "files", label: "Choose File", icon: "folder" },
+            ...(canLocate() && props.onLocate ? [{ id: "location", label: "Current Location", icon: "location" }] : []),
           ]}
-          onSelect={(id) => void pick(props.uploads, id === "photos" ? "photos" : "files")}
+          onSelect={(id) => {
+            if (id === "camera") void shoot(props.uploads);
+            else if (id === "location") props.onLocate?.();
+            else void pick(props.uploads, id === "photos" ? "photos" : "files");
+          }}
           testID="composer-attach"
         />
       }

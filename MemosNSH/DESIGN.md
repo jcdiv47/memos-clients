@@ -215,7 +215,16 @@ provider's page opens in the browser; the system has no sign-in sheet for NSH 0.
 | File added (picked, pasted, dropped) | Its tile or chip appears at once, the picture fading in `base`; a spinner over it while it uploads |
 | File removed | Leaves at once (the × is the user's own act) |
 | Files dragged over (desktop) | The composer's edge and wash turn primary `instant` |
-| Reduced motion | Popups appear at once; swaps instant |
+| Take Photo (phone, where there is a camera) | The system's camera covers the composer (system motion); the photo joins the files as a picked one does, fading in `base` |
+| Current Location: finding it | The form glides open (`glideNextLayout`) for a place chip with a spinner and "Finding where you are…" |
+| Current Location: found | The chip's spinner swaps for the pin and its name, the form gliding to the new width; on a failure the chip leaves (glide) and a toast says why |
+| Place removed | The chip leaves at once, the form gliding closed (the × is the user's own act) |
+| Reduced motion | Popups appear at once; swaps instant; glides instant |
+
+A memo's place shows under its files: a small pin and its name in the metadata's tone, on the card when it has a
+name and on the open memo always ("Location" when it has none), as the SwiftUI app's `MemoCard` and
+`MemoDetailView` do. It appears and leaves with the memo, with no motion of its own. NSH has no reverse geocoder, so
+a place added here is named by its coordinates (the SwiftUI app's fallback); places named elsewhere keep their names.
 
 ### An open memo (desktop: a page over the timeline; phone: its page)
 
@@ -544,6 +553,7 @@ screens captured with `nsh test --target macos` and `--target ios` in light and 
 | --- | --- | --- |
 | Sign in (password, segmented control, errors) | ✓ light / dark | ✓ light / dark |
 | Sign in with a provider (local Memos 26.11 and a fake OAuth provider: the button arrives on blur, the browser opens with PKCE, passwords off; the return is headless only, since `memos://` goes to another installed app on this simulator) | — | ✓ light / dark |
+| Composer: Current Location (the system's prompt with the app's reason, refused → toast inside the sheet, found → place chip, saved to local Memos 26.11), the place on the card and the open memo; Take Photo absent on the simulator, which has no camera | — | ✓ light / dark |
 | Timeline (cards, tags, tasks, readable column) | ✓ | ✓ (large title, glass capture bar) |
 | Memo opened over the timeline (zoom from the card, comments) | ✓ | ✓ (page) |
 | Trackpad swipe back (held mid-way, pulled back, past the line), with AppKit phases posted through the HID event tap | ✓ | — |

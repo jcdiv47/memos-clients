@@ -4,6 +4,7 @@ import { type JSX, platform, Text, View } from "nsh";
 import { AlertDialog, Dialog as BaseDialog } from "nsh/base";
 import { Button, IconButton } from "./Button";
 import { pointer } from "./size";
+import { Toaster } from "./Toast";
 
 /** A titled dialog with a footer of actions (Cancel first, the commit last). */
 export function Dialog(props: {
@@ -85,6 +86,9 @@ export function PageSheet(props: {
       class="flex-1 bg-background"
     >
       {props.children}
+      {/* An overlay draws over the root view it is in, so the app's own toasts sit under a sheet: the sheet shows them
+          too (an upload that failed, the location that couldn't be found). */}
+      <Toaster />
     </BaseDialog>
   );
 }

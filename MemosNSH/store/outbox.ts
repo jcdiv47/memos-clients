@@ -402,6 +402,7 @@ async function send(change: Change, source: Backend, started: number) {
         visibility: local.visibility,
         space: local.space,
         attachments: local.attachments,
+        location: local.location,
         id: idOf(local.name),
         createTime: local.createTime,
       };
@@ -479,6 +480,7 @@ async function saveApart(local: Memo, remote: Memo, source: Backend) {
     content: local.content,
     visibility: local.visibility,
     space: local.space,
+    location: local.location,
     id: newMemoId(),
   });
   try {

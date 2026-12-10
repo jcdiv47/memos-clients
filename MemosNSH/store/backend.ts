@@ -170,6 +170,7 @@ export class ServerBackend implements Backend {
           ...(memo.space ? { space: memo.space } : {}),
           ...(memo.attachments?.length ? { attachments: memo.attachments.map((a) => ({ name: a.name })) } : {}),
           ...(memo.createTime ? { createTime: memo.createTime } : {}),
+          ...(memo.location ? { location: memo.location } : {}),
         },
         ...(memo.id ? { memoId: memo.id } : {}),
       }),
@@ -490,6 +491,7 @@ export class LocalBackend implements Backend {
       tags: extractTags(input.content),
       createTime: now,
       updateTime: now,
+      ...(input.location ? { location: input.location } : {}),
     };
     await this.save([memo, ...(await this.all())]);
     return memo;

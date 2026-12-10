@@ -21,6 +21,7 @@ interface FakeMemo {
   attachments?: FakeAttachment[];
   reactions?: { name: string; creator: string; reactionType: string }[];
   relations?: { memo: { name: string }; relatedMemo: { name: string }; type: string }[];
+  location?: { placeholder?: string; latitude?: number; longitude?: number };
 }
 
 interface FakeNotification {
@@ -244,6 +245,7 @@ export function fakeServer(options: FakeServerOptions = {}) {
         createTime: time,
         updateTime: time,
         attachments: (input.attachments ?? []).map((a: { name: string }) => attachments.find((f) => f.name === a.name)!).filter(Boolean),
+        ...(input.location ? { location: input.location } : {}),
       };
       memos.push(memo);
       return json(memo);
