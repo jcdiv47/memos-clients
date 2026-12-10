@@ -166,7 +166,9 @@ export class ServerBackend implements Backend {
           state: "NORMAL",
           ...(memo.space ? { space: memo.space } : {}),
           ...(memo.attachments?.length ? { attachments: memo.attachments.map((a) => ({ name: a.name })) } : {}),
+          ...(memo.createTime ? { createTime: memo.createTime } : {}),
         },
+        ...(memo.id ? { memoId: memo.id } : {}),
       }),
     );
   }

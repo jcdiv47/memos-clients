@@ -32,6 +32,12 @@ a navigation stack with the system header and a Liquid Glass capture bar on iOS.
   Copy link, Create share link, and Link a memo… (the open memo lists its links and what links to it).
 - Library: a six-month activity heatmap with the streak and totals (a day opens its memos), every attached file,
   tags and the archive.
+- An offline outbox: writing, editing, pinning, archiving, moving, checking off and deleting memos work with no
+  connection or while the server doesn't answer. The change shows at once with a clock on the card, waits on the
+  device across launches, and goes up on reconnecting, on coming back to the app, or with Settings → Sync now. A
+  change the server refuses stays with its reason until discarded in Settings; an edit of text changed elsewhere
+  meanwhile is saved as its own memo, linked to the original. Reactions, comments, links and file uploads still need
+  a connection.
 - Fenced code colored by its language (light and dark palettes), and `$…$` / `$$…$$` formulas typeset.
 - Search's quick filters (Open tasks, This week, Files, Tasks, Links, Code, Pinned), alone or with words.
 - Memos with a tag marked "blur content" on the web stay hidden behind "Sensitive content" until shown; the composer
@@ -74,7 +80,7 @@ To try it against a local server, follow "Running Against a Local Memos Server" 
 
 ## Not yet
 
-Compared with the SwiftUI app: SSO sign-in, the Library's map of places, an offline outbox, voice memos and
+Compared with the SwiftUI app: SSO sign-in, the Library's map of places, voice memos and
 transcription, camera / document scan / location in the composer, link previews,
 localization, and what lives
 outside the app's TSX: widgets, the share extension and Control Center are app extensions, written in Swift and

@@ -16,6 +16,8 @@ import { isOwn, MemoContent } from "./MemoContent";
 import { MemoMenuItems, runCommand, systemMenuItems } from "./memoCommands";
 import { ReactionSummary } from "./Reactions";
 import { isHidden, reveal } from "../store/profile";
+import { isWaiting } from "../store/outbox";
+import { SyncNotice, WaitingGlyph } from "./SyncStatus";
 
 
 /** What a screen reader says for a card: what it is about, then when, so a timeline can be skimmed by ear. */
@@ -118,11 +120,19 @@ export function MemoMeta(props: { memo: Memo }) {
           >
             {cardTime(props.memo)}
           </Text>
-          {/* Private is the quiet default: phones mark only a memo others can read (Notes marks shared notes). */}
-          <If when={account()?.kind === "server" && (pointer || props.memo.visibility !== "PRIVATE")}>
-            <View accessibilityLabel={visibilityLabel[props.memo.visibility]}>
-              <Icon name={visibilityIcon[props.memo.visibility] ?? "lock"} size={12} tone="muted" />
-            </View>
+          {/* While its changes wait for the server, a clock takes the audience's place (the SwiftUI app's). */}
+          <If
+            when={isWaiting(props.memo.name)}
+            else={
+              // Private is the quiet default: phones mark only a memo others can read (Notes marks shared notes).
+              <If when={account()?.kind === "server" && (pointer || props.memo.visibility !== "PRIVATE")}>
+                <View accessibilityLabel={visibilityLabel[props.memo.visibility]}>
+                  <Icon name={visibilityIcon[props.memo.visibility] ?? "lock"} size={12} tone="muted" />
+                </View>
+              </If>
+            }
+          >
+            <WaitingGlyph size={12} />
           </If>
         </View>
       </View>
@@ -262,6 +272,7 @@ export function MemoCard(props: { memo: Memo; enterDelay?: number; class?: strin
             <If when={!isHidden(props.memo) && (props.memo.attachments ?? []).length > 0}>
               <Attachments attachments={props.memo.attachments ?? []} />
             </If>
+            <SyncNotice memo={props.memo} />
             <If when={(props.memo.reactions ?? []).length > 0}>
               <ReactionSummary memo={props.memo} />
             </If>

@@ -9,6 +9,19 @@ import { batch, computed, signal, Storage, untracked } from "nsh";
 import { ApiError, type Attachment, type Memo, type MemoPatch, type MemoQuery, type Reaction, type Visibility } from "../api/types";
 import { extractTags, setTask } from "../lib/markdown";
 import { type Backend, compareMemos, matchesQuery } from "./backend";
+import {
+  isUnreachable,
+  localCopy,
+  newMemoId,
+  overlay,
+  pendingCreates,
+  queueCreate,
+  queueDelete,
+  queueUpdate,
+  resetOutbox,
+  setOutboxHost,
+  shouldQueue,
+} from "./outbox";
 import { account, backend, currentUser } from "./session";
 import { everyoneShown } from "./scope";
 import { selectedSpace } from "./spaces";
@@ -90,8 +103,9 @@ export class Feed {
   /** Starts showing `memos` before the first load ends (a cache from the last run). */
   prefill(memos: Memo[]) {
     if (untracked(() => this.names()).length > 0) return;
-    put(memos);
-    this.names.set(memos.map((m) => m.name));
+    const shown = overlay(memos);
+    put(shown);
+    this.names.set(shown.map((m) => m.name));
   }
 
   /** Loads the first page again, keeping what shows until it arrives. */
@@ -109,8 +123,10 @@ export class Feed {
       this.moreErrorSignal.set(null);
     });
     try {
-      const page = await source.listMemos(this.query, "", controller.signal);
+      const listed = await source.listMemos(this.query, "", controller.signal);
       if (generation !== this.generation) return;
+      // Memos with changes waiting show as the device has them.
+      const page = { ...listed, memos: overlay(listed.memos) };
       batch(() => {
         put(page.memos);
         // Memos created while the page was on its way stay in the feed.
@@ -145,8 +161,9 @@ export class Feed {
       this.statusSignal.set("loadingMore");
     });
     try {
-      const page = await source.listMemos(this.query, this.pageToken);
+      const listed = await source.listMemos(this.query, this.pageToken);
       if (generation !== this.generation) return;
+      const page = { ...listed, memos: overlay(listed.memos) };
       batch(() => {
         put(page.memos);
         const have = new Set(untracked(() => this.names()));
@@ -220,6 +237,8 @@ export function feedFor(query: MemoQuery): Feed {
   if (!feed) {
     feed = new Feed(key, query);
     feeds.set(key, feed);
+    // Memos written on this device that the server doesn't have yet belong in it too.
+    for (const memo of pendingCreates()) feed.include(memo);
   }
   return feed;
 }
@@ -274,7 +293,26 @@ export async function createMemo(
   const trimmed = content.trim();
   const files = options.attachments ?? [];
   if (!trimmed && files.length === 0) throw new ApiError("invalid_argument", "Write something first.");
-  const memo = await requireBackend().createMemo({ content: trimmed, visibility, space: options.space, attachments: files });
+  const source = requireBackend();
+  const server = source.kind === "server";
+  // A server's memo gets its id here, so a send repeated from the outbox finds the first.
+  const input = {
+    content: trimmed,
+    visibility,
+    space: options.space,
+    attachments: files,
+    ...(server ? { id: newMemoId(), createTime: new Date().toISOString() } : {}),
+  };
+  let memo: Memo;
+  if (server && shouldQueue()) memo = keepForLater(input);
+  else {
+    try {
+      memo = await source.createMemo(input);
+    } catch (error) {
+      if (!server || !isUnreachable(error)) throw error;
+      memo = keepForLater(input);
+    }
+  }
   const withTags = memo.tags?.length ? memo : { ...memo, tags: extractTags(memo.content) };
   const complete = withTags.attachments?.length || files.length === 0 ? withTags : { ...withTags, attachments: files };
   options.beforeInsert?.();
@@ -284,6 +322,27 @@ export async function createMemo(
   });
   void refreshTags();
   return complete;
+}
+
+/** A new memo the server can't take now: shown as written, and kept in the outbox for it. */
+function keepForLater(input: { content: string; visibility: Visibility; space?: string; attachments: Attachment[]; id?: string; createTime?: string }): Memo {
+  const time = input.createTime ?? new Date().toISOString();
+  const memo: Memo = {
+    name: `memos/${input.id ?? newMemoId()}`,
+    creator: untracked(currentUser).name,
+    content: input.content,
+    visibility: input.visibility,
+    ...(input.space ? { space: input.space } : {}),
+    state: "NORMAL",
+    pinned: false,
+    tags: extractTags(input.content),
+    createTime: time,
+    updateTime: time,
+    displayTime: time,
+    attachments: input.attachments,
+  };
+  queueCreate(memo);
+  return memo;
 }
 
 /** Sets a memo's files to exactly `attachments`, at once and then on the backend; rolls back if it refuses. */
@@ -313,6 +372,16 @@ export async function updateMemo(name: string, patch: MemoPatch): Promise<Memo> 
   const before = untracked(() => byName()[name]);
   if (!before) throw new ApiError("not_found", "This memo no longer exists.");
   const keys = Object.keys(patch) as (keyof MemoPatch)[];
+  if (shouldQueue(name)) {
+    // Offline, or behind changes of this memo that wait: it waits with them, shown at once.
+    const waiting: Memo = { ...before, ...patch, tags: patch.content === undefined ? before.tags : extractTags(patch.content) };
+    batch(() => {
+      put([waiting]);
+      includeEverywhere(waiting);
+    });
+    queueUpdate(waiting, keys, before.content);
+    return waiting;
+  }
   const id = ++writeCounter;
   const mine = writes.get(name) ?? {};
   const base = bases.get(name) ?? {};
@@ -365,6 +434,16 @@ export async function updateMemo(name: string, patch: MemoPatch): Promise<Memo> 
     if (patch.content !== undefined || patch.state !== undefined) void refreshTags();
     return merged;
   } catch (error) {
+    if (isUnreachable(error) && untracked(backend)?.kind === "server") {
+      // The server didn't answer: the change stays, and waits in the outbox with the memo as it is now.
+      const latest = untracked(() => byName()[name]);
+      const base = bases.get(name)?.content ?? before.content;
+      settle();
+      if (latest) {
+        queueUpdate(latest, keys, base);
+        return latest;
+      }
+    }
     // Roll back only the fields no newer write has changed since.
     // Back to the value before the first write of these fields still unsettled, as no write of them landed.
     const latest = untracked(() => byName()[name]);
@@ -401,11 +480,14 @@ export function checkTask(name: string, index: number, checked: boolean): Promis
 
 /** Deletes a memo for good; puts it back and rejects if the backend refuses. */
 export async function deleteMemo(memo: Memo): Promise<void> {
+  const source = requireBackend();
   drop(memo.name);
+  if (shouldQueue(memo.name)) return queueDelete(memo);
   try {
-    await requireBackend().deleteMemo(memo.name);
+    await source.deleteMemo(memo.name);
     void refreshTags();
   } catch (error) {
+    if (source.kind === "server" && isUnreachable(error)) return queueDelete(memo);
     put([memo]);
     throw error;
   }
@@ -484,8 +566,15 @@ export async function setLinked(memo: Memo, target: string, linked: boolean): Pr
 
 /** Fetches one memo again (opening a link to it, or after an edit elsewhere). */
 export async function reloadMemo(name: string): Promise<Memo> {
+  // A memo with changes waiting is the device's: the server's is older, or not there yet.
+  const waiting = localCopy(name);
+  if (waiting) {
+    put([waiting]);
+    return waiting;
+  }
   const memo = await requireBackend().getMemo(name);
-  put([memo]);
+  const [shown] = overlay([memo]);
+  if (shown) put([shown]);
   return memo;
 }
 
@@ -569,4 +658,13 @@ export function resetMemos() {
   tagsGeneration += 1;
   writes.clear();
   bases.clear();
+  resetOutbox();
 }
+
+setOutboxHost({
+  memo: (name) => untracked(() => byName()[name]),
+  put,
+  drop,
+  include: includeEverywhere,
+  refreshTags: () => void refreshTags(),
+});

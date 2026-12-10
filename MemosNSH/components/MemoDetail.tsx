@@ -33,6 +33,8 @@ import {
 } from "../ui";
 import { Composer } from "./Composer";
 import { visibilityIcon, visibilityLabel } from "./visibility";
+import { FadeIn, SyncNotice } from "./SyncStatus";
+import { isWaiting } from "../store/outbox";
 import { isOwn, MemoContent } from "./MemoContent";
 import { type MemoCommand, memoCommands, MemoMenuItems } from "./memoCommands";
 import { Attachments } from "./Attachments";
@@ -310,6 +312,18 @@ function Meta(props: { memo: Memo }) {
           </View>
         </View>
       </If>
+      <If when={isWaiting(props.memo.name)}>
+        {/* Its changes wait for the server: said in words here, where the line has room. */}
+        <View class="flex-row items-center gap-1.5">
+          <If when={pointer}>
+            <Dot />
+          </If>
+          <FadeIn ms={duration.instant} class="flex-row items-center gap-1">
+            <Icon name="clock" size={iconSize} tone="muted" />
+            <Text class={`${meta} text-muted-foreground`} testID="memo-waiting-detail">Waiting to sync</Text>
+          </FadeIn>
+        </View>
+      </If>
       <If when={taskProgress(props.memo.content).total > 0}>
         <View class="flex-row items-center gap-1.5">
           <If when={pointer}>
@@ -392,6 +406,7 @@ export function MemoDetail(props: { name: string; /** A phone's page docks the c
                     see it, where), then its words (at a reading size on the desktop). */}
                 <View class={pointer ? "gap-5 pb-2" : "gap-4 pb-1"}>
                     <Meta memo={m()} />
+                    <SyncNotice memo={m()} />
                     <MemoContent memo={m().name} content={m().content} selectable readOnly={!isOwn(m())} reading />
                     <If when={(m().attachments ?? []).length > 0}>
                       <Attachments attachments={m().attachments ?? []} />

@@ -175,6 +175,10 @@ export interface NewMemo {
   space?: string;
   /** Files uploaded for it (`Backend.uploadAttachment`). */
   attachments?: Attachment[];
+  /** The id the app chose (`memos/{id}`), so sending it again finds the memo the first send made. */
+  id?: string;
+  /** When it was written, for a memo sent after it was written (from the outbox). */
+  createTime?: string;
 }
 
 /** A file to upload: its name, media type and bytes. */
