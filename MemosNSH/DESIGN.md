@@ -199,8 +199,8 @@ provider's page opens in the browser; the system has no sign-in sheet for NSH 0.
 | Loading more | Footer spinner rotates; fades out `fast` when done |
 | Loading more fails | Banner with Retry at the list's foot, where the user scrolled; the list keeps its memos |
 | Error banner | Rises 4pt and fades in, `base` |
-| Reading down (phone: home, a tag's page and the Library) | After 44pt of scrolling down, the split bar minimizes to New memo: the Search pill fades, shrinks to 0.9 and slides 8pt toward its leading edge, and the scroll edge behind the bar fades out, `base` ease-move. Scrolling back up 20pt, or coming within 24pt of the top or 44pt of the end, reverses it. Lists with less than 120pt to scroll never minimize. Switching Space or Mine / Everyone rebuilds the timeline at its top with the bar whole. The bar stays whole with VoiceOver on or at accessibility text sizes (`lib/barScroll`, the Swift app's `BottomBarScrollTracker`) |
-| Reduced motion | No waves, swaps or glides; skeleton stays still; the split bar minimizes without moving |
+| Reading down (phone: home, a tag's page and the Library) | After 44pt of scrolling down, the split bar hides, Search and New memo as one: they fade and sink 16pt toward the screen’s edge, and the scroll edge behind the bar fades out, `base` ease-move. Scrolling back up 20pt, or coming within 24pt of the top or 44pt of the end, reverses it. Lists with less than 120pt to scroll never hide it. Switching Space or Mine / Everyone rebuilds the timeline at its top with the bar whole. The bar stays whole with VoiceOver on or at accessibility text sizes (`lib/barScroll`, the Swift app's `BottomBarScrollTracker`) |
+| Reduced motion | No waves, swaps or glides; skeleton stays still; the split bar hides without moving |
 
 ### Composer (inline on desktop, a sheet on phone)
 
@@ -357,7 +357,7 @@ scroll edge on the grouped page's deeper paper, as the SwiftUI app's Library has
 | --- | --- |
 | Activity arrives | Skeletons give way to the stats and heatmap rising 8pt and fading in over 240ms |
 | A day pressed | Scale 0.9 `fast` ease-settle, then the day's timeline is pushed (phone) or shown (Mac) |
-| Reading down (phone) | The split bar minimizes to New memo and comes back as on the timeline |
+| Reading down (phone) | The split bar hides and comes back as on the timeline |
 | Reduced motion | No rise or press scale |
 
 ### Search filters (phone)
@@ -485,22 +485,29 @@ colors are there on first draw, and an appearance change recolors in place with 
   keyboard on its own at the far edge. The editor writes at the 17pt the memo is read at. Cancel keeps the draft, even
   straight after typing. A disabled ✓ recedes to plain glass with a muted glyph.
 - **The home's foot is iOS 26's split bar** (Notes): a Search pill, and New memo as a prominent glass circle beside
-  it; the header keeps only the ⋯ menu. Reading down minimizes it to New memo alone, as the Swift app's bar and iOS 26's
-  tab bars do, so memos read to the screen's edge; scrolling back up brings Search back.
+  it; the header keeps only the ⋯ menu. Its foot rests on the safe area's (the home indicator's clearance), as the
+  system's bottom bars do; the Search page's field sits there too while the keyboard is down, so opening it shifts
+  nothing. Reading down hides the bar, both controls together (one bar, not a lone button left floating over the
+  memos), so memos read to the screen's edge; scrolling back up brings it back.
 - **Spaces are a row of pills** over the home timeline (All, then each Space), the chosen one filled in Memos Blue; the ⋯
-  menu keeps them too. The chosen pill takes Memos Blue (`primary-solid`), of a piece with the rest of the accent. The home's header is clear at rest and turns paper once the memos scroll under it.
+  menu keeps them too. The chosen pill takes Memos Blue (`primary-solid`), of a piece with the rest of the accent.
+- **The home's header is the plain bar, not a large title.** A large title there would only name the scope, which the
+  pills under the bar already show, at the cost of a title's height (about 52pt) above the first memo. The bar's own
+  title still names the scope (Memos, the Space, Everyone) once the pills have scrolled away. Other top-level places
+  (Archive, Settings, Tags, Inbox, Library) keep their large titles, which have nothing else naming them.
 - **The open memo** reads at iOS's 17pt body with no page title (its words head it), Edit beside ⋯ in the header's
   capsule, and the comment box docked at the foot in glass, riding the keyboard.
-- **Timelines are grouped by day** on phones, as Notes groups a list: Pinned, Today, Yesterday, Previous 7 Days,
-  Previous 30 Days, then by month, each group under a 15pt semibold heading; under Yesterday a card gives the time
-  alone. Search results, headed by their count, stay one list.
+- **Timelines are grouped by day** on phones, as Notes groups a list: pinned memos first, then Today, Yesterday,
+  Previous 7 Days, Previous 30 Days, then by month, each group under a 15pt semibold heading; under Yesterday a card
+  gives the time alone. The pinned memos take no heading: each card's Pinned badge already says it, and the heading's
+  height would push the first memo down. Search results, headed by their count, stay one list.
 - **Cards' meta lines** drop the middots on phones: clusters spaced apart, in the open memo's order: the time and its
   audience's icon, the tasks, the Space.
 - **Checklists** take 18pt boxes with room beside them, a finger's target (19pt on the open memo's 17pt text).
 - **Single-line glass bars are pills** (`GlassBar shape="pill"`: capture, search, comment), their round buttons
   concentric at a 4pt inset; their keyboard clearance is 12pt everywhere.
 - **Switches** take iOS 26's proportions: a 64 × 28pt track with a pill thumb.
-- **The scroll edge under a collapsed large title** (home, Archive, a tag, Settings, Tags): the header turns paper once
+- **The scroll edge under a collapsed large title** (Archive, a tag, Settings, Tags): the header turns paper once
   content passes under it, and a 24pt paper fade (solid for its first fifth) starts at the bar's bottom, shown only
   once the large title has collapsed (at rest it would fade the title). Under a plain header, a light 16pt one that
   leaves the first row legible. (Tried: 10–32pt, with and without a solid band; shallower cut text, deeper left a
@@ -526,8 +533,8 @@ colors are there on first draw, and an appearance change recolors in place with 
 
 - Desktop draws its own title bar (`window.titleBar.style: "hidden"`): the sidebar and the content carry their own
   backgrounds up to the window's top edge, the traffic lights sit in the sidebar's top row (`titleBar().left`).
-- Phones use the system header (`NavPage` `title`, `headerRightItems` on iOS); desktop pages use `header`. The
-  home page's large title takes no `bg-*` header class: iOS paints that background over the large title.
+- Phones use the system header (`NavPage` `title`, `headerRightItems` on iOS); desktop pages use `header`. A large
+  title's header (`largePlace`) is transparent at rest and turns paper once content scrolls under it.
 - A `memos://memo/…` link opens the memo on a page of its own on the desktop (back with Esc, ⌘[ or the arrow), as the
   memo may be in no timeline the user is looking at; on phones it is pushed as any memo.
 - Nothing that wraps a text input may take a `transform` (the shell's entrance binds opacity only): NSH hosts an
@@ -558,7 +565,7 @@ screens captured with `nsh test --target macos` and `--target ios` in light and 
 | Sign in (password, segmented control, errors) | ✓ light / dark | ✓ light / dark |
 | Sign in with a provider (local Memos 26.11 and a fake OAuth provider: the button arrives on blur, the browser opens with PKCE, passwords off; the return is headless only, since `memos://` goes to another installed app on this simulator) | — | ✓ light / dark |
 | Composer: Current Location (the system's prompt with the app's reason, refused → toast inside the sheet, found → place chip, saved to local Memos 26.11), the place on the card and the open memo; Take Photo absent on the simulator, which has no camera | — | ✓ light / dark |
-| Timeline (cards, tags, tasks, readable column) | ✓ | ✓ (large title, glass capture bar) |
+| Timeline (cards, tags, tasks, readable column) | ✓ | ✓ (plain bar, glass capture bar) |
 | Memo opened over the timeline (zoom from the card, comments) | ✓ | ✓ (page) |
 | Trackpad swipe back (held mid-way, pulled back, past the line), with AppKit phases posted through the HID event tap | ✓ | — |
 | Spaces (sidebar, subtitle, member's memos, composer's Space) | ✓ local and production | headless only |

@@ -34,9 +34,6 @@ import { Button, Card, duration, Empty, Icon, PageSheet, Pill, GlassBar, haptics
 
 /** The system header in the app's paper, title and buttons in its ink and tint, in both appearances. */
 const header = { headerClass: "bg-background text-foreground tint-primary", headerShadowVisible: false } as const;
-/** The home page's large title: no background class, which iOS would paint over the large title (the system bar's
- * own material shows the paper beneath it). */
-const largeTitleHeader = { headerClass: "bg-background text-foreground tint-primary", headerShadowVisible: false, headerTransparent: true, headerBackgroundOnScroll: true } as const;
 
 /** Under a bar floating at the foot: the paper fading in toward the screen's edge. */
 const scrollEdge = "bg-linear-to-t from-background from-55% via-background/85 via-78% to-background/0";
@@ -76,19 +73,19 @@ const SEARCH_CLEARANCE = 88;
 /** Past iOS's largest standard text size (xxxLarge, about 1.35×): the accessibility sizes. */
 const ACCESSIBILITY_FONT_SCALE = 1.4;
 
-/** Whether a split bar is minimized to New memo alone: reading down a list minimizes it, scrolling back up or reaching
- * either end brings Search back (`lib/barScroll`). It stays whole with a screen reader on and at the accessibility
- * text sizes, where a control that comes and goes with scrolling is one to hunt for. */
-function createBarMinimizer() {
+/** Whether a split bar is hidden: reading down a list hides it, scrolling back up or reaching either end brings it
+ * back (`lib/barScroll`). It stays with a screen reader on and at the accessibility text sizes, where a control that
+ * comes and goes with scrolling is one to hunt for. */
+function createBarHider() {
   const tracker = createBarScrollTracker();
   const scrolledAway = signal(false);
   return {
-    minimized: () => scrolledAway() && !screenReaderEnabled() && fontScale() < ACCESSIBILITY_FONT_SCALE,
+    hidden: () => scrolledAway() && !screenReaderEnabled() && fontScale() < ACCESSIBILITY_FONT_SCALE,
     onScroll: (e: ScrollEvent) => {
-      const minimized = tracker.update({ offset: e.offset.y, maxOffset: e.contentSize.height - e.size.height });
-      if (minimized !== untracked(scrolledAway)) scrolledAway.set(minimized);
+      const hidden = tracker.update({ offset: e.offset.y, maxOffset: e.contentSize.height - e.size.height });
+      if (hidden !== untracked(scrolledAway)) scrolledAway.set(hidden);
     },
-    /** Another list in the old one's place, at its top: the bar whole again. */
+    /** Another list in the old one's place, at its top: the bar back again. */
     reset: () => {
       tracker.reset();
       scrolledAway.set(false);
@@ -97,15 +94,16 @@ function createBarMinimizer() {
 }
 
 /** iOS 26's split bottom bar, as Notes has it: search in its own glass pill, and writing a new memo the prominent glass
- * circle beside it. Two controls, two actions, both in thumb's reach. Reading down the list minimizes it to New memo
- * alone (the Swift app's bar, and iOS 26's tab bars): Search shrinks away toward its edge and the scroll edge under the
- * bar fades, so the memos read to the bottom of the screen; scrolling back up brings both back. */
+ * circle beside it. Two controls, two actions, both in thumb's reach. Reading down the list hides the bar, both
+ * controls as one: it sinks toward the screen's edge and fades with the scroll edge under it, so the memos read to the
+ * bottom of the screen; scrolling back up brings it back. Its foot rests on the safe area's (the home indicator's
+ * clearance), as the system's own bottom bars do. */
 function SplitBar(props: {
   searchLabel: string;
   searchAccessibilityLabel?: string;
   onSearch: () => void;
   onCompose: () => void;
-  minimized: () => boolean;
+  hidden: () => boolean;
   /** Settles up into place as its page appears (the home page). */
   rises?: boolean;
   /** The page's paper under the bar: a grouped page's deeper one (the Library). */
@@ -120,21 +118,21 @@ function SplitBar(props: {
   return (
     <View class="absolute right-0 bottom-0 left-0 px-4 pt-10 pb-[env(safe-area-inset-bottom)]" style={{ pointerEvents: "box-none" }}>
       {/* The scroll edge (iOS 26): the paper rises behind the bar, so the memos passing under its glass never compete
-          with its words. Minimized, New memo floats alone and the memos read to the screen's edge under it. */}
+          with its words. Hidden, the bar takes it along and the memos read to the screen's edge. */}
       <View
         accessibilityElementsHidden
-        class={`absolute inset-0 ${props.paper === "grouped" ? groupedScrollEdge : scrollEdge} ${transition.fade} ${props.minimized() ? "opacity-0" : "opacity-100"}`}
+        class={`absolute inset-0 ${props.paper === "grouped" ? groupedScrollEdge : scrollEdge} ${transition.fade} ${props.hidden() ? "opacity-0" : "opacity-100"}`}
         style={{ pointerEvents: "none" }}
       />
       {/* Liquid Glass over the timeline; the commit inside is a solid primary, never glass on glass. */}
       <View style={[rise?.style ?? {}, { pointerEvents: "box-none" }]}>
-        <View class="mb-3 flex-row items-center gap-2" style={{ pointerEvents: "box-none" }}>
-          {/* Search shrinks toward the leading edge it sits on, and takes no touch while it is away. */}
-          <View
-            class={`flex-1 ${barMotion} ${props.minimized() ? "-translate-x-2 scale-90 opacity-0" : "translate-x-0 scale-100 opacity-100"}`}
-            style={{ transformOrigin: "left center", pointerEvents: props.minimized() ? "none" : "auto" }}
-            accessibilityElementsHidden={props.minimized()}
-          >
+        {/* Both controls as one: they sink toward the edge they sit on, and take no touch while away. */}
+        <View
+          class={`flex-row items-center gap-2 ${barMotion} ${props.hidden() ? "translate-y-4 opacity-0" : "translate-y-0 opacity-100"}`}
+          style={{ pointerEvents: props.hidden() ? "none" : "box-none" }}
+          accessibilityElementsHidden={props.hidden()}
+        >
+          <View class="flex-1">
             <GlassBar shape="pill" testID={props.barTestID}>
               <Button
                 label={props.searchLabel}
@@ -170,7 +168,7 @@ function SplitBar(props: {
   );
 }
 
-/** The split bar minimizing and coming back: opacity and transform, moving between two states (`base`, `move`). */
+/** The split bar hiding and coming back: opacity and transform, moving between two states (`base`, `move`). */
 const barMotion = "transition duration-240 ease-move motion-reduce:transition-none";
 
 /** The home page's header menu, the system's (`UIMenu` in Liquid Glass): the Spaces as one choice, then the places. */
@@ -264,11 +262,11 @@ const LARGE_TITLE_BAR = 106;
 /** How far the home list scrolls before its large title has collapsed into the bar. */
 const LARGE_TITLE_COLLAPSE = 52;
 
+/** The home page. Its header is the plain bar, not a large title: the title would only name the scope, which the Space
+ * pills under the bar already show (and the bar's own title still names when they have scrolled away), so the memos
+ * start right under the bar's buttons instead of a title's height lower. */
 function HomePage() {
-  // The scroll edge under the bar shows only once the large title has gone up into it: at rest it would fade the
-  // title itself.
-  const collapsed = signal(false);
-  const bar = createBarMinimizer();
+  const bar = createBarHider();
   // Another Space, or Mine / Everyone, builds the timeline again from its top (below): Search comes back with it.
   effect(() => {
     selectedSpace();
@@ -277,9 +275,8 @@ function HomePage() {
   });
   return (
     <NavPage
-      {...largeTitleHeader}
+      {...header}
       title={selectedSpace() ? (spaceByName(selectedSpace())?.title ?? "Memos") : everyoneShown() ? "Everyone" : "Memos"}
-      headerLargeTitle
       // iOS: the system's bar buttons, in Liquid Glass, the ⋯ opening the system's menu. `headerRight` stays the
       // header of the other phones.
       ios={{
@@ -347,8 +344,6 @@ function HomePage() {
             <Timeline
               feed={untracked(homeFeed)}
               bottomInset={CAPTURE_CLEARANCE}
-              headerHeight={safeArea().top + LARGE_TITLE_BAR}
-              onScrollOffset={(y) => collapsed.set(y > LARGE_TITLE_COLLAPSE)}
               onScroll={bar.onScroll}
               header={spaces().length > 0 ? <SpaceScopes /> : undefined}
               empty={
@@ -362,15 +357,15 @@ function HomePage() {
             />
           );
         }}
-        {/* The scroll edge at the top (iOS 26): under the collapsed header the paper fades out over 20 points, so a
-            card passing beneath it dissolves into the bar instead of being cut. Paper on paper: invisible at rest. */}
-        <TopEdge top={safeArea().top + NAV_BAR_HEIGHT} visible={collapsed()} />
+        {/* The scroll edge at the top (iOS 26): under the bar the paper fades out, so a card passing beneath it
+            dissolves into the bar instead of being cut. Paper on paper: invisible at rest. */}
+        <TopEdge />
         <SplitBar
           searchLabel="Search"
           searchAccessibilityLabel="Search memos"
           onSearch={() => search()}
           onCompose={() => compose()}
-          minimized={bar.minimized}
+          hidden={bar.hidden}
           rises
           barTestID="capture-bar"
           searchTestID="bottom-search"
@@ -393,7 +388,7 @@ function FeedPage(props: {
   actions?: PageAction[];
 }) {
   const collapsed = signal(false);
-  const bar = createBarMinimizer();
+  const bar = createBarHider();
   return (
     <NavPage
       {...(props.large ? largePlace("bg-background") : header)}
@@ -418,7 +413,7 @@ function FeedPage(props: {
             searchLabel={`Search ${props.title}`}
             onSearch={() => search(`${props.composeWith!.trim()} `)}
             onCompose={() => compose(props.composeWith)}
-            minimized={bar.minimized}
+            hidden={bar.hidden}
             searchTestID="feed-search"
             composeTestID="feed-compose"
           />
@@ -588,7 +583,7 @@ function SearchPage(props: { query?: string }) {
           );
         }}
         <TopEdge />
-        <View class={`absolute right-0 left-0 bottom-0 px-4 pt-14 ${scrollEdge}`} style={{ paddingBottom: bottom() + 12, pointerEvents: "box-none" }}>
+        <View class={`absolute right-0 left-0 bottom-0 px-4 pt-14 ${scrollEdge}`} style={{ paddingBottom: keyboardFrame().height > 0 ? keyboardFrame().height + 12 : safeArea().bottom, pointerEvents: "box-none" }}>
           <GlassBar shape="pill">
             <SearchField
               value={text()}
@@ -665,7 +660,7 @@ function MemoPage(props: { memo: string }) {
         {/* The comment box at the foot, in Liquid Glass over the scroll edge, riding the keyboard (Messages), and Share
             beside it in a glass circle of the bar's height (the SwiftUI app's foot). On the device, Share alone. */}
         <If when={docked() || sharable()}>
-          <View class={`absolute right-0 bottom-0 left-0 px-4 pt-10 ${scrollEdge}`} style={{ paddingBottom: bottom() + 12, pointerEvents: "box-none" }}>
+          <View class={`absolute right-0 bottom-0 left-0 px-4 pt-10 ${scrollEdge}`} style={{ paddingBottom: keyboardFrame().height > 0 ? keyboardFrame().height + 12 : safeArea().bottom, pointerEvents: "box-none" }}>
             <View class="flex-row items-center justify-end gap-2" style={{ pointerEvents: "box-none" }}>
               <If when={docked()}>
                 <GlassBar shape="pill" class="flex-1">
@@ -717,7 +712,7 @@ function ScrollPage(props: {
   children: JSX.Element;
 }) {
   const collapsed = signal(false);
-  const bar = createBarMinimizer();
+  const bar = createBarHider();
   const refreshing = signal(false);
   const refresh = props.onRefresh
     ? () => {
@@ -756,7 +751,7 @@ function ScrollPage(props: {
             searchAccessibilityLabel="Search memos"
             onSearch={() => search()}
             onCompose={() => compose()}
-            minimized={bar.minimized}
+            hidden={bar.hidden}
             paper={props.grouped ? "grouped" : undefined}
             barTestID="library-bar"
             searchTestID="library-search"

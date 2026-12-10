@@ -62,25 +62,26 @@ test("phone: captures a memo from the capture bar", async () => {
   expect(app.shows("id:composer-input")).toBe(false);
 });
 
-test("phone: reading down minimizes the bar to New memo, scrolling back up restores Search", async () => {
+test("phone: reading down hides the bar, Search and New memo together; scrolling back up brings it back", async () => {
   const memos = Array.from({ length: 30 }, (_, i) => `Note number ${i + 1}`);
   const server = fakeServer({ memos });
   const app = await open("./App.tsx", { network: server.routes, storage: server.signedInStorage() });
   await app.waitFor("text:/^Note number 1$/");
   const searchOpacity = () => app.viewStyle("id:capture-bar")?.effectiveOpacity;
+  const composeOpacity = () => app.viewStyle("id:capture")?.effectiveOpacity;
   expect(searchOpacity()).toBe(1);
+  expect(composeOpacity()).toBe(1);
   await app.scroll("id:timeline", 600);
-  await app.waitUntil(() => searchOpacity() === 0);
-  // New memo stays in reach.
+  await app.waitUntil(() => searchOpacity() === 0 && composeOpacity() === 0);
+  await app.scroll("id:timeline", -120);
+  await app.waitUntil(() => searchOpacity() === 1 && composeOpacity() === 1);
   await app.press("id:capture");
   await app.waitFor("id:composer-input");
   await app.press("label:Cancel");
-  await app.scroll("id:timeline", -120);
-  await app.waitUntil(() => searchOpacity() === 1);
   await app.press("id:bottom-search");
 }, SLOW_ON_CI);
 
-test("phone: the Library has the split bar, minimizing as it scrolls", async () => {
+test("phone: the Library has the split bar, hiding as it scrolls", async () => {
   const views = Array.from({ length: 20 }, (_, i) => ({ name: `users/you/views/v${i}`, title: `View ${i + 1}`, filter: 'tag in ["work"]' }));
   const server = fakeServer({ memos: SEED, views });
   const app = await open("./App.tsx", { network: server.routes, storage: server.signedInStorage() });
@@ -88,9 +89,10 @@ test("phone: the Library has the split bar, minimizing as it scrolls", async () 
   await app.openWithUrl("memos://library");
   await app.waitFor("View 1");
   const searchOpacity = () => app.viewStyle("id:library-bar")?.effectiveOpacity;
+  const composeOpacity = () => app.viewStyle("id:library-compose")?.effectiveOpacity;
   expect(searchOpacity()).toBe(1);
   await app.scroll("text:Activity", 300);
-  await app.waitUntil(() => searchOpacity() === 0);
+  await app.waitUntil(() => searchOpacity() === 0 && composeOpacity() === 0);
   await app.scroll("text:Activity", -60);
   await app.waitUntil(() => searchOpacity() === 1);
   await app.press("id:library-compose");
@@ -100,7 +102,7 @@ test("phone: the Library has the split bar, minimizing as it scrolls", async () 
   await app.waitFor("Search your memos");
 }, SLOW_ON_CI);
 
-test("phone: another Space from the menu brings the minimized bar back with its timeline", async () => {
+test("phone: another Space from the menu brings the hidden bar back with its timeline", async () => {
   const memos = [...Array.from({ length: 30 }, (_, i) => `Note number ${i + 1}`), { content: "Kiln is free Thursday", space: "spaces/studio" }];
   const server = fakeServer({ memos, spaces: [{ name: "spaces/studio", title: "Studio", icon: { emoji: "🎨" } }] });
   const app = await open("./App.tsx", { network: server.routes, storage: server.signedInStorage() });
