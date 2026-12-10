@@ -157,6 +157,8 @@ export interface IconButtonProps {
   tooltip?: boolean;
   /** Its outline; by default the surface's (`IconButtonShapeContext`), square elsewhere. */
   shape?: IconButtonShape;
+  /** Whether Tab stops at it; `false` for a command the keyboard reaches by its shortcut. */
+  focusable?: boolean;
   testID?: string;
   class?: string;
   onPress?: () => void;
@@ -182,6 +184,7 @@ export function IconButton(props: IconButtonProps) {
       expanded={props.expanded}
       hasPopup={props.hasPopup}
       accessibilityLabel={props.label}
+      focusable={props.focusable}
       testID={props.testID}
       hitSlop={touchSlop}
       tooltip={pointer && props.tooltip !== false ? hint(props.label, "bottom", props.shortcut) : undefined}
