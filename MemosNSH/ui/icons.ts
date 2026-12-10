@@ -3,6 +3,7 @@
 
 import archiveRestore from "../assets/icons/archive-restore.svg";
 import archive from "../assets/icons/archive.svg";
+import mapPin from "../assets/icons/map-pin.svg";
 import arrowLeft from "../assets/icons/arrow-left.svg";
 import arrowUp from "../assets/icons/arrow-up.svg";
 import bookOpen from "../assets/icons/book-open.svg";
@@ -159,6 +160,7 @@ export const icons = {
   "share": share,
   "flame": flame,
   "arrow-up-right": arrowUpRight,
+  "map-pin": mapPin,
 } as const;
 
 export type IconName = keyof typeof icons;

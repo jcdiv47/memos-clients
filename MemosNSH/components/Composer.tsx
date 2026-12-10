@@ -2,13 +2,14 @@
 // timeline, on its own page on phones, and where a memo is open on the desktop when editing.
 
 import { batch, cleanup, effect, type InputRef, keyboardFrame, keymap, Scroll, signal, Storage, Text, untracked, View } from "nsh";
-import type { Memo, Visibility } from "../api/types";
+import type { Memo, MemoLocation, Visibility } from "../api/types";
+import { CaptureError, currentPlace } from "../lib/capture";
 import { areTagsLoaded, createMemo, describe, refreshTags, setAttachments, tags, updateMemo } from "../store/memos";
 import { AttachButton, createUploads, fromFile, UploadTray } from "./Uploads";
 import { account, accountKey } from "../store/session";
 import { defaultVisibility } from "../store/settings";
 import { takeComposeText } from "../nav";
-import { Badge, Button, Chip, GlassBar, glideNextLayout, haptics, Icon, IconButton, pointer, Select, type SelectOption, TextArea, toastError } from "../ui";
+import { Badge, Button, Chip, GlassBar, glideNextLayout, haptics, Icon, IconButton, PlaceChip, pointer, Select, type SelectOption, TextArea, toastError } from "../ui";
 import { selectedSpace, spaceByName, spaceLabel, spaces } from "../store/spaces";
 import { datePhraseBefore, formatFullDate, writeOutDate } from "../lib/datePhrases";
 import { now } from "../store/clock";
@@ -70,6 +71,26 @@ export function Composer(props: ComposerProps) {
   const focused = signal(false);
   // Files go with memos on a server; the on-device library keeps text only.
   const uploads = createUploads(editing?.attachments ?? []);
+  // Where the memo was written, when the user added it ("Current Location"), and whether the device is finding it.
+  const place = signal<MemoLocation | undefined>(editing?.location);
+  const locating = signal(false);
+  const samePlace = (a?: MemoLocation, b?: MemoLocation) =>
+    a?.latitude === b?.latitude && a?.longitude === b?.longitude && (a?.placeholder ?? "") === (b?.placeholder ?? "");
+  const locate = async () => {
+    if (untracked(locating)) return;
+    glideNextLayout();
+    locating.set(true);
+    try {
+      const found = await currentPlace();
+      glideNextLayout();
+      place.set(found);
+    } catch (error) {
+      if (error instanceof CaptureError) toastError(error.message, error.detail);
+      else toastError("Couldn’t find where you are.", describe(error));
+    } finally {
+      locating.set(false);
+    }
+  };
   let input: InputRef | undefined;
 
   // A new memo's text survives quitting the app.
@@ -150,18 +171,24 @@ export function Composer(props: ComposerProps) {
   // A memo of only files is a memo too.
   const empty = () => !draft().trim() && uploads.attachments().length === 0;
   const changed = () =>
-    !editing || draft().trim() !== editing.content.trim() || visibility() !== editing.visibility || uploads.changed();
+    !editing ||
+    draft().trim() !== editing.content.trim() ||
+    visibility() !== editing.visibility ||
+    uploads.changed() ||
+    !samePlace(place(), editing.location);
 
   const save = async () => {
-    if (saving() || empty() || !changed() || uploads.busy()) return;
+    if (saving() || empty() || !changed() || uploads.busy() || locating()) return;
     saving.set(true);
     try {
       let saved: Memo;
       if (editing) {
         // One write for what changed: the text, who can see it, or both.
-        const patch: { content?: string; visibility?: Visibility } = {};
+        const patch: { content?: string; visibility?: Visibility; location?: MemoLocation } = {};
         if (draft().trim() !== editing.content.trim()) patch.content = draft().trim();
         if (visibility() !== editing.visibility) patch.visibility = visibility();
+        // Removed, it goes from the memo: the field is sent with no place.
+        if (!samePlace(place(), editing.location)) patch.location = place();
         saved = Object.keys(patch).length > 0 ? await updateMemo(editing.name, patch) : editing;
         if (uploads.changed()) {
           await setAttachments(editing.name, uploads.attachments());
@@ -172,11 +199,12 @@ export function Composer(props: ComposerProps) {
         // A draft write still waiting would bring the saved text back as a draft.
         clearTimeout(draftTimer);
         pendingDraft = undefined;
-        saved = await createMemo(draft(), visibility(), { space: space(), attachments: uploads.attachments(), beforeInsert: glideNextLayout });
+        saved = await createMemo(draft(), visibility(), { space: space(), attachments: uploads.attachments(), location: place(), beforeInsert: glideNextLayout });
         uploads.keep();
         clearTimeout(draftTimer);
         pendingDraft = undefined;
         draft.set("");
+        place.set(undefined);
         void Storage.removeItem(draftStorage);
       }
       haptics.notify("success");
@@ -243,7 +271,7 @@ export function Composer(props: ComposerProps) {
         </If>
       </If>
       <If when={server()}>
-        <AttachButton uploads={uploads} />
+        <AttachButton uploads={uploads} onLocate={() => void locate()} />
       </If>
       <If when={server() && floatingBar}>
         {/* Attaching apart from the writing aids after it. */}
@@ -428,6 +456,23 @@ export function Composer(props: ComposerProps) {
         // The card's 16-point inset holds the text itself: the editor's own 4 points are pulled back out.
         class={inline ? `-mx-1 ${focused() || !empty() ? "min-h-9" : "min-h-7"} max-h-80` : props.maxHeight ? "min-h-24" : `flex-1 min-h-40 ${floatingBar ? "-mx-1" : ""}`}
       />
+      <If when={place() || locating()}>
+        <View class="flex-row pt-1.5">
+          <PlaceChip
+            name={locating() ? "Finding where you are…" : (place()?.placeholder ?? "")}
+            busy={locating()}
+            onRemove={
+              locating()
+                ? undefined
+                : () => {
+                    glideNextLayout();
+                    place.set(undefined);
+                  }
+            }
+            testID="composer-place"
+          />
+        </View>
+      </If>
       <UploadTray uploads={uploads} />
       <If when={tagSuggestions().length > 0}>
         {/* The tags the one being typed could be, a tap from completing it. */}

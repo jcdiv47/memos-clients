@@ -1,7 +1,7 @@
 // Passing messages: `toast(...)` from anywhere, shown by `<Toaster />` (placed once, by the app shell). A
 // `ToastManager` keeps the toasts and their lifecycle, a `ToastStack` lays them out, each is a `Toast`.
 
-import { Overlay, safeArea, signal, Text, View } from "nsh";
+import { keyboardFrame, Overlay, safeArea, signal, Text, View } from "nsh";
 import { Button as BaseButton, Toast as BaseToast, type ToastEntry, ToastManager, ToastStack } from "nsh/base";
 import { glass, liquidGlass } from "./glass";
 import { haptics } from "./haptics";
@@ -125,7 +125,8 @@ export function Toaster() {
               left: 0,
               right: 0,
               bottom: 0,
-              paddingBottom: safeArea().bottom + BOTTOM_BAR,
+              // Above the keyboard while it shows (a sheet's composer), else above the bottom bar.
+              paddingBottom: Math.max(safeArea().bottom, keyboardFrame().height) + BOTTOM_BAR,
               paddingLeft: safeArea().left + 12,
               paddingRight: safeArea().right + 12,
               alignItems: "center",
