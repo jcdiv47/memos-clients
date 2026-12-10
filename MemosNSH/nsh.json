@@ -1,0 +1,121 @@
+{
+  "name": "Memos",
+  "id": "dev.jcdiv47.memos.nsh",
+  "version": "1.0.0",
+  "build": 1,
+  "nsh": ">=0.9, <0.10",
+  "icon": "assets/icon.png",
+  "appearance": "system",
+  "theme": "theme.json",
+  "schemes": [
+    "memos"
+  ],
+  "window": {
+    "title": "Memos",
+    "defaultSize": {
+      "width": 1180,
+      "height": 780
+    },
+    "minSize": {
+      "width": 640,
+      "height": 480
+    },
+    "titleBar": {
+      "style": "hidden",
+      "height": 52,
+      "controlsOffset": {
+        "x": 20,
+        "y": 19
+      }
+    }
+  },
+  "tailwind": {
+    "ease": {
+      "settle": [
+        0.22,
+        1,
+        0.36,
+        1
+      ],
+      "enter": [
+        0.16,
+        1,
+        0.3,
+        1
+      ],
+      "exit": [
+        0.32,
+        0,
+        0.67,
+        0
+      ],
+      "move": [
+        0.4,
+        0,
+        0.2,
+        1
+      ]
+    }
+  },
+  "android": {
+    "usesCleartextTraffic": true
+  },
+  "ios": {
+    "infoPlist": {
+      "NSAppTransportSecurity": {
+        "NSAllowsArbitraryLoads": true,
+        "NSAllowsLocalNetworking": true
+      },
+      "NSLocalNetworkUsageDescription": "Memos connects to the Memos server on your network.",
+      "ITSAppUsesNonExemptEncryption": false
+    }
+  },
+  "macos": {
+    "infoPlist": {
+      "NSAppTransportSecurity": {
+        "NSAllowsArbitraryLoads": true,
+        "NSAllowsLocalNetworking": true
+      },
+      "LSApplicationCategoryType": "public.app-category.productivity"
+    }
+  },
+  "capabilities": {
+    "network": {
+      "hosts": [
+        "*"
+      ]
+    },
+    "webview": {
+      "hosts": [
+        "*"
+      ]
+    },
+    "openUrl": true,
+    "clipboard": true,
+    "picker": true,
+    "statusBar": true,
+    "application": true,
+    "homeDir": true,
+    "fs": {
+      "read": [
+        "${homeDir}/Downloads",
+        "${dataDir}"
+      ],
+      "write": [
+        "${homeDir}/Downloads",
+        "${dataDir}"
+      ]
+    },
+    "process": {
+      "execute": [
+        "/usr/bin/open"
+      ]
+    },
+    "windows": true
+  },
+  "dependencies": {
+    "memos-native": {
+      "path": "ext/memos-native"
+    }
+  }
+}

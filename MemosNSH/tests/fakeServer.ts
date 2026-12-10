@@ -1,0 +1,262 @@
+// A Memos 26.x server for headless tests: Connect JSON routes over an in-memory library, so tests take a user's
+// steps against the real client, store and pages without a network.
+
+import type { StubRequest, StubResponse } from "nsh/test";
+
+export const SERVER = "https://memos.test";
+const PKG = `${SERVER}/memos.api`;
+
+interface FakeMemo {
+  name: string;
+  creator: string;
+  content: string;
+  visibility: string;
+  state: string;
+  pinned: boolean;
+  tags: string[];
+  createTime: string;
+  updateTime: string;
+  parent?: string;
+  space?: string;
+  attachments?: FakeAttachment[];
+}
+
+interface FakeAttachment {
+  name: string;
+  filename: string;
+  type: string;
+  size: string;
+}
+
+type Request = StubRequest;
+type Route = (req: Request) => StubResponse;
+
+function tagsOf(content: string): string[] {
+  return [...new Set([...content.matchAll(/(?<![\p{L}\p{N}_])#([\p{L}\p{N}_/-]+)/gu)].map((m) => m[1]))];
+}
+
+export interface FakeServerOptions {
+  /** Seed memos, newest first: their content, or the content with fields of their own (`space`, `creator`). */
+  memos?: (string | (Partial<FakeMemo> & { content: string }))[];
+  /** The Spaces the user belongs to. */
+  spaces?: { name: string; title: string; icon?: { emoji?: string } }[];
+  /** The password `you` signs in with. */
+  password?: string;
+  /** Fail ListMemos with this Connect code. */
+  failList?: string;
+}
+
+/** The fake server's routes, and its state for assertions. */
+export function fakeServer(options: FakeServerOptions = {}) {
+  const password = options.password ?? "memos-dev";
+  let counter = 0;
+  const now = Date.parse("2026-12-07T08:00:00Z");
+  const memos: FakeMemo[] = (options.memos ?? []).map((seed, i) => {
+    const time = new Date(now - (i + 1) * 3600_000).toISOString();
+    const fields = typeof seed === "string" ? { content: seed } : seed;
+    return {
+      name: `memos/seed${i}`,
+      creator: "users/you",
+      visibility: "PRIVATE",
+      state: "NORMAL",
+      pinned: false,
+      tags: tagsOf(fields.content),
+      createTime: time,
+      updateTime: time,
+      ...fields,
+    };
+  });
+  const calls: string[] = [];
+
+  /** Switches a test flips while the app runs. */
+  const control = { failMore: false, failUpdates: false };
+  /** Files uploaded, attached or not. */
+  const attachments: FakeAttachment[] = [];
+  const json = (body: unknown, status = 200, headers: Record<string, string> = {}): StubResponse => ({
+    status,
+    headers: { "content-type": "application/json", ...headers },
+    body: JSON.stringify(body),
+  });
+  const error = (code: string, message: string, status: number) => json({ code, message }, status);
+  const authed = (req: Request) => (req.headers.authorization ?? req.headers.Authorization ?? "") === "Bearer token-1";
+  const body = (req: Request) => (req.body ? (JSON.parse(req.body) as Record<string, any>) : {});
+  const route = (method: string, handler: Route, auth = true): Record<string, Route> => ({
+    [`POST ${PKG}.${method}`]: (req: Request) => {
+      calls.push(method);
+      if (auth && !authed(req)) return error("unauthenticated", "not signed in", 401);
+      return handler(req);
+    },
+  });
+  const visible = (m: FakeMemo) => !m.parent;
+  // As Connect's JSON does, leave out fields at their default (a memo of only files has no `content`).
+  const wire = (m: FakeMemo) => (m.content ? m : (({ content: _, ...rest }) => rest)(m));
+  const ordered = () =>
+    memos
+      .filter(visible)
+      .slice()
+      .sort((a, b) => (a.pinned !== b.pinned ? (a.pinned ? -1 : 1) : b.createTime.localeCompare(a.createTime)));
+
+  const routes = {
+    ...route("InstanceService/GetInstanceProfile", () => json({ version: "26.11.0" }), false),
+    ...route(
+      "AuthService/SignIn",
+      (req) => {
+        const credentials = body(req).passwordCredentials ?? {};
+        if (credentials.username !== "you" || credentials.password !== password) {
+          return error("unauthenticated", "invalid credentials", 401);
+        }
+        return json(
+          {
+            user: { name: "users/you", username: "you", displayName: "You" },
+            accessToken: "token-1",
+            accessTokenExpireTime: new Date(Date.now() + 3600_000).toISOString(),
+          },
+          200,
+          { "set-cookie": "memos_refresh=refresh-1; Path=/; HttpOnly" },
+        );
+      },
+      false,
+    ),
+    ...route("AuthService/GetCurrentUser", () => json({ user: { name: "users/you", username: "you", displayName: "You" } })),
+    ...route("AuthService/SignOut", () => json({})),
+    ...route("MemoService/ListMemos", (req) => {
+      if (options.failList) return error(options.failList, "the database is unavailable", 503);
+      const b = body(req);
+      if (b.pageToken && control.failMore) return error("unavailable", "the database is unavailable", 503);
+      const filter = String(b.filter ?? "");
+      const tag = /tag in \["([^"]+)"\]/.exec(filter)?.[1];
+      const creator = /creator == "([^"]+)"/.exec(filter)?.[1];
+      const space = /space == "([^"]+)"/.exec(filter)?.[1];
+      const text = /content\.contains\("([^"]*)"\)/.exec(filter)?.[1]?.toLowerCase();
+      const list = ordered().filter(
+        (m) =>
+          m.state === (b.state ?? "NORMAL") &&
+          (!creator || m.creator === creator) &&
+          (!space || m.space === space) &&
+          (!tag || (m.tags ?? []).some((t) => t === tag || t.startsWith(`${tag}/`))) &&
+          (!text || (m.content ?? "").toLowerCase().includes(text)),
+      );
+      const start = Number(b.pageToken || 0);
+      const size = Number(b.pageSize || 30);
+      const page = list.slice(start, start + size);
+      return json({ memos: page.map(wire), nextPageToken: start + size < list.length ? String(start + size) : "" });
+    }),
+    ...route("MemoService/GetMemo", (req) => {
+      const memo = memos.find((m) => m.name === body(req).name);
+      return memo ? json(memo) : error("not_found", "memo not found", 404);
+    }),
+    ...route("MemoService/CreateMemo", (req) => {
+      const input = body(req).memo ?? {};
+      const time = new Date(now + ++counter * 1000).toISOString();
+      const memo: FakeMemo = {
+        name: `memos/new${counter}`,
+        creator: "users/you",
+        content: input.content,
+        visibility: input.visibility ?? "PRIVATE",
+        space: input.space,
+        state: "NORMAL",
+        pinned: false,
+        tags: tagsOf(input.content ?? ""),
+        createTime: time,
+        updateTime: time,
+        attachments: (input.attachments ?? []).map((a: { name: string }) => attachments.find((f) => f.name === a.name)!).filter(Boolean),
+      };
+      memos.push(memo);
+      return json(memo);
+    }),
+    ...route("AttachmentService/CreateAttachment", (req) => {
+      const input = body(req).attachment ?? {};
+      if (!input.content) return error("invalid_argument", "content is required", 400);
+      const attachment: FakeAttachment = {
+        name: `attachments/up${++counter}`,
+        filename: input.filename,
+        type: input.type,
+        size: String(Math.floor((String(input.content).length * 3) / 4)),
+      };
+      attachments.push(attachment);
+      return json(attachment);
+    }),
+    ...route("AttachmentService/DeleteAttachment", (req) => {
+      const at = attachments.findIndex((a) => a.name === body(req).name);
+      if (at >= 0) attachments.splice(at, 1);
+      return json({});
+    }),
+    ...route("MemoService/SetMemoAttachments", (req) => {
+      const b = body(req);
+      const memo = memos.find((m) => m.name === b.name);
+      if (!memo) return error("not_found", "memo not found", 404);
+      memo.attachments = (b.attachments ?? []).map((a: { name: string }) => attachments.find((f) => f.name === a.name)!).filter(Boolean);
+      return json({});
+    }),
+    ...route("MemoService/UpdateMemo", (req) => {
+      if (control.failUpdates) return { ...error("unavailable", "the database is unavailable", 503), delay: 300 };
+      const b = body(req);
+      const memo = memos.find((m) => m.name === b.memo?.name);
+      if (!memo) return error("not_found", "memo not found", 404);
+      for (const field of String(b.updateMask).split(",")) {
+        (memo as any)[field] = b.memo[field];
+      }
+      memo.tags = tagsOf(memo.content);
+      memo.updateTime = new Date().toISOString();
+      return json(memo);
+    }),
+    ...route("MemoService/DeleteMemo", (req) => {
+      const at = memos.findIndex((m) => m.name === body(req).name);
+      if (at >= 0) memos.splice(at, 1);
+      return json({});
+    }),
+    ...route("MemoService/ListMemoComments", (req) =>
+      json({ comments: memos.filter((m) => m.parent === body(req).parent) }),
+    ),
+    ...route("MemoService/CreateMemoComment", (req) => {
+      const b = body(req);
+      // As Memos 26.x: a Space's audience needs the Space.
+      if (b.comment?.visibility === "SPACE" && !b.comment?.space) return error("invalid_argument", "SPACE visibility requires a space", 400);
+      const comment: FakeMemo = {
+        name: `memos/comment${++counter}`,
+        creator: "users/you",
+        content: b.comment?.content ?? "",
+        visibility: b.comment?.visibility ?? "PRIVATE",
+        space: b.comment?.space,
+        state: "NORMAL",
+        pinned: false,
+        tags: [],
+        createTime: new Date(now + counter * 1000).toISOString(),
+        updateTime: new Date(now + counter * 1000).toISOString(),
+        parent: b.parent,
+      };
+      memos.push(comment);
+      return json(comment);
+    }),
+    ...route("SpaceService/ListSpaces", () => json({ spaces: options.spaces ?? [] })),
+    ...route("UserService/GetUserStats", (req) => {
+      const space = /space == "([^"]+)"/.exec(String(body(req).filter ?? ""))?.[1];
+      const tagCounts: Record<string, number> = {};
+      for (const m of memos) if (m.state === "NORMAL" && !m.parent && m.creator === "users/you" && (!space || m.space === space)) for (const t of m.tags ?? []) tagCounts[t] = (tagCounts[t] ?? 0) + 1;
+      return json({ name: "users/you/stats", tagCounts });
+    }),
+  };
+
+  return {
+    routes,
+    memos,
+    attachments,
+    control,
+    /** The methods the app called, in order. */
+    calls,
+    /** The app's storage after signing in, to open a test already signed in. */
+    signedInStorage(): Record<string, string> {
+      return {
+        mode: "server",
+        session: JSON.stringify({
+          server: SERVER,
+          dialect: "current",
+          user: { name: "users/you", username: "you", displayName: "You" },
+          accessToken: "token-1",
+          accessTokenExpiry: Date.now() + 3600_000,
+          refreshToken: "refresh-1",
+        }),
+      };
+    },
+  };
+}

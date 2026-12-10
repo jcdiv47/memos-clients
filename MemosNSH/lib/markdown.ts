@@ -1,0 +1,91 @@
+// Memos' Markdown conventions the app needs outside the renderer: `#tags` and task lists.
+
+/** A `#tag` in text: `#` not after a letter, digit or `_`, then letters, digits, `_`, `-` and `/` (sub-tags). The
+ * Rust-regex form `TextView` takes for its `pattern` extension (`\B#`: no word character before the `#`) and the JS
+ * form below match the same text. */
+export const TAG_PATTERN_RUST = String.raw`\B#([\p{L}\p{N}_/-]+)`;
+const TAG_PATTERN = /(?<![\p{L}\p{N}_])#([\p{L}\p{N}_/-]+)/gu;
+
+/** Lines inside fenced code blocks, which carry no tags or tasks. */
+function* proseLines(content: string): Generator<{ line: string; index: number }> {
+  const lines = content.split("\n");
+  let fence: string | null = null;
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    const marker = /^\s{0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (marker) {
+      if (fence === null) fence = marker[0];
+      else if (marker[0] === fence) fence = null;
+      continue;
+    }
+    if (fence === null) yield { line, index };
+  }
+}
+
+/** The distinct tags of a memo's content, in order of appearance. */
+export function extractTags(content: string): string[] {
+  const tags: string[] = [];
+  for (const { line } of proseLines(content)) {
+    const withoutCode = line.replace(/`[^`]*`/g, "");
+    for (const match of withoutCode.matchAll(TAG_PATTERN)) {
+      const tag = match[1].replace(/[/-]+$/, "");
+      if (tag && !/^\d+$/.test(tag) && !tags.includes(tag)) tags.push(tag);
+    }
+  }
+  return tags;
+}
+
+/** Whether `tag` is `filter` or one of its sub-tags (`work/ios` matches `work`). */
+export function matchesTag(tag: string, filter: string): boolean {
+  return tag === filter || tag.startsWith(`${filter}/`);
+}
+
+const TASK = /^(\s*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\].*)$/;
+
+/** The content with its `index`th task (from 0, in reading order, as `TextView`'s `onTaskPress` counts them) set to
+ * `checked`. The content as it was when there is no such task. */
+export function setTask(content: string, index: number, checked: boolean): string {
+  const lines = content.split("\n");
+  let seen = 0;
+  for (const { line, index: at } of proseLines(content)) {
+    const match = TASK.exec(line);
+    if (!match) continue;
+    if (seen === index) {
+      lines[at] = `${match[1]}${checked ? "x" : " "}${match[3]}`;
+      return lines.join("\n");
+    }
+    seen += 1;
+  }
+  return content;
+}
+
+/** How many tasks a memo has, and how many are done. */
+export function taskProgress(content: string): { done: number; total: number } {
+  let done = 0;
+  let total = 0;
+  for (const { line } of proseLines(content)) {
+    const match = TASK.exec(line);
+    if (!match) continue;
+    total += 1;
+    if (match[2] !== " ") done += 1;
+  }
+  return { done, total };
+}
+
+/** A one-line title for a memo: its first heading or first line, without Markdown markers. */
+export function memoTitle(content: string, max = 80): string {
+  for (const { line } of proseLines(content)) {
+    const text = line
+      .replace(/^\s{0,3}#{1,6}\s+/, "")
+      .replace(/^\s*(?:[-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?/, "")
+      .replace(/^>\s?/, "")
+      .replace(/[*_~`]/g, "")
+      .replace(/!\[[^\]]*]\([^)]*\)/g, "")
+      .replace(/\[([^\]]*)]\([^)]*\)/g, "$1")
+      .replace(/(?<![\p{L}\p{N}_])#[\p{L}\p{N}_/-]+/gu, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (text) return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+  }
+  return "";
+}
