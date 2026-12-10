@@ -396,6 +396,26 @@ A memo carrying a tag the web marks "blur content" shows, in place of its words 
 glyph, "Sensitive content" and Show; Show reveals it for the session. The open memo shows it whole (opening it is
 the user's choice). Screen readers hear "Sensitive content", never the words.
 
+### Offline outbox
+
+A change to one of the user's memos (write, edit, pin, archive, move, check a task, delete) made with no connection,
+or when the server doesn't answer, is kept on the device and sent when it answers again: the change shows at once
+and stays. While it waits, the card's audience icon is a `clock` ("Waiting to sync"), as the SwiftUI app's. A change
+the server refuses for good stays queued with "Couldn't upload: …" in `destructive` under the card's words, and the
+memo's later changes wait behind it. When the text was changed elsewhere meanwhile, the device's version is saved as
+its own memo, linked to the original, saying "Edited on another device. Your version was saved separately."
+Settings' Sync group (server accounts) counts what waits, lists the refused changes with Discard, and has Sync now;
+its footer says when the device is offline. Signing out with changes waiting says how many will be lost.
+
+| Change | Motion |
+| --- | --- |
+| A memo starts or stops waiting | The clock and the audience icon cross-fade over `instant` (120ms) |
+| Refused, or saved apart: the notice appears | It fades in over `fast` (180ms); the card grows to hold it at once (it comes from a send in the background, with no user action to glide from) |
+| A memo written offline arrives | As any new memo: the timeline's insertion glide |
+| Synced memo settles | Nothing moves: the text is the same, only the clock goes |
+| Discard in Settings | The row leaves with `glideNextLayout`'s delete fade; the count changes in place |
+| Reduced motion | No glide; the fades are instant |
+
 ### Code and math
 
 A fenced block that names its language (` ```swift `, `py`, `bash`, `json`…) is colored by `TextView`'s own

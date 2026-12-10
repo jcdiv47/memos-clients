@@ -1,10 +1,12 @@
 // The settings: the account, how the app looks, new memos' defaults, and leaving.
 
-import { appInfo, Text, View } from "nsh";
+import { appInfo, network, Text, View } from "nsh";
 import type { Visibility } from "../api/types";
 import { go, nav } from "../nav";
 import { AccessTokensContent } from "./AccessTokens";
 import { resetMemos } from "../store/memos";
+import { memoTitle } from "../lib/markdown";
+import { clearOutbox, discardChange, flush, isSyncing, lastSyncError, pendingCount, refusedChanges } from "../store/outbox";
 import { account, currentUser, eraseOnDevice, resolveUrl, serverLabel, signOut } from "../store/session";
 import {
   type Appearance,
@@ -15,7 +17,7 @@ import {
   setDefaultVisibility,
   setExpandLongMemos,
 } from "../store/settings";
-import { Avatar, Button, Card, confirm, ListRow, pointer, SectionHeader, Segmented, Select, Separator, Switch } from "../ui";
+import { Avatar, Button, Card, confirm, glideNextLayout, ListRow, pointer, SectionHeader, Segmented, Select, Separator, Spinner, Switch } from "../ui";
 import { visibilityIcon, visibilityLabel, visibilitySymbol } from "./visibility";
 
 function Group(props: { title?: string; children: import("nsh").JSX.Element; /** More room around a tall row (the account's avatar). */ roomy?: boolean; /** A line under the group, muted. */ footer?: string }) {
@@ -47,12 +49,18 @@ export function SettingsContent() {
 
   const leave = async () => {
     if (server()) {
+      const waiting = pendingCount();
       const ok = await confirm({
         title: "Sign out?",
-        description: "Memos stay on the server. Drafts on this device are kept.",
+        description:
+          waiting > 0
+            ? `${waiting === 1 ? "1 change hasn’t" : `${waiting} changes haven’t`} uploaded yet and will be lost. Memos on the server stay there.`
+            : "Memos stay on the server. Drafts on this device are kept.",
         action: "Sign out",
+        destructive: waiting > 0,
       });
       if (!ok) return;
+      await clearOutbox();
     }
     resetMemos();
     await signOut();
@@ -112,6 +120,10 @@ export function SettingsContent() {
       </If>
 
       <If when={server()}>
+        <SyncGroup />
+      </If>
+
+      <If when={server()}>
         <View class="gap-2">
           <SectionHeader title="Access tokens" class="px-4" />
           <AccessTokensContent />
@@ -129,6 +141,55 @@ export function SettingsContent() {
         </Group>
       </If>
     </View>
+  );
+}
+
+/** What waits for the server (the outbox): how many changes, the ones it refused with a way to drop each, and a way to
+ * send them now. */
+function SyncGroup() {
+  const footer = () =>
+    !network().online ? "Offline. Changes to your memos upload when you reconnect." : (lastSyncError() ?? undefined);
+  const row = pointer ? "-mx-2" : "-mx-3";
+  return (
+    <Group title="Sync" footer={footer()}>
+      <ListRow class={row} label="Waiting to upload" detail={String(pendingCount())} testID="sync-waiting" />
+      <Each of={refusedChanges()} key={(item) => item.change.id}>
+        {(item) => (
+          <>
+            {pointer ? <Separator quiet /> : <RowRule />}
+            <View class={`gap-1 ${pointer ? "py-1" : "py-2.5"}`} testID={`sync-refused-${item().change.memo}`}>
+              <Text class={`truncate text-foreground ${pointer ? "text-[13px]" : "text-[15px]"}`}>
+                {(item().memo && memoTitle(item().memo!.content, 60)) || "A memo"}
+              </Text>
+              <Text class={`text-destructive ${pointer ? "text-xs" : "text-[13px]"}`}>{item().change.failure ?? ""}</Text>
+              <View class="flex-row pt-1">
+                <Button
+                  label="Discard this change"
+                  variant="danger"
+                  size="sm"
+                  onPress={() => {
+                    glideNextLayout();
+                    void discardChange(item().change.id);
+                  }}
+                  testID={`sync-discard-${item().change.memo}`}
+                />
+              </View>
+            </View>
+          </>
+        )}
+      </Each>
+      {pointer ? <Separator quiet /> : <RowRule />}
+      <ListRow
+        class={row}
+        label="Sync now"
+        icon="refresh-cw"
+        accessory={isSyncing() ? <Spinner size={16} /> : undefined}
+        onPress={() => {
+          if (network().online && !isSyncing()) void flush();
+        }}
+        testID="sync-now"
+      />
+    </Group>
   );
 }
 
@@ -210,6 +271,10 @@ function PhoneSettings(props: { server: boolean; leave: () => void; erase: () =>
           <VisibilityPicker variant="ghost" rowLabel="Default visibility" />
         </If>
       </Group>
+
+      <If when={props.server}>
+        <SyncGroup />
+      </If>
 
       <If when={props.server}>
         <Group>

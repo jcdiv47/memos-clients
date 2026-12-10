@@ -98,7 +98,8 @@ export function fakeServer(options: FakeServerOptions = {}) {
   let generalVisibility: string | undefined = options.defaultVisibility;
 
   /** Switches a test flips while the app runs. */
-  const control = { failMore: false, failUpdates: false };
+  const control = { failMore: false, failUpdates: false, /** No request reaches the server: each fails as offline. */ offline: false,
+    /** Updates are refused for good (a rule of the server's). */ refuseUpdates: false };
   const views = [...(options.views ?? [])];
   const tokens = [...(options.tokens ?? [])];
   /** Files uploaded, attached or not. */
@@ -113,6 +114,7 @@ export function fakeServer(options: FakeServerOptions = {}) {
   const body = (req: Request) => (req.body ? (JSON.parse(req.body) as Record<string, any>) : {});
   const route = (method: string, handler: Route, auth = true): Record<string, Route> => ({
     [`POST ${PKG}.${method}`]: (req: Request) => {
+      if (control.offline) return { error: "The Internet connection appears to be offline." };
       calls.push(method);
       requests[method] = req.body ? JSON.parse(req.body) : {};
       if (auth && !authed(req)) return error("unauthenticated", "not signed in", 401);
@@ -203,10 +205,13 @@ export function fakeServer(options: FakeServerOptions = {}) {
       return memo ? json(memo) : error("not_found", "memo not found", 404);
     }),
     ...route("MemoService/CreateMemo", (req) => {
-      const input = body(req).memo ?? {};
-      const time = new Date(now + ++counter * 1000).toISOString();
+      const request = body(req);
+      const input = request.memo ?? {};
+      const time = input.createTime ?? new Date(now + ++counter * 1000).toISOString();
+      const name = request.memoId ? `memos/${request.memoId}` : `memos/new${counter}`;
+      if (memos.some((m) => m.name === name)) return error("already_exists", `memo with ID "${request.memoId}" already exists`, 409);
       const memo: FakeMemo = {
-        name: `memos/new${counter}`,
+        name,
         creator: "users/you",
         content: input.content,
         visibility: input.visibility ?? "PRIVATE",
@@ -247,6 +252,7 @@ export function fakeServer(options: FakeServerOptions = {}) {
     }),
     ...route("MemoService/UpdateMemo", (req) => {
       if (control.failUpdates) return { ...error("unavailable", "the database is unavailable", 503), delay: 300 };
+      if (control.refuseUpdates) return error("permission_denied", "edits are turned off on this server", 403);
       const b = body(req);
       const memo = memos.find((m) => m.name === b.memo?.name);
       if (!memo) return error("not_found", "memo not found", 404);

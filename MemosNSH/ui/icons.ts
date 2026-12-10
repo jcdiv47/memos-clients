@@ -19,6 +19,9 @@ import circleCheck from "../assets/icons/circle-check.svg";
 import info from "../assets/icons/info.svg";
 import wrench from "../assets/icons/wrench.svg";
 import circleUserRound from "../assets/icons/circle-user-round.svg";
+import clock from "../assets/icons/clock.svg";
+import gitFork from "../assets/icons/git-fork.svg";
+import triangleAlert from "../assets/icons/triangle-alert.svg";
 import cloudOff from "../assets/icons/cloud-off.svg";
 import copy from "../assets/icons/copy.svg";
 import ellipsis from "../assets/icons/ellipsis.svg";
@@ -96,7 +99,10 @@ export const icons = {
   "chevrons-up-down": chevronsUpDown,
   "circle-alert": circleAlert,
   "circle-user-round": circleUserRound,
+  clock,
   "cloud-off": cloudOff,
+  "git-fork": gitFork,
+  "triangle-alert": triangleAlert,
   "copy": copy,
   "ellipsis": ellipsis,
   "file-audio-2": fileAudio2,
