@@ -15,6 +15,7 @@ import {
   Empty,
   Field,
   IconButton,
+  LinkCard,
   ListRow,
   Menu,
   MenuItem,
@@ -149,6 +150,10 @@ export function GalleryContent() {
           <Avatar name="Mira Chen" />
           <Avatar name="Mira Chen" size="lg" />
         </View>
+        <Separator />
+        {/* A link preview: with no picture, the site's letter holds the tile. */}
+        <LinkCard title="Memos: an open-source, self-hosted note-taking app" host="github.com" onPress={() => {}} />
+        <LinkCard title="A page whose title runs long enough to need a second line, and then some more words besides" host="example.com" onPress={() => {}} />
       </Section>
 
       <Section title="Feedback">

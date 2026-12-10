@@ -89,3 +89,18 @@ export function memoTitle(content: string, max = 80): string {
   }
   return "";
 }
+
+const WEB_LINK = /https?:\/\/[^\s<>()[\]"'`]+/i;
+
+/** The first web address in a memo's words, outside code: a bare URL or a Markdown link's target, without the
+ * punctuation that ends a sentence after it. Null when there is none. */
+export function firstWebLink(content: string): string | null {
+  for (const { line } of proseLines(content)) {
+    const match = WEB_LINK.exec(line.replace(/`[^`]*`/g, ""));
+    if (!match) continue;
+    const url = match[0].replace(/[.,;:!?*_~]+$/, "");
+    // At least a host with a dot, or a name with a port (`localhost:5230`).
+    if (/^https?:\/\/[^/?#]*[.:][^/?#]/i.test(url)) return url;
+  }
+  return null;
+}

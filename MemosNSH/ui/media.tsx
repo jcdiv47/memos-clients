@@ -1,5 +1,5 @@
 // Files and pictures: `Thumbnail` (a picture in a memo, pressed to see it whole), `FileChip` (a file by name, kind and
-// size), `Lightbox` (one picture over everything). In the composer, thumbnails and chips show their upload and take a
+// size), `Lightbox` (one picture over everything), `LinkCard` (a web page's preview). In the composer, thumbnails and chips show their upload and take a
 // remove button.
 
 import { createMotion, effect, Image, type JSX, keymap, platform, signal, Text, untracked, View, WebView } from "nsh";
@@ -8,7 +8,7 @@ import { IconButton } from "./Button";
 import { Skeleton, Spinner } from "./feedback";
 import { Icon, type IconName } from "./Icon";
 import { liquidGlass } from "./glass";
-import { GlassBar } from "./surfaces";
+import { Card, GlassBar } from "./surfaces";
 import { duration, transition } from "./motion";
 import { pointer } from "./size";
 
@@ -333,5 +333,44 @@ export function DocumentViewer(props: {
         </If>
       </If>
     </BaseDialog>
+  );
+}
+
+/** A web page's preview: the site's picture on a tile (its first letter while the picture loads, or when there is
+ * none or it fails), the page's title in two lines at most, the site's host, and an arrow saying it leaves the app.
+ * The whole card is pressed. */
+export function LinkCard(props: {
+  title: string;
+  /** The site's host, shown under the title (`github.com`). */
+  host: string;
+  /** The page's picture, an absolute URL. */
+  image?: string;
+  onPress: () => void;
+  testID?: string;
+  class?: string;
+}) {
+  const failed = signal(false);
+  const letter = () => (props.host.replace(/^www\./, "").charAt(0) || "·").toUpperCase();
+  return (
+    <Card onPress={props.onPress} accessibilityLabel={`Link preview: ${props.title}, ${props.host}`} testID={props.testID} class={`flex-row items-center gap-3 ${pointer ? "p-3" : "p-3.5"} ${props.class ?? ""}`}>
+      <View class={`${pointer ? "size-10" : "size-11"} items-center justify-center overflow-hidden rounded-(--radius-inner) bg-well`} accessibilityElementsHidden>
+        <Text class="font-serif text-lg font-semibold text-muted-foreground">{letter()}</Text>
+        <If when={props.image && !failed()}>
+          <Image
+            src={props.image!}
+            class="absolute inset-0 size-full"
+            style={{ objectFit: "cover" }}
+            fadeDuration={duration.base}
+            onError={() => failed.set(true)}
+            accessibilityElementsHidden
+          />
+        </If>
+      </View>
+      <View class="flex-1 gap-0.5">
+        <Text class={`line-clamp-2 font-semibold text-foreground ${pointer ? "text-[13px] leading-snug" : "text-[15px] leading-snug"}`}>{props.title}</Text>
+        <Text class={`truncate text-muted-foreground ${pointer ? "text-xs" : "text-[13px]"}`}>{props.host}</Text>
+      </View>
+      <Icon name="arrow-up-right" size={pointer ? 15 : 17} tone="muted" />
+    </Card>
   );
 }

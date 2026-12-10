@@ -13,6 +13,7 @@ import {
   type MemoQuery,
   type MemoView,
   type AccessToken,
+  type LinkMetadata,
   type NewMemo,
   type Reaction,
   type Visibility,
@@ -91,6 +92,8 @@ export interface Backend {
   /** Renames a view, or changes its emoji. */
   updateView(view: MemoView): Promise<MemoView>;
   deleteView(name: string): Promise<void>;
+  /** What the server reads from a web page for its preview; null where nothing reads pages (the device). */
+  linkMetadata(url: string): Promise<LinkMetadata | null>;
   /** The user's personal access tokens, newest first. */
   listAccessTokens(): Promise<AccessToken[]>;
   /** Makes a token; the secret comes back this once. `expiresInDays` 0: it never expires. */
@@ -182,6 +185,10 @@ export class ServerBackend implements Backend {
 
   async deleteMemo(name: string): Promise<void> {
     await this.client.call("MemoService/DeleteMemo", { name });
+  }
+
+  async linkMetadata(url: string): Promise<LinkMetadata | null> {
+    return await this.client.call<LinkMetadata>("MemoService/GetLinkMetadata", { url });
   }
 
   async listComments(name: string): Promise<Memo[]> {
@@ -505,6 +512,11 @@ export class LocalBackend implements Backend {
   async deleteMemo(name: string): Promise<void> {
     await this.save((await this.all()).filter((m) => m.name !== name));
   }
+  async linkMetadata(): Promise<LinkMetadata | null> {
+    // Nothing on the device reads web pages.
+    return null;
+  }
+
 
   async listComments(): Promise<Memo[]> {
     return [];

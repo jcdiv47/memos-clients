@@ -38,6 +38,8 @@ a navigation stack with the system header and a Liquid Glass capture bar on iOS.
   change the server refuses stays with its reason until discarded in Settings; an edit of text changed elsewhere
   meanwhile is saved as its own memo, linked to the original. Reactions, comments, links and file uploads still need
   a connection.
+- Link previews: an open memo's first web link, as the server reads the page, in a card (the site's picture, the
+  title, the host) that opens it.
 - Fenced code colored by its language (light and dark palettes), and `$…$` / `$$…$$` formulas typeset.
 - Search's quick filters (Open tasks, This week, Files, Tasks, Links, Code, Pinned), alone or with words.
 - Memos with a tag marked "blur content" on the web stay hidden behind "Sensitive content" until shown; the composer
@@ -81,7 +83,7 @@ To try it against a local server, follow "Running Against a Local Memos Server" 
 ## Not yet
 
 Compared with the SwiftUI app: SSO sign-in, the Library's map of places, voice memos and
-transcription, camera / document scan / location in the composer, link previews,
+transcription, camera / document scan / location in the composer,
 localization, and what lives
 outside the app's TSX: widgets, the share extension and Control Center are app extensions, written in Swift and
 packaged through `ios.extensions`, sharing data with the app through an App Group; Spotlight, App Intents /

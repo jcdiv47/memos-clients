@@ -20,7 +20,7 @@ export {
   waveDelay,
 } from "./motion";
 export { haptics } from "./haptics";
-export { DocumentViewer, FileChip, fileIcon, fileSize, Lightbox, Thumbnail } from "./media";
+export { DocumentViewer, FileChip, fileIcon, fileSize, LinkCard, Lightbox, Thumbnail } from "./media";
 export { Segmented, type SegmentedOption } from "./Segmented";
 export { dimensions, pointer, type Size } from "./size";
 export { Avatar, Badge, Card, Chip, GlassBar, GlassPanel, ListRow, Pill, ReactionChip, ScopeButton, ScrollEdge, SectionHeader, Separator } from "./surfaces";

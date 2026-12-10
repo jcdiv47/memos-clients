@@ -65,6 +65,8 @@ export interface FakeServerOptions {
   defaultVisibility?: string;
   /** The user's saved views. */
   views?: { name: string; title: string; filter: string; icon?: { emoji?: string } }[];
+  /** The web pages the server can read for link previews, by address; any other address is refused. */
+  pages?: Record<string, { title?: string; description?: string; image?: string }>;
   /** The user's personal access tokens. */
   tokens?: { name: string; description?: string; createTime?: string; expireTime?: string; lastUseTime?: string }[];
 }
@@ -199,6 +201,12 @@ export function fakeServer(options: FakeServerOptions = {}) {
       const size = Number(b.pageSize || 30);
       const page = list.slice(start, start + size);
       return json({ memos: page.map(wire), nextPageToken: start + size < list.length ? String(start + size) : "" });
+    }),
+    ...route("MemoService/GetLinkMetadata", (req) => {
+      const url = String(body(req).url ?? "");
+      const page = options.pages?.[url];
+      if (!page) return error("invalid_argument", `failed to fetch link metadata: ${url}`, 400);
+      return json({ url, ...page });
     }),
     ...route("MemoService/GetMemo", (req) => {
       const memo = memos.find((m) => m.name === body(req).name);
