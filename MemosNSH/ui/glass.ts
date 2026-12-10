@@ -1,4 +1,4 @@
-// Liquid Glass: the material of what you do, floating over what you wrote (DESIGN.md, "Glass"). On iOS 26 and
+// Liquid Glass: the material of what you do, floating over what you wrote. On iOS 26 and
 // macOS 26 and later the system draws it; elsewhere a frosted fill stands in. The material brings its own edge, depth
 // and tint from what is behind it, so a glass surface takes no fill, border or shadow of its own where it is drawn.
 

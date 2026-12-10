@@ -1,4 +1,4 @@
-// The two families' control sizes (DESIGN.md, "Targets"): compact with a pointer, touch-sized on phones. One `size`
+// The two families' control sizes: compact with a pointer, touch-sized on phones. One `size`
 // sets a control's height, padding, text, icon and gap together.
 
 import { platform } from "nsh";
