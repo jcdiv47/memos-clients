@@ -44,6 +44,8 @@ jobs:
           CARGO_LOG=cargo::core::compiler::fingerprint=info \
             perl -e 'alarm shift; exec @ARGV' 150 cargo build -p nsh-app-memos-native-test 2>&1 \
             | grep -E 'dirty|stale|fingerprint error|Compiling' | head -80 || true
+
+      - name: Type check
         run: nsh check
 
       - name: Test
