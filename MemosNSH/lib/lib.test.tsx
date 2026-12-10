@@ -1,5 +1,6 @@
 // Pure tests of the Markdown conventions, the filters and the dates.
 import { expect, test } from "nsh/test";
+import { pkceChallenge, randomToken } from "./pkce";
 import { refreshCookie, normalizeServer, supportsVersion } from "../api/client";
 import { celFilter, compareMemos, matchesQuery } from "../store/backend";
 import { initialVisibility } from "../components/visibility";
@@ -136,4 +137,11 @@ test("firstWebLink finds the first web address outside code", () => {
   expect(firstWebLink("```\nhttps://fenced.example\n```\nnothing here")).toBe(null);
   expect(firstWebLink("ftp://files.example and https:// alone")).toBe(null);
   expect(firstWebLink("#tag only")).toBe(null);
+});
+
+test("PKCE: the S256 challenge of RFC 7636's example, and verifiers that are URL-safe and new each time", () => {
+  expect(pkceChallenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")).toBe("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
+  const a = randomToken(32);
+  expect(a).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  expect(randomToken(32)).not.toBe(a);
 });

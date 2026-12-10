@@ -1,8 +1,8 @@
-// Waiting, nothing to show, and things gone wrong: `Spinner`, `Skeleton`, `Empty`, `Banner`.
+// Waiting, nothing to show, things gone wrong and things arriving: `Spinner`, `Skeleton`, `Empty`, `Banner`, `Arrive`.
 
 import { createMotion, type JSX, reduceMotion, Text, View } from "nsh";
 import { Icon, type IconName, type IconTone } from "./Icon";
-import { duration } from "./motion";
+import { distance, duration } from "./motion";
 
 /** Work in progress whose length is unknown: a turning ring. It turns with reduced motion too, since it is progress,
  * not decoration. */
@@ -74,6 +74,20 @@ export function Banner(props: {
         </If>
       </View>
       {props.action}
+    </View>
+  );
+}
+
+/** Content that arrives once something answers (a link's preview, a server's ways to sign in): it fades in and rises
+ * half an item's distance over `base`, so what was there stays put and the new part reads as new. Still with reduced
+ * motion. */
+export function Arrive(props: { children: JSX.Element; class?: string }) {
+  const rise = reduceMotion()
+    ? undefined
+    : createMotion({ enter: { keyframes: { opacity: [0, 1], translateY: [distance.item / 2, 0] }, duration: duration.base, easing: [0.16, 1, 0.3, 1] } });
+  return (
+    <View class={props.class} style={rise?.style}>
+      {props.children}
     </View>
   );
 }

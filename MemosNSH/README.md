@@ -10,6 +10,11 @@ a navigation stack with the system header and a Liquid Glass capture bar on iOS.
 
 - Sign in with a password (refresh-cookie rotation) or a personal access token; Memos **26.x** (`memos.api`) and
   **0.31** (`memos.api.v1`, translated as the SwiftUI app's `ServerDialect.swift` does) are detected automatically.
+- Or sign in with a provider the server offers (SSO, OAuth 2 with PKCE): moving on from the address looks the server
+  up, shows "Continue with …" for each provider, and leaves out the password fields when the server has passwords
+  off. The provider's page opens in the browser and answers through `memos://auth/callback`, the SwiftUI app's
+  redirect URI, so one registration serves both. NSH 0.9 has no in-app sign-in sheet (`ASWebAuthenticationSession`),
+  so it is the browser rather than a sheet over the app; an answer still lands if the system ended the app meanwhile.
 - Or keep memos **on this device** only, with no server.
 - Timeline with pinned memos first, paging, pull to refresh (iOS), a cached first page for fast launches.
 - Markdown rendering with `#tag` chips that open the tag's timeline and task boxes that check off in place.
@@ -82,7 +87,7 @@ To try it against a local server, follow "Running Against a Local Memos Server" 
 
 ## Not yet
 
-Compared with the SwiftUI app: SSO sign-in, the Library's map of places, voice memos and
+Compared with the SwiftUI app: the Library's map of places, voice memos and
 transcription, camera / document scan / location in the composer,
 localization, and what lives
 outside the app's TSX: widgets, the share extension and Control Center are app extensions, written in Swift and

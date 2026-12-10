@@ -8,7 +8,9 @@ import {
   normalizeServer,
   type Session,
   signInWithPassword,
+  signInWithSso,
   signInWithToken,
+  type SsoCredentials,
   supportsVersion,
 } from "../api/client";
 import { ApiError, type User } from "../api/types";
@@ -112,7 +114,7 @@ async function readSaved(): Promise<void> {
 }
 
 /** How the user proves who they are. */
-export type Credential = { username: string; password: string } | { token: string };
+export type Credential = { username: string; password: string } | { token: string } | { sso: SsoCredentials };
 
 /** Signs in to the server at `address`. Rejects with an `ApiError` whose message the sign-in page shows. */
 export async function signIn(address: string, credential: Credential): Promise<void> {
@@ -128,7 +130,9 @@ export async function signIn(address: string, credential: Credential): Promise<v
   const session =
     "token" in credential
       ? await signInWithToken(server, detected.dialect, credential.token)
-      : await signInWithPassword(server, detected.dialect, credential.username, credential.password);
+      : "sso" in credential
+        ? await signInWithSso(server, detected.dialect, credential.sso)
+        : await signInWithPassword(server, detected.dialect, credential.username, credential.password);
   await Promise.all([Storage.setItem(SESSION_KEY, JSON.stringify(session)), Storage.setItem(MODE_KEY, "server")]);
   connect(session);
 }

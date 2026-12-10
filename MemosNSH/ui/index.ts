@@ -2,7 +2,7 @@
 export { Button, ButtonRow, IconButton, type ButtonVariant } from "./Button";
 export { Select, Switch, type SelectOption } from "./controls";
 export { confirm, Dialog, FormSheet, PageSheet } from "./Dialog";
-export { Banner, Empty, Skeleton, Spinner } from "./feedback";
+export { Arrive, Banner, Empty, Skeleton, Spinner } from "./feedback";
 export { Field, SearchField, TextArea } from "./Field";
 export { Icon, type IconName, type IconTone } from "./Icon";
 export { ContextMenu, Menu, MenuItem, MenuLabel, MenuSeparator, popupSurface, SystemMenu } from "./Menu";

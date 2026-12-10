@@ -1,9 +1,9 @@
 // The open memo's link preview: its first web link, as the server reads the page, in a card that opens it.
 
-import { createMotion, effect, network, openUrl, reduceMotion, untracked, View } from "nsh";
+import { effect, network, openUrl } from "nsh";
 import { firstWebLink } from "../lib/markdown";
 import { linkPreview, loadLinkPreview } from "../store/linkPreviews";
-import { duration, distance, LinkCard, toastError } from "../ui";
+import { Arrive, LinkCard, toastError } from "../ui";
 
 /** The host of `url`, without `www.` (`github.com`). */
 export function hostOf(url: string): string {
@@ -27,7 +27,7 @@ export function LinkPreview(props: { content: string }) {
   return (
     <If when={preview()}>
       {(found) => (
-        <Arrival>
+        <Arrive>
           <LinkCard
             title={found().title!.trim()}
             host={hostOf(found().url)}
@@ -37,16 +37,9 @@ export function LinkPreview(props: { content: string }) {
             }}
             testID="link-preview"
           />
-        </Arrival>
+        </Arrive>
       )}
     </If>
   );
 }
 
-/** Rises into place as it arrives: the words above it stay where they are. */
-function Arrival(props: { children: import("nsh").JSX.Element }) {
-  const rise = untracked(reduceMotion)
-    ? undefined
-    : createMotion({ enter: { keyframes: { opacity: [0, 1], translateY: [distance.item / 2, 0] }, duration: duration.base, easing: [0.16, 1, 0.3, 1] } });
-  return <View style={rise?.style}>{props.children}</View>;
-}
