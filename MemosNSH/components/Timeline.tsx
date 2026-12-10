@@ -168,9 +168,10 @@ export function Timeline(props: {
       {(memo, index) => (
         <View class={`w-full ${READABLE}`}>
           {/* Phones: the memos grouped by day as Notes groups a list, each group under its own heading; pinned ones
-              first under Pinned (search results, headed by their count, stay one list). Worked out from the data
-              alone, so a recycled cell shows its row's heading. */}
-          <If when={!pointer && props.headerKind !== "label" && startsGroup(index())}>
+              first, with no heading of their own: each card's Pinned badge already says so (search results, headed
+              by their count, stay one list). Worked out from the data alone, so a recycled cell shows its row's
+              heading. */}
+          <If when={!pointer && props.headerKind !== "label" && startsGroup(index()) && !memo().pinned}>
             <Text role="header" class={`px-1 pb-2 text-[15px] font-semibold text-foreground ${index() === 0 ? "" : "pt-3"}`}>
               {groupOf(memo())}
             </Text>
