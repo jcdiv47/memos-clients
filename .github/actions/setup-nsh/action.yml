@@ -27,25 +27,29 @@ runs:
       uses: dtolnay/rust-toolchain@stable
       with:
         targets: ${{ inputs.rust-targets }}
-    # nsh builds the app's crates, nsh's runtime and the test and dev hosts in
-    # a Cargo workspace it generates under MemosNSH/.nsh, so that is what to
-    # keep. The key changes with anything that changes what is built: the
-    # Rust toolchain, nsh.json (nshm and their features), nsh.lock, the app's
-    # crate and nsh itself. A change restores the closest older cache (the
-    # restore key is the same up to the hash), so only what changed builds
-    # again, and the job saves the result under the new key. Bump v1 to start
-    # over from nothing, should the target directories grow too big.
+    # Where the builds go: nsh builds its generated workspaces (MemosNSH/.nsh:
+    # nsh's runtime, the test runner, the hosts) with CARGO_TARGET_DIR set to
+    # MemosNSH/target, and `nsh check` runs `cargo check` in the app's crate,
+    # which builds into its own target. Keep both, the generated workspaces
+    # (their Cargo.lock) and Cargo's downloads. The key changes with anything
+    # that changes what is built: the Rust toolchain, nsh.json (nshm and their
+    # features), nsh.lock, the app's crate and nsh itself. A change restores
+    # the closest older cache (the restore key is the same up to the hash), so
+    # only what changed builds again, and the job saves the result under the
+    # new key. Bump the version (v2) to start over from nothing, should the
+    # target directories grow too big.
     - uses: actions/cache@v6
       with:
         path: |
           ~/.cargo/registry/index/
           ~/.cargo/registry/cache/
           ~/.cargo/git/db/
+          MemosNSH/target
+          MemosNSH/ext/*/target
           MemosNSH/.nsh
-          !MemosNSH/.nsh/out
-        key: nsh-v1-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ inputs.rust-targets }}-${{ steps.toolchain.outputs.cachekey }}-${{ hashFiles('MemosNSH/nsh.json', 'MemosNSH/nsh.lock', 'MemosNSH/ext/*/Cargo.toml', 'MemosNSH/ext/*/Cargo.lock') }}-${{ inputs.nsh-version }}
+        key: nsh-v2-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ inputs.rust-targets }}-${{ steps.toolchain.outputs.cachekey }}-${{ hashFiles('MemosNSH/nsh.json', 'MemosNSH/nsh.lock', 'MemosNSH/ext/*/Cargo.toml', 'MemosNSH/ext/*/Cargo.lock') }}-${{ inputs.nsh-version }}
         restore-keys: |
-          nsh-v1-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ inputs.rust-targets }}-${{ steps.toolchain.outputs.cachekey }}-
+          nsh-v2-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ inputs.rust-targets }}-${{ steps.toolchain.outputs.cachekey }}-
     # Incremental compilation only bloats a cache: CI builds each crate once.
     - shell: bash
       run: |
