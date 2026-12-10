@@ -5,7 +5,7 @@ import { celFilter, compareMemos, matchesQuery } from "../store/backend";
 import { initialVisibility } from "../components/visibility";
 import { markMatches } from "../components/MemoContent";
 import type { Memo } from "../api/types";
-import { extractTags, matchesTag, memoTitle, setTask, taskProgress } from "./markdown";
+import { extractTags, firstWebLink, matchesTag, memoTitle, setTask, taskProgress } from "./markdown";
 import { dayGroup, relativeTime, shortDayTime } from "./time";
 
 test("tags: words after #, not headings, not inside code", () => {
@@ -127,4 +127,13 @@ test("dates: a phone's timeline groups memos by day as Notes does", () => {
   expect(dayGroup(at(2025, 2, 3), now)).toBe("March 2025");
   expect(shortDayTime(new Date(2026, 11, 9, 14, 16).toISOString(), now)).toBe("Wed, Dec 9 at 14:16");
   expect(shortDayTime(new Date(2024, 2, 3, 14, 5).toISOString(), now)).toBe("Mar 3, 2024 at 14:05");
+});
+
+test("firstWebLink finds the first web address outside code", () => {
+  expect(firstWebLink("Read https://example.com/post. Then sleep.")).toBe("https://example.com/post");
+  expect(firstWebLink("See [the docs](https://usememos.com/docs) and https://later.example")).toBe("https://usememos.com/docs");
+  expect(firstWebLink("`https://in.code.example` then http://localhost:5230/x")).toBe("http://localhost:5230/x");
+  expect(firstWebLink("```\nhttps://fenced.example\n```\nnothing here")).toBe(null);
+  expect(firstWebLink("ftp://files.example and https:// alone")).toBe(null);
+  expect(firstWebLink("#tag only")).toBe(null);
 });

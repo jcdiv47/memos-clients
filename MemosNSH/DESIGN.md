@@ -416,6 +416,23 @@ its footer says when the device is offline. Signing out with changes waiting say
 | Discard in Settings | The row leaves with `glideNextLayout`'s delete fade; the count changes in place |
 | Reduced motion | No glide; the fades are instant |
 
+### Link preview (an open memo)
+
+The first web link in the memo's words (outside code) gets a card under its words and files, as the SwiftUI app's:
+the site's picture on a `well` tile at `radius-inner` (the site's first letter in serif while it loads or when it
+has none), the page's title in two lines at most, the site's host in `muted-foreground`, and `arrow-up-right`. The
+whole card is the `ui` `Card`'s press target and opens the page in the browser. The server fetches the page
+(`GetLinkMetadata`); a page with no title, an address the server won't fetch, the device offline or the on-device
+library show no card. Answers are kept for the session, by address. Screen readers hear "Link preview: <title>, <host>".
+
+| Change | Motion |
+| --- | --- |
+| The preview arrives | The card rises 8pt and fades in over `base` (240ms) on `enter`, below the words, which don't move |
+| The site's picture loads | It fades in over the letter over `base` (`Image`'s `fadeDuration`) |
+| Pressed | The `Card`'s press: scale 0.98 over `fast` on `settle` |
+| An edit changes the first link | The old card goes at once; the new one arrives as above |
+| Reduced motion | No rise or fade; the picture appears at once |
+
 ### Code and math
 
 A fenced block that names its language (` ```swift `, `py`, `bash`, `json`…) is colored by `TextView`'s own

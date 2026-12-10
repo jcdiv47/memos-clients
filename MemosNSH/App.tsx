@@ -14,6 +14,7 @@ import { LinkPickerHost } from "./components/MemoLinks";
 import { ViewEditorHost } from "./components/SavedViews";
 import { prefillFromCache, resetMemos } from "./store/memos";
 import { loadOutbox } from "./store/outbox";
+import { resetLinkPreviews } from "./store/linkPreviews";
 import { resetFiles } from "./store/files";
 import { loadSpaces, resetSpaces, selectSpace } from "./store/spaces";
 import { account, accountKey as currentAccountKey, isRestored, restore } from "./store/session";
@@ -120,6 +121,7 @@ effect(() => {
     resetProfile();
     resetScope();
     resetViews();
+    resetLinkPreviews();
     resetNavigation();
     if (a) {
       void prefillFromCache();

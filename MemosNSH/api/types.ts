@@ -181,6 +181,15 @@ export interface NewMemo {
   createTime?: string;
 }
 
+/** What the server read from a web page, for its preview (`GetLinkMetadata`). */
+export interface LinkMetadata {
+  url: string;
+  title?: string;
+  description?: string;
+  /** The page's picture (its `og:image`), an absolute URL. */
+  image?: string;
+}
+
 /** A file to upload: its name, media type and bytes. */
 export interface Upload {
   filename: string;

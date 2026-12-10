@@ -34,6 +34,7 @@ import {
 import { Composer } from "./Composer";
 import { visibilityIcon, visibilityLabel } from "./visibility";
 import { FadeIn, SyncNotice } from "./SyncStatus";
+import { LinkPreview } from "./LinkPreview";
 import { isWaiting } from "../store/outbox";
 import { isOwn, MemoContent } from "./MemoContent";
 import { type MemoCommand, memoCommands, MemoMenuItems } from "./memoCommands";
@@ -411,6 +412,8 @@ export function MemoDetail(props: { name: string; /** A phone's page docks the c
                     <If when={(m().attachments ?? []).length > 0}>
                       <Attachments attachments={m().attachments ?? []} />
                     </If>
+                    {/* The first web link's page, as the server reads it (the SwiftUI app's preview card). */}
+                    <LinkPreview content={m().content} />
                 </View>
               </ModeFade>
             }
