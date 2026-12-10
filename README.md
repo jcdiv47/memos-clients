@@ -16,7 +16,7 @@ The app lives in [`MemosNSH/`](MemosNSH/); its [README](MemosNSH/README.md) cove
 test it, and how the code is laid out, and [`DESIGN.md`](MemosNSH/DESIGN.md) holds its design decisions.
 
 The original native SwiftUI app for iOS and iPadOS (widgets, share extension, offline outbox, on-device photo
-search, and more) is kept on the [`swift-ios`](https://github.com/jcdiv47/memos-ios/tree/swift-ios) branch.
+search, and more) is kept on the [`swift-ios`](https://github.com/jcdiv47/memos-clients/tree/swift-ios) branch.
 
 ## Server Compatibility
 

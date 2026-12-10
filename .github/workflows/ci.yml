@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  NSH_VERSION: v0.9.0
+
+jobs:
+  check:
+    name: Check, test, build
+    runs-on: macos-latest
+    # A cold cache (a new nsh) builds the test host with the app's Rust crate from
+    # scratch, about 30 min; the cache is saved only when the job succeeds.
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: MemosNSH
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-nsh
+        with:
+          nsh-version: ${{ env.NSH_VERSION }}
+
+      - name: Type check
+        run: nsh check
+
+      - name: Test
+        run: nsh test
+
+      - name: Build
+        run: nsh build

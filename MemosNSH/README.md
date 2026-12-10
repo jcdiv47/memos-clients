@@ -4,7 +4,7 @@ A second client for self-hosted [Memos](https://github.com/usememos/memos), writ
 [Native Shell](https://nsh.dev) **0.8** and rendered with each platform's own views: two columns on macOS (sidebar
 and timeline, a memo sliding in over the timeline and going back with a two-finger swipe),
 a navigation stack with the system header and a Liquid Glass capture bar on iOS. It follows the SwiftUI app (now on the
-[`swift-ios`](https://github.com/jcdiv47/memos-ios/tree/swift-ios) branch) and shares its look (`theme.json` is the iOS app's asset colors) and its server support.
+[`swift-ios`](https://github.com/jcdiv47/memos-clients/tree/swift-ios) branch) and shares its look (`theme.json` is the iOS app's asset colors) and its server support.
 
 ## What it does
 
