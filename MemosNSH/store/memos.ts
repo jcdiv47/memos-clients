@@ -6,7 +6,7 @@
 // shows at once and is rolled back if the backend refuses it.
 
 import { batch, computed, signal, Storage, untracked } from "nsh";
-import { ApiError, type Attachment, type Memo, type MemoPatch, type MemoQuery, type Reaction, type Visibility } from "../api/types";
+import { ApiError, type Attachment, type Memo, type MemoLocation, type MemoPatch, type MemoQuery, type Reaction, type Visibility } from "../api/types";
 import { extractTags, setTask } from "../lib/markdown";
 import { type Backend, compareMemos, matchesQuery } from "./backend";
 import {
@@ -286,6 +286,7 @@ export async function createMemo(
   options: {
     space?: string;
     attachments?: Attachment[];
+    location?: MemoLocation;
     /** Runs right before the memo joins the timelines (to animate its arrival). */
     beforeInsert?: () => void;
   } = {},
@@ -301,6 +302,7 @@ export async function createMemo(
     visibility,
     space: options.space,
     attachments: files,
+    location: options.location,
     ...(server ? { id: newMemoId(), createTime: new Date().toISOString() } : {}),
   };
   let memo: Memo;
@@ -325,7 +327,7 @@ export async function createMemo(
 }
 
 /** A new memo the server can't take now: shown as written, and kept in the outbox for it. */
-function keepForLater(input: { content: string; visibility: Visibility; space?: string; attachments: Attachment[]; id?: string; createTime?: string }): Memo {
+function keepForLater(input: { content: string; visibility: Visibility; space?: string; attachments: Attachment[]; location?: MemoLocation; id?: string; createTime?: string }): Memo {
   const time = input.createTime ?? new Date().toISOString();
   const memo: Memo = {
     name: `memos/${input.id ?? newMemoId()}`,
@@ -340,6 +342,7 @@ function keepForLater(input: { content: string; visibility: Visibility; space?: 
     updateTime: time,
     displayTime: time,
     attachments: input.attachments,
+    ...(input.location ? { location: input.location } : {}),
   };
   queueCreate(memo);
   return memo;

@@ -167,6 +167,21 @@ Written before the code; each line is checked in the running app before the work
 | Signed in → timeline | Shell cross-fades (`fadeIn`, `slow`) |
 | Reduced motion | Everything instant; spinner rotates (it is progress, not decoration) |
 
+### Sign in with a provider (SSO)
+
+The server is looked up when the address field loses the focus (or on Return), as the SwiftUI app does. The
+provider's page opens in the browser; the system has no sign-in sheet for NSH 0.9, so its answer comes back as a
+`memos://auth/callback` link.
+
+| Change | Motion |
+| --- | --- |
+| The server offers providers: "Continue with …" buttons arrive | The form glides to make room (`glideNextLayout`); the buttons fade in and rise `distance.item / 2` over `base`, ease-enter |
+| The server has passwords off: username and password give way to a note | The form glides (`glideNextLayout`); the note fades in over `fast`. Sign in leaves with the fields |
+| Another address: the buttons or the note leave | The form glides; they leave at once (no exit motion: what replaces them is the subject) |
+| Back from the browser, signing in | That provider's button swaps its glyph for the spinner and reads "Signing in…" (the `ui` Button's loading); the others disable |
+| The provider's answer is refused or doesn't match | The error Banner, as above |
+| Reduced motion | No rise or fade; the glide is instant |
+
 ### Timeline (home, archive, tag, search results)
 
 | Change | Motion |
@@ -200,7 +215,16 @@ Written before the code; each line is checked in the running app before the work
 | File added (picked, pasted, dropped) | Its tile or chip appears at once, the picture fading in `base`; a spinner over it while it uploads |
 | File removed | Leaves at once (the × is the user's own act) |
 | Files dragged over (desktop) | The composer's edge and wash turn primary `instant` |
-| Reduced motion | Popups appear at once; swaps instant |
+| Take Photo (phone, where there is a camera) | The system's camera covers the composer (system motion); the photo joins the files as a picked one does, fading in `base` |
+| Current Location: finding it | The form glides open (`glideNextLayout`) for a place chip with a spinner and "Finding where you are…" |
+| Current Location: found | The chip's spinner swaps for the pin and its name, the form gliding to the new width; on a failure the chip leaves (glide) and a toast says why |
+| Place removed | The chip leaves at once, the form gliding closed (the × is the user's own act) |
+| Reduced motion | Popups appear at once; swaps instant; glides instant |
+
+A memo's place shows under its files: a small pin and its name in the metadata's tone, on the card when it has a
+name and on the open memo always ("Location" when it has none), as the SwiftUI app's `MemoCard` and
+`MemoDetailView` do. It appears and leaves with the memo, with no motion of its own. NSH has no reverse geocoder, so
+a place added here is named by its coordinates (the SwiftUI app's fallback); places named elsewhere keep their names.
 
 ### An open memo (desktop: a page over the timeline; phone: its page)
 
@@ -528,6 +552,8 @@ screens captured with `nsh test --target macos` and `--target ios` in light and 
 | Screen | macOS | iOS simulator |
 | --- | --- | --- |
 | Sign in (password, segmented control, errors) | ✓ light / dark | ✓ light / dark |
+| Sign in with a provider (local Memos 26.11 and a fake OAuth provider: the button arrives on blur, the browser opens with PKCE, passwords off; the return is headless only, since `memos://` goes to another installed app on this simulator) | — | ✓ light / dark |
+| Composer: Current Location (the system's prompt with the app's reason, refused → toast inside the sheet, found → place chip, saved to local Memos 26.11), the place on the card and the open memo; Take Photo absent on the simulator, which has no camera | — | ✓ light / dark |
 | Timeline (cards, tags, tasks, readable column) | ✓ | ✓ (large title, glass capture bar) |
 | Memo opened over the timeline (zoom from the card, comments) | ✓ | ✓ (page) |
 | Trackpad swipe back (held mid-way, pulled back, past the line), with AppKit phases posted through the HID event tap | ✓ | — |

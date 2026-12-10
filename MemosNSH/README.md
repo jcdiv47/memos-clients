@@ -10,6 +10,11 @@ a navigation stack with the system header and a Liquid Glass capture bar on iOS.
 
 - Sign in with a password (refresh-cookie rotation) or a personal access token; Memos **26.x** (`memos.api`) and
   **0.31** (`memos.api.v1`, translated as the SwiftUI app's `ServerDialect.swift` does) are detected automatically.
+- Or sign in with a provider the server offers (SSO, OAuth 2 with PKCE): moving on from the address looks the server
+  up, shows "Continue with …" for each provider, and leaves out the password fields when the server has passwords
+  off. The provider's page opens in the browser and answers through `memos://auth/callback`, the SwiftUI app's
+  redirect URI, so one registration serves both. NSH 0.9 has no in-app sign-in sheet (`ASWebAuthenticationSession`),
+  so it is the browser rather than a sheet over the app; an answer still lands if the system ended the app meanwhile.
 - Or keep memos **on this device** only, with no server.
 - Timeline with pinned memos first, paging, pull to refresh (iOS), a cached first page for fast launches.
 - Markdown rendering with `#tag` chips that open the tag's timeline and task boxes that check off in place.
@@ -17,6 +22,10 @@ a navigation stack with the system header and a Liquid Glass capture bar on iOS.
   pages and audio in a viewer (Office documents too on iOS); on the Mac anything else opens with its own app, and any
   file saves to Downloads. Attach with the paperclip (Photos or Files on iPhone), by pasting a picture, or by dropping
   files on the Mac's composer; files upload at once and can be removed before saving, or from a memo being edited.
+- On iPhone the paperclip also takes a photo with the camera and adds where you are (nsh-extra's `camera` and
+  `location`), each only where the device has it. A memo's place shows under it, on the card and on its page, and is
+  removable in the composer. NSH has no reverse geocoder, so a place added here is named by its coordinates (places
+  named elsewhere keep their names).
 - Liquid Glass on iOS 26 and macOS 26: the Mac's floating sidebar and toolbars, the iPhone's system header buttons
   and menus, the capture, compose, comment and search bars (see DESIGN.md, "Glass").
 - Compose (inline with ⌘↩ on macOS, a sheet on iOS with checklist and tag buttons) with visibility, persisted drafts; edit, pin, archive / restore
@@ -82,9 +91,8 @@ To try it against a local server, follow "Running Against a Local Memos Server" 
 
 ## Not yet
 
-Compared with the SwiftUI app: SSO sign-in, the Library's map of places, voice memos and
-transcription, camera / document scan / location in the composer,
-localization, and what lives
+Compared with the SwiftUI app: the Library's map of places, voice memos and transcription, document scan in the
+composer (NSH has no document camera), naming a place found here (no reverse geocoder), localization, and what lives
 outside the app's TSX: widgets, the share extension and Control Center are app extensions, written in Swift and
 packaged through `ios.extensions`, sharing data with the app through an App Group; Spotlight, App Intents /
 Shortcuts and Home Screen quick actions have no NSH API and would need native code in `ext/memos-native`.

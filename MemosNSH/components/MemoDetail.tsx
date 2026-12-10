@@ -23,6 +23,7 @@ import {
   Icon,
   IconButton,
   Menu,
+  PlaceLabel,
   pointer,
   SectionHeader,
   Separator,
@@ -411,6 +412,9 @@ export function MemoDetail(props: { name: string; /** A phone's page docks the c
                     <MemoContent memo={m().name} content={m().content} selectable readOnly={!isOwn(m())} reading />
                     <If when={(m().attachments ?? []).length > 0}>
                       <Attachments attachments={m().attachments ?? []} />
+                    </If>
+                    <If when={m().location}>
+                      {(where) => <PlaceLabel name={where().placeholder || "Location"} testID="memo-place" />}
                     </If>
                     {/* The first web link's page, as the server reads it (the SwiftUI app's preview card). */}
                     <LinkPreview content={m().content} />

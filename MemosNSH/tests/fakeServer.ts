@@ -21,6 +21,7 @@ interface FakeMemo {
   attachments?: FakeAttachment[];
   reactions?: { name: string; creator: string; reactionType: string }[];
   relations?: { memo: { name: string }; relatedMemo: { name: string }; type: string }[];
+  location?: { placeholder?: string; latitude?: number; longitude?: number };
 }
 
 interface FakeNotification {
@@ -67,6 +68,11 @@ export interface FakeServerOptions {
   views?: { name: string; title: string; filter: string; icon?: { emoji?: string } }[];
   /** The web pages the server can read for link previews, by address; any other address is refused. */
   pages?: Record<string, { title?: string; description?: string; image?: string }>;
+  /** The identity providers the server offers for signing in (OAuth 2); an answer's code `code-ok` signs in as
+   * `you`. */
+  identityProviders?: { name: string; title: string; authUrl?: string; clientId?: string; scopes?: string[] }[];
+  /** The server has passwords turned off (GENERAL setting). */
+  disallowPasswordAuth?: boolean;
   /** The user's personal access tokens. */
   tokens?: { name: string; description?: string; createTime?: string; expireTime?: string; lastUseTime?: string }[];
 }
@@ -137,7 +143,16 @@ export function fakeServer(options: FakeServerOptions = {}) {
     ...route(
       "AuthService/SignIn",
       (req) => {
-        const credentials = body(req).passwordCredentials ?? {};
+        const sso = body(req).ssoCredentials;
+        if (sso) {
+          const known = (options.identityProviders ?? []).some((p) => p.name === sso.identityProvider);
+          if (!known || sso.code !== "code-ok" || !sso.codeVerifier || sso.redirectUri !== "memos://auth/callback") {
+            return error("invalid_argument", "failed to exchange token", 400);
+          }
+        } else if (options.disallowPasswordAuth) {
+          return error("permission_denied", "password signin is not allowed", 403);
+        }
+        const credentials = sso ? { username: "you", password } : (body(req).passwordCredentials ?? {});
         if (credentials.username !== "you" || credentials.password !== password) {
           return error("unauthenticated", "invalid credentials", 401);
         }
@@ -230,6 +245,7 @@ export function fakeServer(options: FakeServerOptions = {}) {
         createTime: time,
         updateTime: time,
         attachments: (input.attachments ?? []).map((a: { name: string }) => attachments.find((f) => f.name === a.name)!).filter(Boolean),
+        ...(input.location ? { location: input.location } : {}),
       };
       memos.push(memo);
       return json(memo);
@@ -314,7 +330,27 @@ export function fakeServer(options: FakeServerOptions = {}) {
       for (const m of memos) m.reactions = (m.reactions ?? []).filter((r) => r.name !== name);
       return json({});
     }),
-    ...route("InstanceService/GetInstanceSetting", () => json({ name: "instance/settings/MEMO_RELATED", memoRelatedSetting: { reactions: ["👍", "🎉", "🌱"] } })),
+    ...route(
+      "InstanceService/GetInstanceSetting",
+      (req) =>
+        body(req).name === "instance/settings/GENERAL"
+          ? json({ name: "instance/settings/GENERAL", generalSetting: { disallowPasswordAuth: !!options.disallowPasswordAuth } })
+          : json({ name: "instance/settings/MEMO_RELATED", memoRelatedSetting: { reactions: ["👍", "🎉", "🌱"] } }),
+      false,
+    ),
+    ...route(
+      "IdentityProviderService/ListIdentityProviders",
+      () =>
+        json({
+          identityProviders: (options.identityProviders ?? []).map((p) => ({
+            name: p.name,
+            type: "OAUTH2",
+            title: p.title,
+            config: { oauth2Config: { clientId: p.clientId ?? "client-1", authUrl: p.authUrl ?? "https://idp.example/authorize", scopes: p.scopes ?? ["openid", "profile"] } },
+          })),
+        }),
+      false,
+    ),
     ...route("MemoService/SetMemoRelations", (req) => {
       const b = body(req);
       const memo = memos.find((m) => m.name === b.name);

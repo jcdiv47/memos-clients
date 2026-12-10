@@ -378,24 +378,17 @@ function parseExpiry(value: unknown): number | null {
   return Number.isNaN(time) ? Date.now() + 10 * 60_000 : time;
 }
 
-/** Signs in with a username and password. */
-export async function signInWithPassword(
+/** Sends `AuthService/SignIn` with `credentials` and reads the session it starts; `refused` words the error for
+ * credentials the server turned down. */
+async function signInWith(
   server: string,
   dialect: Dialect,
-  username: string,
-  password: string,
+  credentials: Record<string, unknown>,
+  refused: (error: ApiError) => ApiError,
 ): Promise<Session> {
   const method = "AuthService/SignIn";
-  const response = await post(`${server}/${PACKAGES[dialect]}.${method}`, {
-    passwordCredentials: { username, password },
-  }, {});
-  if (!response.ok) {
-    const error = await connectError(response);
-    if (error.code === "unauthenticated" || error.code === "invalid_argument" || error.code === "not_found") {
-      throw new ApiError(error.code, "The username or password is incorrect.", error.status);
-    }
-    throw error;
-  }
+  const response = await post(`${server}/${PACKAGES[dialect]}.${method}`, credentials, {});
+  if (!response.ok) throw refused(await connectError(response));
   const raw = await parseJson(response);
   const json = dialect === "v1" ? fromV1Response(method, raw) : raw;
   const user = json.user as User | undefined;
@@ -408,6 +401,81 @@ export async function signInWithPassword(
     accessTokenExpiry: parseExpiry(json.accessTokenExpireTime),
     refreshToken: refreshCookie(response.headers),
   };
+}
+
+/** Signs in with a username and password. */
+export function signInWithPassword(server: string, dialect: Dialect, username: string, password: string): Promise<Session> {
+  return signInWith(server, dialect, { passwordCredentials: { username, password } }, (error) =>
+    error.code === "unauthenticated" || error.code === "invalid_argument" || error.code === "not_found"
+      ? new ApiError(error.code, "The username or password is incorrect.", error.status)
+      : error,
+  );
+}
+
+/** What an identity provider sent back, to trade for a session (an OAuth 2 authorization code, with PKCE). */
+export interface SsoCredentials {
+  /** The provider's resource name (`identity-providers/github`). */
+  identityProvider: string;
+  code: string;
+  redirectUri: string;
+  codeVerifier: string;
+}
+
+/** Signs in with an identity provider's authorization code. A first sign-in creates the account unless the server
+ * doesn't let people register. */
+export function signInWithSso(server: string, dialect: Dialect, sso: SsoCredentials): Promise<Session> {
+  // 0.31 names the provider `idpName`.
+  const { identityProvider, ...rest } = sso;
+  const credentials = dialect === "v1" ? { ...rest, idpName: identityProvider } : sso;
+  return signInWith(server, dialect, { ssoCredentials: credentials }, (error) =>
+    error.code === "unauthenticated" || error.code === "invalid_argument"
+      ? new ApiError(error.code, `The server didn’t accept the sign-in. ${error.message}`.trim(), error.status)
+      : error,
+  );
+}
+
+/** An identity provider a server offers for signing in (OAuth 2). */
+export interface IdentityProvider {
+  name: string;
+  title: string;
+  config?: { oauth2Config?: { clientId?: string; authUrl?: string; scopes?: string[] } };
+}
+
+/** What sign-in needs to know about a server before the user signs in. */
+export interface ServerInfo {
+  server: string;
+  dialect: Dialect;
+  profile: InstanceProfile;
+  /** The providers it offers, OAuth 2 only. */
+  providers: IdentityProvider[];
+  /** Whether it takes a password: it allows them, or it offers no other way in. */
+  allowsPassword: boolean;
+}
+
+/** Asks the server at `server` (normalized) what sign-in needs: its API, its providers and whether it takes
+ * passwords. Null when no Memos server answers there; rejects with an `ApiError` of code `network` when it can't be
+ * reached. What the public settings don't say is read as the usual: passwords, no providers. */
+export async function lookUpServer(server: string): Promise<ServerInfo | null> {
+  const detected = await detectDialect(server);
+  if (!detected) return null;
+  const { dialect, profile } = detected;
+  const ask = async (method: string, body: Record<string, unknown>): Promise<Record<string, unknown>> => {
+    try {
+      const response = await post(`${server}/${PACKAGES[dialect]}.${method}`, body, {});
+      return response.ok ? await parseJson(response) : {};
+    } catch {
+      return {};
+    }
+  };
+  const [listed, general] = await Promise.all([
+    ask("IdentityProviderService/ListIdentityProviders", {}),
+    ask("InstanceService/GetInstanceSetting", { name: "instance/settings/GENERAL" }),
+  ]);
+  const providers = ((listed.identityProviders ?? []) as IdentityProvider[]).filter(
+    (p) => p?.name && p.config?.oauth2Config?.authUrl,
+  );
+  const setting = (general.generalSetting ?? {}) as { disallowPasswordAuth?: boolean };
+  return { server, dialect, profile, providers, allowsPassword: !setting.disallowPasswordAuth || providers.length === 0 };
 }
 
 /** Signs in with a personal access token, which stands in for the access token until it expires or is revoked. */

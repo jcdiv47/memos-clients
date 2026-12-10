@@ -67,7 +67,9 @@
         "NSAllowsLocalNetworking": true
       },
       "NSLocalNetworkUsageDescription": "Memos connects to the Memos server on your network.",
-      "ITSAppUsesNonExemptEncryption": false
+      "ITSAppUsesNonExemptEncryption": false,
+      "NSCameraUsageDescription": "Memos takes a photo to attach to the memo you’re writing.",
+      "NSLocationWhenInUseUsageDescription": "Memos adds where you are to a memo when you ask it to."
     }
   },
   "macos": {
@@ -82,7 +84,9 @@
         "NSAllowsArbitraryLoads": true,
         "NSAllowsLocalNetworking": true
       },
-      "LSApplicationCategoryType": "public.app-category.productivity"
+      "LSApplicationCategoryType": "public.app-category.productivity",
+      "NSLocationWhenInUseUsageDescription": "Memos adds where you are to a memo when you ask it to.",
+      "NSLocationUsageDescription": "Memos adds where you are to a memo when you ask it to."
     }
   },
   "capabilities": {
@@ -127,7 +131,9 @@
     "nsh-extra": {
       "version": "^0.9.0",
       "features": [
-        "share"
+        "share",
+        "camera",
+        "location"
       ]
     }
   },

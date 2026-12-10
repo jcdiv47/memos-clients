@@ -1,11 +1,14 @@
-// The first screen: connect to a Memos server (password or access token), or keep memos on this device.
+// The first screen: connect to a Memos server (password, access token, or a provider the server offers), or keep
+// memos on this device.
 
 import { createMotion, type InputRef, Image, safeArea, Scroll, signal, Text, View } from "nsh";
 import appIcon from "../assets/icon.png";
+import { normalizeServer } from "../api/client";
 import { ApiError } from "../api/types";
 import { describe } from "../store/memos";
 import { signIn, useOnDevice } from "../store/session";
-import { Banner, Button, duration, Field, glideNextLayout, haptics, pointer, Segmented, Separator } from "../ui";
+import { clearSsoFailure, lookUp, serverInfo, ssoFailure, ssoWorking, startSso } from "../store/sso";
+import { Arrive, Banner, Button, duration, Field, glideNextLayout, haptics, pointer, Segmented, Separator } from "../ui";
 
 type Method = "password" | "token";
 
@@ -23,9 +26,25 @@ export function SignIn() {
   let tokenField: InputRef | undefined;
   let serverField: InputRef | undefined;
 
+  // What the server at the typed address said, while the address still names it.
+  const info = () => {
+    const found = serverInfo();
+    return found && found.server === normalizeServer(server()) ? found : null;
+  };
+  const providers = () => info()?.providers ?? [];
+  // Until the server answers, assume it takes a password, as most do.
+  const allowsPassword = () => info()?.allowsPassword ?? true;
+  const askingPassword = () => method() === "password" && allowsPassword();
+  // Look the server up as the user moves on, so the form shows its ways in before they get there.
+  const lookUpServer = () => {
+    void lookUp(server()).then((found) => {
+      if (found) glideNextLayout();
+    });
+  };
+
   const serverError = () => (tried() && !server().trim() ? "Enter the server’s address, like memos.example.com." : null);
-  const usernameError = () => (tried() && method() === "password" && !username().trim() ? "Enter your username." : null);
-  const passwordError = () => (tried() && method() === "password" && !password() ? "Enter your password." : null);
+  const usernameError = () => (tried() && askingPassword() && !username().trim() ? "Enter your username." : null);
+  const passwordError = () => (tried() && askingPassword() && !password() ? "Enter your password." : null);
   const tokenError = () => (tried() && method() === "token" && !token().trim() ? "Paste an access token from Settings → My Account." : null);
 
   const submit = async () => {
@@ -33,6 +52,7 @@ export function SignIn() {
     if (working()) return;
     tried.set(true);
     failure.set(null);
+    clearSsoFailure();
     // The first field to fix takes the focus.
     const invalid = serverError() ? serverField : usernameError() ? usernameField : passwordError() ? passwordField : tokenError() ? tokenField : undefined;
     if (serverError() || usernameError() || passwordError() || tokenError()) {
@@ -41,6 +61,12 @@ export function SignIn() {
     }
     working.set(true);
     try {
+      // One press looks the server up and signs in, unless it turns out to want something other than a password.
+      const found = method() === "password" ? await lookUp(server()) : null;
+      if (found && !found.allowsPassword) {
+        glideNextLayout();
+        return;
+      }
       await signIn(
         server(),
         method() === "password" ? { username: username().trim(), password: password() } : { token: token() },
@@ -89,6 +115,7 @@ export function SignIn() {
             glideNextLayout();
             method.set(value);
             failure.set(null);
+            clearSsoFailure();
           }}
           options={[
             { value: "password", label: "Password" },
@@ -109,7 +136,11 @@ export function SignIn() {
             autoCapitalize="none"
             returnKeyType="next"
             ref={(input) => (serverField = input)}
-            onSubmit={() => (method() === "password" ? usernameField : tokenField)?.focus()}
+            onBlur={lookUpServer}
+            onSubmit={() => {
+              lookUpServer();
+              (method() === "password" ? usernameField : tokenField)?.focus();
+            }}
             testID="server"
           />
           <If
@@ -130,6 +161,18 @@ export function SignIn() {
               />
             }
           >
+            <If
+              when={allowsPassword()}
+              else={
+                <Arrive>
+                  <Text class="text-sm text-muted-foreground" testID="passwords-off">
+                    {providers().length === 1
+                      ? `This server has passwords turned off. Continue with ${providers()[0].title}, or use an access token.`
+                      : "This server has passwords turned off. Continue with a provider below, or use an access token."}
+                  </Text>
+                </Arrive>
+              }
+            >
             <Field
               label="Username"
               value={username()}
@@ -154,27 +197,54 @@ export function SignIn() {
               onSubmit={() => void submit()}
               testID="password"
             />
+            </If>
           </If>
         </View>
 
-        <If when={failure()}>
-          <Banner title="Couldn’t sign in" description={failure() ?? undefined} />
+        <If when={failure() ?? ssoFailure()}>
+          <Banner title="Couldn’t sign in" description={failure() ?? ssoFailure() ?? undefined} />
         </If>
 
-        <Button
-          label={working() ? "Signing in…" : "Sign in"}
-          variant="primary"
-          size="md"
-          loading={working()}
-          onPress={() => void submit()}
-          testID="sign-in"
-        />
+        <If when={method() === "token" || allowsPassword()}>
+          <Button
+            label={working() ? "Signing in…" : "Sign in"}
+            variant="primary"
+            size="md"
+            loading={working()}
+            disabled={ssoWorking() !== null}
+            onPress={() => void submit()}
+            testID="sign-in"
+          />
+        </If>
 
         <View class="flex-row items-center gap-3">
           <Separator class="flex-1" />
           <Text class="text-xs text-faint">or</Text>
           <Separator class="flex-1" />
         </View>
+
+        {/* Only where the server offers them, so most people never see an empty promise. */}
+        <If when={providers().length > 0}>
+          <Arrive class="gap-2">
+            <Each of={providers()} key={(provider) => provider.name}>
+              {(provider) => (
+                <Button
+                  label={ssoWorking() === provider().name ? "Signing in…" : `Continue with ${provider().title}`}
+                  variant="secondary"
+                  size="md"
+                  icon="key-round"
+                  loading={ssoWorking() === provider().name}
+                  disabled={working() || (ssoWorking() !== null && ssoWorking() !== provider().name)}
+                  onPress={() => {
+                    failure.set(null);
+                    void startSso(provider());
+                  }}
+                  testID={`sso-${provider().name}`}
+                />
+              )}
+            </Each>
+          </Arrive>
+        </If>
 
         <View class="gap-1.5">
           <Button label="Use on this device" variant="secondary" size="md" icon={pointer ? "monitor" : "smartphone"} onPress={() => void useOnDevice()} testID="on-device" />

@@ -29,7 +29,7 @@ export interface Memo {
   reactions?: Reaction[];
   relations?: MemoRelation[];
   property?: MemoProperty;
-  location?: { placeholder?: string; latitude?: number; longitude?: number };
+  location?: MemoLocation;
   /** `spaces/{id}` on servers with Spaces. */
   space?: string;
 }
@@ -164,8 +164,15 @@ export interface MemoPage {
   nextPageToken: string;
 }
 
+/** Where a memo was written: a name for it (or its coordinates) and the coordinates. */
+export interface MemoLocation {
+  placeholder?: string;
+  latitude?: number;
+  longitude?: number;
+}
+
 /** What an edit of a memo changes. */
-export type MemoPatch = Partial<Pick<Memo, "content" | "visibility" | "pinned" | "state" | "space">>;
+export type MemoPatch = Partial<Pick<Memo, "content" | "visibility" | "pinned" | "state" | "space" | "location">>;
 
 /** The fields a new memo starts with. */
 export interface NewMemo {
@@ -175,6 +182,8 @@ export interface NewMemo {
   space?: string;
   /** Files uploaded for it (`Backend.uploadAttachment`). */
   attachments?: Attachment[];
+  /** Where it was written. */
+  location?: MemoLocation;
   /** The id the app chose (`memos/{id}`), so sending it again finds the memo the first send made. */
   id?: string;
   /** When it was written, for a memo sent after it was written (from the outbox). */

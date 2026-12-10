@@ -19,6 +19,7 @@ import { resetFiles } from "./store/files";
 import { loadSpaces, resetSpaces, selectSpace } from "./store/spaces";
 import { account, accountKey as currentAccountKey, isRestored, restore } from "./store/session";
 import { loadSettings } from "./store/settings";
+import { finishSso, isSsoCallback } from "./store/sso";
 import { DesktopShell } from "./shell/DesktopShell";
 import { MobileShell } from "./shell/MobileShell";
 import { duration, Toaster } from "./ui";
@@ -139,6 +140,8 @@ effect(() => {
   });
 });
 UrlScheme.on("open", ({ url }) => {
+  // A provider's answer to signing in, not a place to go.
+  if (isSsoCallback(url)) return void finishSso(url);
   if (untracked(account)) openLink(url);
   else pendingLink = url;
 });

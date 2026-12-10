@@ -2,7 +2,7 @@
 export { Button, ButtonRow, IconButton, type ButtonVariant } from "./Button";
 export { Select, Switch, type SelectOption } from "./controls";
 export { confirm, Dialog, FormSheet, PageSheet } from "./Dialog";
-export { Banner, Empty, Skeleton, Spinner } from "./feedback";
+export { Arrive, Banner, Empty, Skeleton, Spinner } from "./feedback";
 export { Field, SearchField, TextArea } from "./Field";
 export { Icon, type IconName, type IconTone } from "./Icon";
 export { ContextMenu, Menu, MenuItem, MenuLabel, MenuSeparator, popupSurface, SystemMenu } from "./Menu";
@@ -20,7 +20,7 @@ export {
   waveDelay,
 } from "./motion";
 export { haptics } from "./haptics";
-export { DocumentViewer, FileChip, fileIcon, fileSize, LinkCard, Lightbox, Thumbnail } from "./media";
+export { DocumentViewer, FileChip, PlaceChip, PlaceLabel, fileIcon, fileSize, LinkCard, Lightbox, Thumbnail } from "./media";
 export { Segmented, type SegmentedOption } from "./Segmented";
 export { dimensions, pointer, type Size } from "./size";
 export { Avatar, Badge, Card, Chip, GlassBar, GlassPanel, ListRow, Pill, ReactionChip, ScopeButton, ScrollEdge, SectionHeader, Separator } from "./surfaces";

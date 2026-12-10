@@ -142,6 +142,43 @@ export function FileChip(props: {
   );
 }
 
+/** A place in the composer: a pin and its name, with a spinner while the device finds it and a remove button, in a
+ * file chip's well so it sits among the files. */
+export function PlaceChip(props: { name: string; busy?: boolean; onRemove?: () => void; testID?: string }) {
+  return (
+    <View
+      class="max-w-full flex-row items-center gap-2 rounded-(--radius-inner) bg-well px-3 py-2"
+      accessibilityLabel={props.busy ? "Finding where you are" : `Location, ${props.name}`}
+      testID={props.testID}
+    >
+      <If when={props.busy} else={<Icon name="map-pin" tone="muted" />}>
+        <Spinner label="Finding where you are" />
+      </If>
+      <Text class="shrink truncate text-sm text-foreground">{props.name}</Text>
+      <If when={props.onRemove}>
+        <BaseButton
+          onPress={() => props.onRemove?.()}
+          accessibilityLabel="Remove the location"
+          hitSlop={pointer ? 4 : 10}
+          class={`-mr-1 size-5 items-center justify-center rounded-full hover:bg-hover active:bg-pressed ${transition.wash} focus-visible:outline-2 focus-visible:outline-ring`}
+        >
+          <Icon name="x" size={12} tone="muted" />
+        </BaseButton>
+      </If>
+    </View>
+  );
+}
+
+/** Where a memo was written, under it: a small pin and the place, in the metadata's tone. */
+export function PlaceLabel(props: { name: string; testID?: string }) {
+  return (
+    <View class="flex-row items-center gap-1.5 self-start" accessibilityLabel={`Location, ${props.name}`} testID={props.testID}>
+      <Icon name="map-pin" size={pointer ? 12 : 14} tone="muted" />
+      <Text class={`shrink truncate text-muted-foreground ${pointer ? "text-xs" : "text-sm"}`}>{props.name}</Text>
+    </View>
+  );
+}
+
 /** A file kind's icon. */
 export function fileIcon(type: string): IconName {
   if (type.startsWith("image/")) return "file-image";

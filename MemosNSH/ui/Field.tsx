@@ -25,6 +25,8 @@ export function Field(props: {
   disabled?: boolean;
   autoFocus?: boolean;
   onSubmit?: () => void;
+  /** The field lost the focus: the user moved on from it. */
+  onBlur?: () => void;
   ref?: (input: InputRef) => void;
   testID?: string;
   class?: string;
@@ -39,6 +41,7 @@ export function Field(props: {
         value={props.value}
         onChange={({ value }) => props.onChange(value)}
         onSubmit={() => props.onSubmit?.()}
+        onBlur={() => props.onBlur?.()}
         placeholder={props.placeholder}
         masked={props.masked}
         keyboardType={props.keyboardType}
