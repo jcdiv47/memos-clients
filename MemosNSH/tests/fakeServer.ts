@@ -276,7 +276,9 @@ export function fakeServer(options: FakeServerOptions = {}) {
       return json({});
     }),
     ...route("MemoService/UpdateMemo", (req) => {
-      if (control.failUpdates) return { ...error("unavailable", "the database is unavailable", 503), delay: 300 };
+      // Slow enough that a test's second change goes out before the first is refused, even on a busy CI runner
+      // (300 ms was not: the first refusal landed before the second press).
+      if (control.failUpdates) return { ...error("unavailable", "the database is unavailable", 503), delay: 2000 };
       if (control.refuseUpdates) return error("permission_denied", "edits are turned off on this server", 403);
       const b = body(req);
       const memo = memos.find((m) => m.name === b.memo?.name);
