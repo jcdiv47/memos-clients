@@ -13,7 +13,7 @@
 ---
 
 The app lives in [`MemosNSH/`](MemosNSH/); its [README](MemosNSH/README.md) covers what it does, how to run and
-test it, and how the code is laid out, and [`DESIGN.md`](MemosNSH/DESIGN.md) holds its design decisions.
+test it, and how the code is laid out.
 
 The original native SwiftUI app for iOS and iPadOS (widgets, share extension, offline outbox, on-device photo
 search, and more) is kept on the [`swift-ios`](https://github.com/jcdiv47/memos-clients/tree/swift-ios) branch.
@@ -46,5 +46,5 @@ To test against Memos `0.31.0`, build the `v0.31.0` tag on another port (e.g. `5
 | --- | --- |
 | [`MemosNSH/`](MemosNSH/) | The Native Shell app for macOS and iOS |
 | [`proto/`](proto/) | Vendored upstream `proto/api/*.proto` (at [`UPSTREAM_COMMIT`](proto/UPSTREAM_COMMIT)), as an API reference |
-| [`design/`](design/) | The original design proposal and design system specification ([`DESIGN_SYSTEM.md`](design/DESIGN_SYSTEM.md)) |
+| [`design/`](design/) | The original design proposals |
 | [`scripts/`](scripts/) | Dev-server seeder ([`seed_dev_server.py`](scripts/seed_dev_server.py)) |

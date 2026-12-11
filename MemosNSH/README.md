@@ -1,7 +1,7 @@
 # Memos for macOS and iOS (Native Shell)
 
 A second client for self-hosted [Memos](https://github.com/usememos/memos), written once in TSX on
-[Native Shell](https://nsh.dev) **0.8** and rendered with each platform's own views: two columns on macOS (sidebar
+[Native Shell](https://nsh.dev) **0.9** and rendered with each platform's own views: two columns on macOS (sidebar
 and timeline, a memo sliding in over the timeline and going back with a two-finger swipe),
 a navigation stack with the system header and a Liquid Glass capture bar on iOS. It follows the SwiftUI app (now on the
 [`swift-ios`](https://github.com/jcdiv47/memos-clients/tree/swift-ios) branch) and shares its look (`theme.json` is the iOS app's asset colors) and its server support.
@@ -27,7 +27,7 @@ a navigation stack with the system header and a Liquid Glass capture bar on iOS.
   removable in the composer. NSH has no reverse geocoder, so a place added here is named by its coordinates (places
   named elsewhere keep their names).
 - Liquid Glass on iOS 26 and macOS 26: the Mac's floating sidebar and toolbars, the iPhone's system header buttons
-  and menus, the capture, compose, comment and search bars (see DESIGN.md, "Glass").
+  and menus, the capture, compose, comment and search bars.
 - Compose (inline with ⌘↩ on macOS, a sheet on iOS with checklist and tag buttons) with visibility, persisted drafts; edit, pin, archive / restore
   (with Undo), copy, delete (confirmed), comments.
 - Spaces (Memos 26.x): All Spaces or one Space, chosen in the sidebar (macOS) or the ⋯ menu (iOS) and kept per
@@ -87,7 +87,6 @@ To try it against a local server, follow "Running Against a Local Memos Server" 
 | `components/` | Memo card, content, detail, composer, timeline, tags, settings |
 | `shell/` | `DesktopShell` (sidebar · timeline) and `MobileShell` (stack) |
 | `pages/` | Sign in, the component gallery |
-| `DESIGN.md` | Targets, tokens, motion inventories, what was verified where |
 
 ## Not yet
 

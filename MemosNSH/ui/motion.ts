@@ -1,4 +1,4 @@
-// The app's motion tokens (DESIGN.md, "Motion tokens"): every transition, motion and layout animation takes its
+// The app's motion tokens: every transition, motion and layout animation takes its
 // duration, curve, distance and scale from here.
 //
 // The curves (nsh.json's `tailwind.ease`, as `ease-<name>` classes):

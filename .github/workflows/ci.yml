@@ -17,6 +17,19 @@ env:
   NSH_VERSION: v0.9.0
 
 jobs:
+  conventions:
+    name: Conventions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      # Each rule must first prove it fails on a known-bad change, then the tree must pass it.
+      - run: bun scripts/check-conventions.ts --self-test
+      - run: bun scripts/check-conventions.ts
+
   check:
     name: Check, test, build
     runs-on: macos-latest
