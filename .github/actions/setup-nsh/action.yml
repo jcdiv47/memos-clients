@@ -23,14 +23,38 @@ runs:
       uses: oven-sh/setup-bun@v2
       with:
         bun-version: ${{ inputs.bun-version }}
-    - uses: dtolnay/rust-toolchain@stable
+    - id: toolchain
+      uses: dtolnay/rust-toolchain@stable
       with:
         targets: ${{ inputs.rust-targets }}
-    - uses: Swatinem/rust-cache@v2
+    # Where the builds go: nsh builds its generated workspaces (MemosNSH/.nsh:
+    # nsh's runtime, the test runner, the hosts) with CARGO_TARGET_DIR set to
+    # MemosNSH/target, and `nsh check` runs `cargo check` in the app's crate,
+    # which builds into its own target. Keep both, the generated workspaces
+    # (their Cargo.lock) and Cargo's downloads. The key changes with anything
+    # that changes what is built: the Rust toolchain, nsh.json (nshm and their
+    # features), nsh.lock, the app's crate and nsh itself. A change restores
+    # the closest older cache (the restore key is the same up to the hash), so
+    # only what changed builds again, and the job saves the result under the
+    # new key. Bump the version (v2) to start over from nothing, should the
+    # target directories grow too big.
+    - uses: actions/cache@v6
       with:
-        workspaces: MemosNSH/ext/memos-native
-        cache-directories: MemosNSH/.nsh
-        key: ${{ inputs.rust-targets }}
+        path: |
+          ~/.cargo/registry/index/
+          ~/.cargo/registry/cache/
+          ~/.cargo/git/db/
+          MemosNSH/target
+          MemosNSH/ext/*/target
+          MemosNSH/.nsh
+        key: nsh-v2-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ inputs.rust-targets }}-${{ steps.toolchain.outputs.cachekey }}-${{ hashFiles('MemosNSH/nsh.json', 'MemosNSH/nsh.lock', 'MemosNSH/ext/*/Cargo.toml', 'MemosNSH/ext/*/Cargo.lock') }}-${{ inputs.nsh-version }}
+        restore-keys: |
+          nsh-v2-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ inputs.rust-targets }}-${{ steps.toolchain.outputs.cachekey }}-
+    # Incremental compilation only bloats a cache: CI builds each crate once.
+    - shell: bash
+      run: |
+        echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
+        echo "CARGO_TERM_COLOR=always" >> "$GITHUB_ENV"
     - name: Install nsh
       shell: bash
       env:
