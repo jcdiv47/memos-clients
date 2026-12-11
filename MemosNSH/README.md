@@ -30,6 +30,8 @@ a navigation stack with the system header and a Liquid Glass capture bar on iOS.
   and menus, the capture, compose, comment and search bars.
 - Compose (inline with ⌘↩ on macOS, a sheet on iOS with checklist and tag buttons) with visibility, persisted drafts; edit, pin, archive / restore
   (with Undo), copy, delete (confirmed), comments.
+- On iPhone a card swipes as Mail's rows do: right for Pin (Restore in the archive), left for Archive and Delete, and a
+  long swipe runs the action at the edge.
 - Spaces (Memos 26.x): All Spaces or one Space, chosen in the sidebar (macOS) or the ⋯ menu (iOS) and kept per
   account; a Space shows its members' memos too, and new memos go into it, never more open than the default.
 - Reactions: each emoji with its count on cards; on an open memo each toggles the user's own, and the smile adds one

@@ -26,6 +26,7 @@ export { dimensions, pointer, type Size } from "./size";
 export { Avatar, Badge, Card, Chip, GlassBar, GlassPanel, ListRow, Pill, ReactionChip, ScopeButton, ScrollEdge, SectionHeader, Separator } from "./surfaces";
 export { glass, glassFill, liquidGlass } from "./glass";
 export { createSwipeBack, type SwipeBack } from "./swipeBack";
+export { SwipeRow, type SwipeAction, type SwipeSide } from "./SwipeRow";
 export { toast, toastError, Toaster } from "./Toast";
 export { hint } from "./Tooltip";
 export { Heatmap, HeatmapLegend, type HeatmapDay } from "./Heatmap";

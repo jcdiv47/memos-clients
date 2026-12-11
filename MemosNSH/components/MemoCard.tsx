@@ -1,6 +1,6 @@
 // A memo in a timeline: when and who can see it, what was written, and its commands.
 
-import { createMotion, effect, reduceMotion, Text, untracked, View } from "nsh";
+import { createMotion, effect, reduceMotion, signal, Text, untracked, View } from "nsh";
 import type { Memo } from "../api/types";
 import { memoTitle, taskProgress } from "../lib/markdown";
 import { now } from "../store/clock";
@@ -9,11 +9,11 @@ import { openMemo } from "../nav";
 import { account, currentUser } from "../store/session";
 import { selectedSpace, spaceByName, spaceLabel } from "../store/spaces";
 import { expandLongMemos } from "../store/settings";
-import { Avatar, Badge, Button, Card, ContextMenu, duration, hint, Icon, IconButton, Menu, PlaceLabel, pointer, SystemMenu } from "../ui";
+import { Avatar, Badge, Button, Card, ContextMenu, duration, hint, Icon, IconButton, Menu, PlaceLabel, pointer, SwipeRow, SystemMenu, type SwipeAction, type SwipeSide } from "../ui";
 import { Attachments } from "./Attachments";
 import { visibilityIcon, visibilityLabel } from "./visibility";
 import { isOwn, MemoContent } from "./MemoContent";
-import { MemoMenuItems, runCommand, systemMenuItems } from "./memoCommands";
+import { type MemoCommand, memoCommands, MemoMenuItems, runCommand, systemMenuItems } from "./memoCommands";
 import { ReactionSummary } from "./Reactions";
 import { isHidden, reveal } from "../store/profile";
 import { isWaiting } from "../store/outbox";
@@ -24,6 +24,31 @@ import { SyncNotice, WaitingGlyph } from "./SyncStatus";
 function memoLabel(memo: Memo): string {
   const title = (isHidden(memo) ? "Sensitive content" : memoTitle(memo.content, 80)) || (memo.attachments?.length ? `${memo.attachments.length} files` : "Empty memo");
   return `${title}, ${relativeTime(memo.displayTime ?? memo.createTime, now())}${memo.pinned ? ", pinned" : ""}`;
+}
+
+/** The one card swiped open on a phone: a swipe on another card, a scroll of the timeline or a press closes it. */
+const swiped = signal<{ memo: string; side: SwipeSide } | null>(null);
+let scrolledTo = 0;
+
+/** The timeline scrolled to `y`: an open card closes once it has moved a little. */
+export function closeSwipeOnScroll(y: number) {
+  if (untracked(swiped) && Math.abs(y - scrolledTo) > 8) swiped.set(null);
+  if (!untracked(swiped)) scrolledTo = y;
+}
+
+/** A card's swipe actions, from its commands: a swipe right pins (or, in the archive, restores) it; a swipe left
+ * shows Archive, which a long swipe runs, and Delete. Someone else's memo has none. */
+function swipeActions(memo: Memo): { leading: SwipeAction[]; trailing: SwipeAction[] } {
+  const commands = memoCommands(memo);
+  const action = (id: MemoCommand["id"], tone: SwipeAction["tone"], removes = false): SwipeAction[] => {
+    const c = commands.find((c) => c.id === id);
+    // The swipe's buttons are too narrow for Delete's "…"; its confirmation still asks.
+    return c ? [{ id: c.id, label: c.label.replace(/…$/, ""), icon: c.icon, tone, removes, run: c.run, testID: `swipe-${c.id}` }] : [];
+  };
+  return {
+    leading: [...action("pin", "primary"), ...action("restore", "primary", true)],
+    trailing: [...action("archive", "neutral", true), ...action("delete", "destructive")],
+  };
 }
 
 /** Memos longer than this fold in the timeline, behind "Show more". */
@@ -191,7 +216,9 @@ export function MemoCard(props: { memo: Memo; enterDelay?: number; class?: strin
   // Long by its length or by its lines (a checklist of short items runs as tall as a page).
   const long = () =>
     !expandLongMemos() && (props.memo.content.length > LONG_MEMO || props.memo.content.split("\n").length > LONG_MEMO_LINES);
-  const open = () => openMemo(props.memo.name);
+  // With a card swiped open, a press closes it rather than opening a memo (Mail's way).
+  const open = () => (untracked(swiped) ? swiped.set(null) : openMemo(props.memo.name));
+  const swipe = () => swipeActions(props.memo);
   // Only the wave's rows get a motion: a card that never moves costs no animated values.
   const rise =
     props.enterDelay === undefined
@@ -200,97 +227,110 @@ export function MemoCard(props: { memo: Memo; enterDelay?: number; class?: strin
           enter: { keyframes: { opacity: [0, 1], translateY: [8, 0], scale: [0.985, 1] }, duration: 280, easing: "easeOut" },
           delay: props.enterDelay,
         });
-  return (
-    <View class={props.class} style={rise?.style}>
-      <ContextMenu
-        // Phones: the system's menu, the card lifting over the blurred timeline.
-        items={pointer ? undefined : systemMenuItems(props.memo)}
-        onSelect={(id) => runCommand(props.memo, id)}
-        trigger={
-          <Card
-            onPress={open}
-            accessibilityLabel={memoLabel(props.memo)}
-            testID={`memo-card-${props.memo.name}`}
-            class={`gap-2.5 px-4 ${pointer ? "pt-3 pb-3.5" : "py-3.5"}`}
-          >
-            <View class="flex-row items-center justify-between gap-2">
-              <MemoMeta memo={props.memo} />
-              <If
-                when={pointer}
-                else={
-                  <SystemMenu
-                    items={systemMenuItems(props.memo)}
-                    onSelect={(id) => runCommand(props.memo, id)}
-                    label="Memo actions"
+  const card = (
+    <ContextMenu
+      // Phones: the system's menu, the card lifting over the blurred timeline.
+      items={pointer ? undefined : systemMenuItems(props.memo)}
+      onSelect={(id) => runCommand(props.memo, id)}
+      trigger={
+        <Card
+          onPress={open}
+          accessibilityLabel={memoLabel(props.memo)}
+          testID={`memo-card-${props.memo.name}`}
+          class={`gap-2.5 px-4 ${pointer ? "pt-3 pb-3.5" : "py-3.5"}`}
+        >
+          <View class="flex-row items-center justify-between gap-2">
+            <MemoMeta memo={props.memo} />
+            <If
+              when={pointer}
+              else={
+                <SystemMenu
+                  items={systemMenuItems(props.memo)}
+                  onSelect={(id) => runCommand(props.memo, id)}
+                  label="Memo actions"
+                  icon="ellipsis"
+                  testID={`memo-menu-${props.memo.name}`}
+                  // Its 44-point target pulled into the meta line, so the line keeps its own height; quiet, as the
+                  // line it sits on (a held finger opens the same menu).
+                  class="-my-3 -mr-2.5"
+                  tone="faint"
+                />
+              }
+            >
+              <Menu
+                trigger={<IconButton
                     icon="ellipsis"
+                    label="Memo actions"
+                    size="sm"
+                    shape="round"
+                    hasPopup
+                    tooltip={false}
                     testID={`memo-menu-${props.memo.name}`}
-                    // Its 44-point target pulled into the meta line, so the line keeps its own height; quiet, as the
-                    // line it sits on (a held finger opens the same menu).
-                    class="-my-3 -mr-2.5"
-                    tone="faint"
-                  />
-                }
+                    // Out of sight at rest so the writing leads (Things, Mail): it shows with the pointer over the card,
+                    // or the keyboard on it.
+                    // A 28-point circle, a step past `sm`'s 24. Pulled into the line (-my-1.5) so it does not make the
+                    // 16-point line taller, and out to the right (-mr-2.5) so it sits 7 points from both the card's top
+                    // and right edges: centered on the corner's diagonal, it follows the card's rounded corner.
+                    class="size-7 -my-1.5 -mr-2.5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity duration-120 motion-reduce:transition-none"
+                  />}
               >
-                <Menu
-                  trigger={<IconButton
-                      icon="ellipsis"
-                      label="Memo actions"
-                      size="sm"
-                      shape="round"
-                      hasPopup
-                      tooltip={false}
-                      testID={`memo-menu-${props.memo.name}`}
-                      // Out of sight at rest so the writing leads (Things, Mail): it shows with the pointer over the card,
-                      // or the keyboard on it.
-                      // A 28-point circle, a step past `sm`'s 24. Pulled into the line (-my-1.5) so it does not make the
-                      // 16-point line taller, and out to the right (-mr-2.5) so it sits 7 points from both the card's top
-                      // and right edges: centered on the corner's diagonal, it follows the card's rounded corner.
-                      class="size-7 -my-1.5 -mr-2.5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity duration-120 motion-reduce:transition-none"
-                    />}
-                >
-                  <MemoMenuItems memo={props.memo} />
-                </Menu>
+                <MemoMenuItems memo={props.memo} />
+              </Menu>
+            </If>
+          </View>
+          <If when={isHidden(props.memo)}>
+            {/* A tag the user marked sensitive (the web's "blur content"): its words wait behind a press. */}
+            <SensitiveCover onReveal={() => reveal(props.memo.name)} />
+          </If>
+          <If when={!isHidden(props.memo) && props.memo.content.trim()}>
+            <View class={long() ? "max-h-72 overflow-hidden" : ""}>
+              <MemoContent memo={props.memo.name} content={props.memo.content} readOnly={!isOwn(props.memo)} />
+              <If when={long()}>
+                {/* The text fades into the card where it folds, rather than stopping mid-line. */}
+                <View
+                  accessibilityElementsHidden
+                  style={{ pointerEvents: "none" }}
+                  class="absolute right-0 bottom-0 left-0 h-16 bg-linear-to-t from-card from-20% via-card/80 to-card/0"
+                />
               </If>
             </View>
-            <If when={isHidden(props.memo)}>
-              {/* A tag the user marked sensitive (the web's "blur content"): its words wait behind a press. */}
-              <SensitiveCover onReveal={() => reveal(props.memo.name)} />
-            </If>
-            <If when={!isHidden(props.memo) && props.memo.content.trim()}>
-              <View class={long() ? "max-h-72 overflow-hidden" : ""}>
-                <MemoContent memo={props.memo.name} content={props.memo.content} readOnly={!isOwn(props.memo)} />
-                <If when={long()}>
-                  {/* The text fades into the card where it folds, rather than stopping mid-line. */}
-                  <View
-                    accessibilityElementsHidden
-                    style={{ pointerEvents: "none" }}
-                    class="absolute right-0 bottom-0 left-0 h-16 bg-linear-to-t from-card from-20% via-card/80 to-card/0"
-                  />
-                </If>
-              </View>
-            </If>
-            <If when={!isHidden(props.memo) && (props.memo.attachments ?? []).length > 0}>
-              <Attachments attachments={props.memo.attachments ?? []} />
-            </If>
-            {/* Where it was written, when it has a name (the SwiftUI app's card). */}
-            <If when={isHidden(props.memo) ? undefined : props.memo.location?.placeholder}>
-              {(name) => <PlaceLabel name={name()} testID={`memo-place-${props.memo.name}`} />}
-            </If>
-            <SyncNotice memo={props.memo} />
-            <If when={(props.memo.reactions ?? []).length > 0}>
-              <ReactionSummary memo={props.memo} />
-            </If>
-            <If when={long() && !isHidden(props.memo)}>
-              <View class="flex-row items-center gap-1 pt-0.5">
-                <Text class="text-sm font-medium text-primary">Show more</Text>
-                <Icon name="chevron-down" size={14} tone="primary" />
-              </View>
-            </If>
-          </Card>
-        }
-      >
-        <MemoMenuItems memo={props.memo} shortcuts={pointer} />
-      </ContextMenu>
+          </If>
+          <If when={!isHidden(props.memo) && (props.memo.attachments ?? []).length > 0}>
+            <Attachments attachments={props.memo.attachments ?? []} />
+          </If>
+          {/* Where it was written, when it has a name (the SwiftUI app's card). */}
+          <If when={isHidden(props.memo) ? undefined : props.memo.location?.placeholder}>
+            {(name) => <PlaceLabel name={name()} testID={`memo-place-${props.memo.name}`} />}
+          </If>
+          <SyncNotice memo={props.memo} />
+          <If when={(props.memo.reactions ?? []).length > 0}>
+            <ReactionSummary memo={props.memo} />
+          </If>
+          <If when={long() && !isHidden(props.memo)}>
+            <View class="flex-row items-center gap-1 pt-0.5">
+              <Text class="text-sm font-medium text-primary">Show more</Text>
+              <Icon name="chevron-down" size={14} tone="primary" />
+            </View>
+          </If>
+        </Card>
+      }
+    >
+      <MemoMenuItems memo={props.memo} shortcuts={pointer} />
+    </ContextMenu>
+  );
+  return (
+    <View class={props.class} style={rise?.style}>
+      {pointer ? card : (
+        <SwipeRow
+          leading={swipe().leading}
+          trailing={swipe().trailing}
+          open={swiped()?.memo === props.memo.name ? swiped()!.side : null}
+          onOpenChange={(side) => swiped.set(side ? { memo: props.memo.name, side } : null)}
+          rowKey={props.memo.name}
+        >
+          {card}
+        </SwipeRow>
+      )}
     </View>
   );
 }

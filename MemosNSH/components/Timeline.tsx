@@ -8,7 +8,7 @@ import { dayGroup } from "../lib/time";
 import { now } from "../store/clock";
 import type { Feed } from "../store/memos";
 import { Banner, Button, Empty, type IconName, pointer, Skeleton, Spinner, waveDelay } from "../ui";
-import { MemoCard } from "./MemoCard";
+import { closeSwipeOnScroll, MemoCard } from "./MemoCard";
 
 /** The widest a column of memos runs before lines get hard to read (the iOS app's `readableWidth`, 680pt). */
 export const READABLE = "max-w-170 self-center";
@@ -153,8 +153,10 @@ export function Timeline(props: {
       keyboardDismissMode="on-drag"
       onLayout={({ bounds }) => height.set(bounds.size.height)}
       onScroll={
-        props.onScrolledChange || props.onScrollOffset || props.onScroll
+        // Phones always listen: a scroll closes a card swiped open.
+        !pointer || props.onScrolledChange || props.onScrollOffset || props.onScroll
           ? (e) => {
+              if (!pointer) closeSwipeOnScroll(e.offset.y);
               props.onScrolledChange?.(e.offset.y > 1);
               props.onScrollOffset?.(e.offset.y);
               props.onScroll?.(e);
