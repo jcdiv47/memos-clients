@@ -46,8 +46,8 @@ test("phone: a reaction on the open memo is joined and taken back", async () => 
   expect(server.calls).toContain("MemoService/DeleteMemoReaction");
 });
 
-test("mac: the smile offers the instance's emoji, and adds one", async () => {
-  const server = fakeServer({ memos: SEED });
+test("mac: the smile offers the instance's emoji (before Memos 26.11.1), and adds one", async () => {
+  const server = fakeServer({ memos: SEED, version: "26.11.0" });
   const app = await open("./App.tsx", { ...desktop, network: server.routes, storage: server.signedInStorage() });
   await app.press("id:memo-card-memos/seed1");
   await app.press("id:reaction-add");
@@ -57,6 +57,17 @@ test("mac: the smile offers the instance's emoji, and adds one", async () => {
   await app.press("id:react-🎉");
   await app.waitFor("label:🎉 1, yours");
   await app.waitUntil(() => (server.memos.find((m) => m.name === "memos/seed1")!.reactions ?? []).length === 1);
+});
+
+test("mac: from Memos 26.11.1, which names no emoji, the smile offers the app's own", async () => {
+  const server = fakeServer({ memos: SEED });
+  const app = await open("./App.tsx", { ...desktop, network: server.routes, storage: server.signedInStorage() });
+  await app.press("id:memo-card-memos/seed1");
+  await app.press("id:reaction-add");
+  await app.waitFor("id:react-😂");
+  expect(app.shows("id:react-🌱")).toBe(true);
+  // The removed setting is never asked for.
+  expect(server.requests["InstanceService/GetInstanceSetting"]?.name).not.toBe("instance/settings/MEMO_RELATED");
 });
 
 test("phone: a card shows its memo's reactions", async () => {

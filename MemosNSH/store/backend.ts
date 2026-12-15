@@ -141,6 +141,19 @@ export class ServerBackend implements Backend {
 
   constructor(private readonly client: MemosClient) {}
 
+  /** `filter` narrowed to memos that aren't comments, on servers whose lists include comments (Memos 26.11.2). */
+  private async topLevel(filter: string): Promise<string> {
+    if (!(await this.client.features()).commentsAsMemos) return filter;
+    // First, so a saved view's filter stays last, as the server keeps it.
+    return filter ? `parent == null && ${filter}` : "parent == null";
+  }
+
+  /** The `filter` field of a request counting only memos that aren't comments, where the server needs one. */
+  private async topLevelFilter(): Promise<{ filter?: string }> {
+    const filter = await this.topLevel("");
+    return filter ? { filter } : {};
+  }
+
   async listMemos(query: MemoQuery, pageToken: string, signal?: AbortSignal): Promise<MemoPage> {
     const response = await this.client.call<{ memos?: Memo[]; nextPageToken?: string }>(
       "MemoService/ListMemos",
@@ -149,7 +162,7 @@ export class ServerBackend implements Backend {
         pageToken,
         state: query.state,
         orderBy: "pinned desc, create_time desc",
-        filter: celFilter(query, this.client.user.name),
+        filter: await this.topLevel(celFilter(query, this.client.user.name)),
       },
       signal,
     );
@@ -193,27 +206,39 @@ export class ServerBackend implements Backend {
   }
 
   async listComments(name: string): Promise<Memo[]> {
-    const response = await this.client.call<{ comments?: Memo[] }>("MemoService/ListMemoComments", {
-      parent: name,
-      pageSize: 200,
-      orderBy: "create_time asc",
-    });
-    return (response.comments ?? []).map(normalizeMemo).sort((a, b) => memoTime(a).localeCompare(memoTime(b)));
+    // Memos 26.11.2 made a comment a memo with a `parent`, listed as memos are; earlier servers list them on their own.
+    const asMemos = (await this.client.features()).commentsAsMemos;
+    const comments = asMemos
+      ? (
+          await this.client.call<{ memos?: Memo[] }>("MemoService/ListMemos", {
+            pageSize: 200,
+            state: "NORMAL",
+            filter: `parent == ${celString(name)}`,
+          })
+        ).memos
+      : (
+          await this.client.call<{ comments?: Memo[] }>("MemoService/ListMemoComments", {
+            parent: name,
+            pageSize: 200,
+            orderBy: "create_time asc",
+          })
+        ).comments;
+    return (comments ?? []).map(normalizeMemo).sort((a, b) => memoTime(a).localeCompare(memoTime(b)));
   }
 
   async createComment(parent: Pick<Memo, "name" | "visibility" | "space">, content: string): Promise<Memo> {
-    return normalizeMemo(
-      await this.client.call<Memo>("MemoService/CreateMemoComment", {
-        parent: parent.name,
-        comment: { content, visibility: parent.visibility, state: "NORMAL", ...(parent.space ? { space: parent.space } : {}) },
-      }),
-    );
+    const comment = { content, visibility: parent.visibility, state: "NORMAL", ...(parent.space ? { space: parent.space } : {}) };
+    const created = (await this.client.features()).commentsAsMemos
+      ? await this.client.call<Memo>("MemoService/CreateMemo", { memo: { ...comment, parent: parent.name } })
+      : await this.client.call<Memo>("MemoService/CreateMemoComment", { parent: parent.name, comment });
+    return normalizeMemo(created);
   }
 
   async tagCounts(space?: string): Promise<Record<string, number>> {
+    const filter = await this.topLevel(space ? `space == ${celString(space)}` : "");
     const stats = await this.client.call<{ tagCounts?: Record<string, number> }>("UserService/GetUserStats", {
       name: this.client.user.name,
-      ...(space ? { filter: `space == ${celString(space)}` } : {}),
+      ...(filter ? { filter } : {}),
     });
     return stats.tagCounts ?? {};
   }
@@ -243,6 +268,8 @@ export class ServerBackend implements Backend {
 
   async reactionChoices(): Promise<string[]> {
     try {
+      // Memos 26.11.1 dropped the instance's list for the whole emoji set; the app offers its own few.
+      if (!(await this.client.features()).instanceReactions) return DEFAULT_REACTIONS;
       const setting = await this.client.call<{ memoRelatedSetting?: { reactions?: string[] } }>("InstanceService/GetInstanceSetting", {
         name: "instance/settings/MEMO_RELATED",
       });
@@ -292,7 +319,7 @@ export class ServerBackend implements Backend {
       totalMemoCount?: number;
       memoCreatedTimestamps?: string[];
       memoDisplayTimestamps?: string[];
-    }>("UserService/GetUserStats", { name: this.client.user.name });
+    }>("UserService/GetUserStats", { name: this.client.user.name, ...(await this.topLevelFilter()) });
     // 0.31 names them for the display time.
     const times = (stats.memoCreatedTimestamps ?? stats.memoDisplayTimestamps ?? []).map((t) => Date.parse(t)).filter((t) => !Number.isNaN(t));
     return { created: times, total: stats.totalMemoCount ?? times.length };
@@ -338,7 +365,7 @@ export class ServerBackend implements Backend {
     const response = await this.client.call<{ memos?: Memo[] }>("MemoService/ListMemos", {
       pageSize: 1,
       state: "NORMAL",
-      filter: `creator != ${celString(this.client.user.name)}`,
+      filter: await this.topLevel(`creator != ${celString(this.client.user.name)}`),
     });
     return (response.memos ?? []).length > 0;
   }

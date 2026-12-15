@@ -45,7 +45,9 @@ test("phone: a saved view in the Library opens its memos, and is renamed and del
   await app.press("id:view-work");
   await app.waitFor("text:/^Write the changelog/");
   expect(app.shows("text:/^Morning light/")).toBe(false);
-  expect(server.requests["MemoService/ListMemos"].filter).toBe('creator == "users/you" && (tag in ["work"] && has_incomplete_tasks)');
+  expect(server.requests["MemoService/ListMemos"].filter).toBe(
+    'parent == null && creator == "users/you" && (tag in ["work"] && has_incomplete_tasks)',
+  );
   // Rename… from the page's menu.
   await app.press("id:page-more");
   await app.press("Rename…");
