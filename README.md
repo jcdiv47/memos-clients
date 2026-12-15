@@ -22,7 +22,7 @@ search, and more) is kept on the [`swift-ios`](https://github.com/jcdiv47/memos-
 
 | Memos Server | Status |
 | --- | --- |
-| **26.x** (`memos.api`) | Supported |
+| **26.x** (`memos.api`) | Supported, through 26.11.3 (comments as memos from 26.11.2, the server's version read on each launch) |
 | **0.31.x** (`memos.api.v1`) | Supported, with field translation in [`api/client.ts`](MemosNSH/api/client.ts) |
 | **0.30 and earlier** | Not supported |
 

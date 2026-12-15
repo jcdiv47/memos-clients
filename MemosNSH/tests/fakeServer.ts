@@ -1,4 +1,4 @@
-// A Memos 26.x server for headless tests: Connect JSON routes over an in-memory library, so tests take a user's
+// A Memos 26.x server for headless tests (26.11.3 unless `version` names an earlier one): Connect JSON routes over an in-memory library, so tests take a user's
 // steps against the real client, store and pages without a network.
 
 import type { StubRequest, StubResponse } from "nsh/test";
@@ -73,6 +73,11 @@ export interface FakeServerOptions {
   identityProviders?: { name: string; title: string; authUrl?: string; clientId?: string; scopes?: string[] }[];
   /** The server has passwords turned off (GENERAL setting). */
   disallowPasswordAuth?: boolean;
+  /** The version the server reports (`26.11.3`). Before 26.11.2 comments have their own API and are never listed
+   * with memos; before 26.11.1 the instance names its reaction emoji. */
+  version?: string;
+  /** The instance URL the server is configured with; from 26.11.3 SSO then takes only its `/auth/callback`. */
+  instanceUrl?: string;
   /** The user's personal access tokens. */
   tokens?: { name: string; description?: string; createTime?: string; expireTime?: string; lastUseTime?: string }[];
 }
@@ -80,6 +85,11 @@ export interface FakeServerOptions {
 /** The fake server's routes, and its state for assertions. */
 export function fakeServer(options: FakeServerOptions = {}) {
   const password = options.password ?? "memos-dev";
+  const version = options.version ?? "26.11.3";
+  const [major, minor, patch] = version.split(".").map(Number);
+  const atLeast = (p: number) => major > 26 || (major === 26 && (minor > 11 || (minor === 11 && patch >= p)));
+  /** Memos 26.11.2: a comment is a memo with a `parent`, listed and counted with memos unless filtered out. */
+  const commentsAsMemos = atLeast(2);
   let counter = 0;
   const now = Date.parse("2026-12-07T08:00:00Z");
   const memos: FakeMemo[] = (options.memos ?? []).map((seed, i) => {
@@ -119,6 +129,8 @@ export function fakeServer(options: FakeServerOptions = {}) {
     body: JSON.stringify(body),
   });
   const error = (code: string, message: string, status: number) => json({ code, message }, status);
+  /** A method a later Memos removed, as Connect answers for one it doesn't serve. */
+  const removed = (method: string) => error("unimplemented", `memos.api.MemoService.${method} is not implemented`, 404);
   const authed = (req: Request) => (req.headers.authorization ?? req.headers.Authorization ?? "") === "Bearer token-1";
   const body = (req: Request) => (req.body ? (JSON.parse(req.body) as Record<string, any>) : {});
   const route = (method: string, handler: Route, auth = true): Record<string, Route> => ({
@@ -130,23 +142,37 @@ export function fakeServer(options: FakeServerOptions = {}) {
       return handler(req);
     },
   });
-  const visible = (m: FakeMemo) => !m.parent;
+  /** Whether a list or count whose filter is `filter` takes `m`: before 26.11.2 never a comment; from it, comments
+   * unless the filter says `parent == null`, and only one memo's with `parent == "memos/…"`. */
+  const parentMatches = (m: FakeMemo, filter: string) => {
+    if (!commentsAsMemos) return !m.parent;
+    const parent = /parent == "([^"]+)"/.exec(filter)?.[1];
+    if (parent) return m.parent === parent;
+    return !filter.includes("parent == null") || !m.parent;
+  };
   // As Connect's JSON does, leave out fields at their default (a memo of only files has no `content`).
   const wire = (m: FakeMemo) => (m.content ? m : (({ content: _, ...rest }) => rest)(m));
   const ordered = () =>
     memos
-      .filter(visible)
       .slice()
       .sort((a, b) => (a.pinned !== b.pinned ? (a.pinned ? -1 : 1) : b.createTime.localeCompare(a.createTime)));
 
   const routes = {
-    ...route("InstanceService/GetInstanceProfile", () => json({ version: "26.11.0" }), false),
+    ...route(
+      "InstanceService/GetInstanceProfile",
+      () => json({ version, ...(options.instanceUrl ? { instanceUrl: options.instanceUrl } : {}) }),
+      false,
+    ),
     ...route(
       "AuthService/SignIn",
       (req) => {
         const sso = body(req).ssoCredentials;
         if (sso) {
           const known = (options.identityProviders ?? []).some((p) => p.name === sso.identityProvider);
+          // Memos 26.11.3 takes only the instance URL's callback when one is configured.
+          if (options.instanceUrl && atLeast(3) && sso.redirectUri !== `${options.instanceUrl}/auth/callback`) {
+            return error("invalid_argument", `redirect_uri must be ${options.instanceUrl}/auth/callback`, 400);
+          }
           if (!known || sso.code !== "code-ok" || !sso.codeVerifier || sso.redirectUri !== "memos://auth/callback") {
             return error("invalid_argument", "failed to exchange token", 400);
           }
@@ -195,6 +221,7 @@ export function fakeServer(options: FakeServerOptions = {}) {
       };
       const list = ordered().filter(
         (m) =>
+          parentMatches(m, filter) &&
           m.state === (b.state ?? "NORMAL") &&
           // Someone else's private memo is never listed to you.
           (m.creator === "users/you" || m.visibility !== "PRIVATE") &&
@@ -248,6 +275,12 @@ export function fakeServer(options: FakeServerOptions = {}) {
         attachments: (input.attachments ?? []).map((a: { name: string }) => attachments.find((f) => f.name === a.name)!).filter(Boolean),
         ...(input.location ? { location: input.location } : {}),
       };
+      if (input.parent) {
+        if (!commentsAsMemos) return error("invalid_argument", "parent is output only", 400);
+        // As Memos 26.x: a Space's audience needs the Space.
+        if (memo.visibility === "SPACE" && !memo.space) return error("invalid_argument", "SPACE visibility requires a space", 400);
+        memo.parent = input.parent;
+      }
       memos.push(memo);
       return json(memo);
     }),
@@ -297,9 +330,10 @@ export function fakeServer(options: FakeServerOptions = {}) {
       return json({});
     }),
     ...route("MemoService/ListMemoComments", (req) =>
-      json({ comments: memos.filter((m) => m.parent === body(req).parent) }),
+      commentsAsMemos ? removed("ListMemoComments") : json({ comments: memos.filter((m) => m.parent === body(req).parent) }),
     ),
     ...route("MemoService/CreateMemoComment", (req) => {
+      if (commentsAsMemos) return removed("CreateMemoComment");
       const b = body(req);
       // As Memos 26.x: a Space's audience needs the Space.
       if (b.comment?.visibility === "SPACE" && !b.comment?.space) return error("invalid_argument", "SPACE visibility requires a space", 400);
@@ -338,7 +372,9 @@ export function fakeServer(options: FakeServerOptions = {}) {
       (req) =>
         body(req).name === "instance/settings/GENERAL"
           ? json({ name: "instance/settings/GENERAL", generalSetting: { disallowPasswordAuth: !!options.disallowPasswordAuth } })
-          : json({ name: "instance/settings/MEMO_RELATED", memoRelatedSetting: { reactions: ["👍", "🎉", "🌱"] } }),
+          : atLeast(1)
+            ? error("invalid_argument", "invalid instance setting name", 400)
+            : json({ name: "instance/settings/MEMO_RELATED", memoRelatedSetting: { reactions: ["👍", "🎉", "🌱"] } }),
       false,
     ),
     ...route(
@@ -451,9 +487,10 @@ export function fakeServer(options: FakeServerOptions = {}) {
       return json({});
     }),
     ...route("UserService/GetUserStats", (req) => {
-      const space = /space == "([^"]+)"/.exec(String(body(req).filter ?? ""))?.[1];
+      const filter = String(body(req).filter ?? "");
+      const space = /space == "([^"]+)"/.exec(filter)?.[1];
       const tagCounts: Record<string, number> = {};
-      const mine = memos.filter((m) => m.state === "NORMAL" && !m.parent && m.creator === "users/you");
+      const mine = memos.filter((m) => m.state === "NORMAL" && parentMatches(m, filter) && m.creator === "users/you");
       for (const m of mine) if (!space || m.space === space) for (const t of m.tags ?? []) tagCounts[t] = (tagCounts[t] ?? 0) + 1;
       return json({ name: "users/you/stats", tagCounts, totalMemoCount: mine.length, memoCreatedTimestamps: mine.map((m) => m.createTime) });
     }),

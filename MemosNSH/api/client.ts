@@ -210,6 +210,40 @@ export function supportsVersion(version: string | undefined): boolean {
   return Number.isNaN(minor) || minor >= 31;
 }
 
+/** Whether a server reporting `version` (`26.11.3`, `v0.31.0`, `26.12.0-rc.1`) is at least `major.minor.patch`. An
+ * unknown version counts as new, as development builds do. */
+export function versionAtLeast(version: string | undefined, [major, minor, patch]: [number, number, number]): boolean {
+  const parts = /^v?(\d+)\.(\d+)(?:\.(\d+))?/.exec(version?.trim() ?? "");
+  if (!parts) return true;
+  const have = [Number(parts[1]), Number(parts[2]), Number(parts[3] ?? 0)];
+  const want = [major, minor, patch];
+  for (let i = 0; i < 3; i += 1) if (have[i] !== want[i]) return have[i] > want[i];
+  return true;
+}
+
+/** What a server's API does beyond its dialect, which changed within 26.x. */
+export interface ServerFeatures {
+  /** A comment is a memo with a `parent` (Memos 26.11.2): ListMemos and GetUserStats count comments unless filtered
+   * with `parent == null`, CreateMemo makes one, and ListMemoComments and CreateMemoComment are gone. */
+  commentsAsMemos: boolean;
+  /** The instance names its reaction emoji (the MEMO_RELATED setting, removed in Memos 26.11.1). */
+  instanceReactions: boolean;
+  /** The only redirect URI SSO sign-in accepts (`<instance URL>/auth/callback`): Memos 26.11.3 pins it when the
+   * instance URL is set. Null when any is accepted. */
+  ssoRedirectUri: string | null;
+}
+
+/** The features of a server speaking `dialect` that reports `profile`. */
+export function serverFeatures(dialect: Dialect, profile: InstanceProfile): ServerFeatures {
+  const current = dialect === "current";
+  const instanceUrl = profile.instanceUrl?.trim().replace(/\/+$/, "");
+  return {
+    commentsAsMemos: current && versionAtLeast(profile.version, [26, 11, 2]),
+    instanceReactions: !current || !versionAtLeast(profile.version, [26, 11, 1]),
+    ssoRedirectUri: current && instanceUrl && versionAtLeast(profile.version, [26, 11, 3]) ? `${instanceUrl}/auth/callback` : null,
+  };
+}
+
 export interface ClientOptions {
   /** Told whenever the session changes (a refresh) and with `null` when it ends (the refresh was refused). */
   onSessionChange?: (session: Session | null) => void;
@@ -219,6 +253,7 @@ export interface ClientOptions {
 export class MemosClient {
   private session: Session;
   private refreshing: Promise<string> | null = null;
+  private featuresTask: Promise<ServerFeatures> | null = null;
 
   constructor(
     session: Session,
@@ -259,6 +294,22 @@ export class MemosClient {
       if (error instanceof ApiError && error.code === "unauthenticated") this.expire();
       throw error;
     }
+  }
+
+  /** What the server's API does, read from its profile once per client (each launch, so an upgraded server is
+   * seen); asked again after a failure. */
+  features(): Promise<ServerFeatures> {
+    if (!this.featuresTask) {
+      const task = this.call<InstanceProfile>("InstanceService/GetInstanceProfile").then(
+        (profile) => serverFeatures(this.session.dialect, profile),
+        (error) => {
+          if (this.featuresTask === task) this.featuresTask = null;
+          throw error;
+        },
+      );
+      this.featuresTask = task;
+    }
+    return this.featuresTask;
   }
 
   /** An absolute URL for a path the server gives (`/file/...`), or the URL as given. */
@@ -446,8 +497,11 @@ export interface ServerInfo {
   server: string;
   dialect: Dialect;
   profile: InstanceProfile;
-  /** The providers it offers, OAuth 2 only. */
+  /** The providers it offers that this app can sign in with, OAuth 2 only. */
   providers: IdentityProvider[];
+  /** It offers providers, but they answer only its own web page (Memos 26.11.3 with an instance URL pins the
+   * redirect URI to `<instance URL>/auth/callback`), so the app can't use them. */
+  providersWebOnly: boolean;
   /** Whether it takes a password: it allows them, or it offers no other way in. */
   allowsPassword: boolean;
 }
@@ -471,11 +525,19 @@ export async function lookUpServer(server: string): Promise<ServerInfo | null> {
     ask("IdentityProviderService/ListIdentityProviders", {}),
     ask("InstanceService/GetInstanceSetting", { name: "instance/settings/GENERAL" }),
   ]);
-  const providers = ((listed.identityProviders ?? []) as IdentityProvider[]).filter(
+  const offered = ((listed.identityProviders ?? []) as IdentityProvider[]).filter(
     (p) => p?.name && p.config?.oauth2Config?.authUrl,
   );
+  const webOnly = offered.length > 0 && serverFeatures(dialect, profile).ssoRedirectUri !== null;
   const setting = (general.generalSetting ?? {}) as { disallowPasswordAuth?: boolean };
-  return { server, dialect, profile, providers, allowsPassword: !setting.disallowPasswordAuth || providers.length === 0 };
+  return {
+    server,
+    dialect,
+    profile,
+    providers: webOnly ? [] : offered,
+    providersWebOnly: webOnly,
+    allowsPassword: !setting.disallowPasswordAuth || offered.length === 0,
+  };
 }
 
 /** Signs in with a personal access token, which stands in for the access token until it expires or is revoked. */

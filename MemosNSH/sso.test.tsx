@@ -127,3 +127,36 @@ test("phone: another address forgets the last server's providers", async () => {
   await app.type("label:Server", "/other");
   await app.waitFor("Continue with GitHub", { state: "gone" });
 });
+
+test("phone: providers that answer only the server's web page (Memos 26.11.3 with an instance URL) aren't offered", async () => {
+  const server = fakeServer({ memos: SEED, identityProviders: [GITHUB], instanceUrl: SERVER });
+  const app = await open("./App.tsx", { network: server.routes });
+  await app.type("label:Server", SERVER);
+  await app.submit("label:Server");
+  await app.waitFor("id:providers-web-only");
+  expect(app.shows("Continue with GitHub")).toBe(false);
+  // A password still works.
+  await app.type("label:Username", "you");
+  await app.type("label:Password", "memos-dev");
+  await app.press("id:sign-in");
+  await app.waitFor("text:/^Morning light over the harbor\\./");
+});
+
+test("phone: with passwords off too, only an access token is offered", async () => {
+  const server = fakeServer({ memos: SEED, identityProviders: [GITHUB], instanceUrl: SERVER, disallowPasswordAuth: true });
+  const app = await open("./App.tsx", { network: server.routes });
+  await app.type("label:Server", SERVER);
+  await app.submit("label:Server");
+  await app.waitFor("id:passwords-off");
+  expect(app.shows("This server has passwords turned off, and its sign-in providers answer only its own web page. Use an access token.")).toBe(true);
+  expect(app.shows("Continue with GitHub")).toBe(false);
+});
+
+test("phone: an instance URL before Memos 26.11.3 still takes the app's callback", async () => {
+  const server = fakeServer({ memos: SEED, identityProviders: [GITHUB], instanceUrl: SERVER, version: "26.11.2" });
+  const app = await open("./App.tsx", { network: server.routes });
+  await app.type("label:Server", SERVER);
+  await app.submit("label:Server");
+  await app.waitFor("Continue with GitHub");
+  expect(app.shows("id:providers-web-only")).toBe(false);
+});

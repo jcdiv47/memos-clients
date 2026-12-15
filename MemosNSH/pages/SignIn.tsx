@@ -166,9 +166,11 @@ export function SignIn() {
               else={
                 <Arrive>
                   <Text class="text-sm text-muted-foreground" testID="passwords-off">
-                    {providers().length === 1
-                      ? `This server has passwords turned off. Continue with ${providers()[0].title}, or use an access token.`
-                      : "This server has passwords turned off. Continue with a provider below, or use an access token."}
+                    {providers().length === 0
+                      ? "This server has passwords turned off, and its sign-in providers answer only its own web page. Use an access token."
+                      : providers().length === 1
+                        ? `This server has passwords turned off. Continue with ${providers()[0].title}, or use an access token.`
+                        : "This server has passwords turned off. Continue with a provider below, or use an access token."}
                   </Text>
                 </Arrive>
               }
@@ -215,6 +217,12 @@ export function SignIn() {
             onPress={() => void submit()}
             testID="sign-in"
           />
+        </If>
+
+        <If when={info()?.providersWebOnly && allowsPassword()}>
+          <Text class="text-xs text-muted-foreground" testID="providers-web-only">
+            This server’s sign-in providers answer only its own web page. Here, sign in with a password or an access token.
+          </Text>
         </If>
 
         <View class="flex-row items-center gap-3">

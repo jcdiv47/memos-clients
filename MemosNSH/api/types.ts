@@ -63,7 +63,8 @@ export interface Reaction {
 export interface MemoRelation {
   memo: { name: string; snippet?: string };
   relatedMemo: { name: string; snippet?: string };
-  type: "REFERENCE" | "COMMENT" | string;
+  /** Only `REFERENCE` since Memos 26.11.2; earlier servers also listed a comment's `COMMENT` relation. */
+  type: "REFERENCE" | string;
 }
 
 export interface User {

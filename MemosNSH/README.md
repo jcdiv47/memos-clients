@@ -15,6 +15,8 @@ a navigation stack with the system header and a Liquid Glass capture bar on iOS.
   off. The provider's page opens in the browser and answers through `memos://auth/callback`, the SwiftUI app's
   redirect URI, so one registration serves both. NSH 0.9 has no in-app sign-in sheet (`ASWebAuthenticationSession`),
   so it is the browser rather than a sheet over the app; an answer still lands if the system ended the app meanwhile.
+  From Memos 26.11.3 a server with an instance URL takes providers' answers only at its own web page, so the app
+  doesn't offer its providers there and says to sign in with a password or an access token.
 - Or keep memos **on this device** only, with no server.
 - Timeline with pinned memos first, paging, pull to refresh (iOS), a cached first page for fast launches.
 - Markdown rendering with `#tag` chips that open the tag's timeline and task boxes that check off in place.
