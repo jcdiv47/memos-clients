@@ -1,13 +1,14 @@
-// A row that a finger slides aside to show its actions, as Mail and Notes do: a swipe right shows the leading ones, a
-// swipe left the trailing ones, and a long swipe runs the one at the edge. The actions wait under the row, at its
-// edges; the drag moves the row over them on the UI thread (`pan`), and this decides where it rests when the finger
-// lifts. Phones only: with a pointer the same commands are in the row's menus.
+// A row that a finger slides aside to show its actions, as iOS 26 Mail and Notes do: a swipe right shows the leading
+// circular buttons, a swipe left the trailing ones, and a long swipe runs the one at the edge. The actions wait under
+// the row, vertically centered at its edges; the drag moves the row over them on the UI thread (`pan`), and this
+// decides where it rests when the finger lifts. Phones only: with a pointer the same commands are in the row's menus.
 
-import { type AnimatedNode, createAnimatedValue, effect, type JSX, reduceMotion, signal, Text, untracked, View } from "nsh";
+import { type AnimatedNode, createAnimatedValue, effect, type JSX, reduceMotion, signal, untracked, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
-import type { PanEvent } from "nsh/types";
+import type { PanEvent, ViewStyle } from "nsh/types";
+import { glass, glassDestructiveFill, glassFill, glassProminentFill, liquidGlass } from "./glass";
 import { Icon, type IconName, type IconTone } from "./Icon";
-import { duration, spring } from "./motion";
+import { duration, spring, transition } from "./motion";
 
 export type SwipeSide = "leading" | "trailing";
 
@@ -15,7 +16,7 @@ export interface SwipeAction {
   id: string;
   label: string;
   icon: IconName;
-  /** `primary`: a reversible change (Pin, Restore). `neutral`: tidying away (Archive). `destructive`: Delete. */
+  /** `primary`: a reversible change (Pin, Restore, Edit). `neutral`: tidying away (Archive). `destructive`: Delete. */
   tone: "primary" | "neutral" | "destructive";
   /** It takes the row out of the list (Archive, Restore): a long swipe carries the row off rather than back. */
   removes?: boolean;
@@ -23,37 +24,48 @@ export interface SwipeAction {
   testID?: string;
 }
 
-/** An action's width, and the gap between the row and its actions and between actions, points. */
-const ACTION = 76;
-const GAP = 8;
+/** A circular action button's diameter, and the gap between the row and its actions and between actions, points. */
+const ACTION = 52;
+const GAP = 10;
 /** How far a flick carries the row past where it was let go, seconds of its speed. */
 const PROJECT = 0.15;
-/** Over how many points past the long-swipe mark the edge action floods the row. */
+/** Over how many points past the long-swipe mark the edge action emphasizes itself and the others step back. */
 const FLOOD = 24;
 /** How long a row a long swipe carried off waits for the list to drop it before coming back (the change failed). */
 const RETURN_AFTER = 800;
 
-const looks: Record<SwipeAction["tone"], { fill: string; ink: string; icon: IconTone }> = {
-  primary: { fill: "bg-primary-solid", ink: "text-primary-solid-foreground", icon: "onSolid" },
-  neutral: { fill: "bg-muted-foreground", ink: "text-background", icon: "inverseInk" },
-  destructive: { fill: "bg-destructive", ink: "text-destructive-foreground", icon: "onDestructive" },
+const looks: Record<SwipeAction["tone"], { fill: string; material: () => ViewStyle; icon: IconTone }> = {
+  primary: {
+    fill: glassProminentFill,
+    material: () => (liquidGlass ? glass("regular", "primary-solid", true) : {}),
+    icon: "onSolid",
+  },
+  neutral: {
+    fill: liquidGlass ? "" : `${glassFill} shadow-sm`,
+    material: () => (liquidGlass ? glass("regular", undefined, true) : {}),
+    icon: "default",
+  },
+  destructive: {
+    fill: glassDestructiveFill,
+    material: () => (liquidGlass ? glass("regular", "destructive", true) : {}),
+    icon: "onSolid",
+  },
 };
 
-const continuous = { borderCurve: "continuous" } as const;
-
-function ActionButton(props: { action: SwipeAction; onPress: () => void; opacity?: AnimatedNode }) {
+function ActionButton(props: { action: SwipeAction; onPress: () => void; opacity: AnimatedNode; scale: AnimatedNode | number }) {
   const look = looks[props.action.tone];
   return (
-    <BaseButton
-      onPress={props.onPress}
-      accessibilityLabel={props.action.label}
-      testID={props.action.testID}
-      style={{ ...continuous, width: ACTION, opacity: props.opacity ?? 1 }}
-      class={`items-center justify-center gap-1 rounded-(--radius-card) ${look.fill} active:opacity-85`}
-    >
-      <Icon name={props.action.icon} size={20} tone={look.icon} />
-      <Text class={`truncate text-xs font-medium ${look.ink}`}>{props.action.label}</Text>
-    </BaseButton>
+    <View style={{ opacity: props.opacity, transform: [{ scale: props.scale }] }}>
+      <BaseButton
+        onPress={props.onPress}
+        accessibilityLabel={props.action.label}
+        testID={props.action.testID}
+        style={[look.material(), { width: ACTION, height: ACTION }]}
+        class={`items-center justify-center rounded-full ${look.fill} ${transition.press} active:scale-95 motion-reduce:active:scale-100`}
+      >
+        <Icon name={props.action.icon} size={22} tone={look.icon} />
+      </BaseButton>
+    </View>
   );
 }
 
@@ -105,12 +117,45 @@ export function SwipeRow(props: {
     });
   };
 
-  /** 0 short of the long-swipe mark on `side`, 1 past it: the edge action's color takes the row's place. */
-  const flood = (side: SwipeSide) => {
+  /** Opacity and scale for one action circle on `side`: blooms in as the row slides open; past the long-swipe mark
+   * the edge circle grows to signal commitment while the inner circles step back. */
+  const circleMotion = (side: SwipeSide, isEdge: boolean) => {
+    const r = reach(side);
     const at = longAt(side);
-    return side === "leading"
-      ? x.interpolate({ inputRange: [at - FLOOD, at], outputRange: [0, 1] })
-      : x.interpolate({ inputRange: [-at, -at + FLOOD], outputRange: [1, 0] });
+    const openAt = isEdge ? ACTION + GAP : r;
+    const still = untracked(reduceMotion);
+    if (side === "leading") {
+      const opacity = x.interpolate({
+        inputRange: isEdge ? [0, 12, openAt] : [0, 12, openAt, at - FLOOD, at],
+        outputRange: isEdge ? [0, 0, 1] : [0, 0, 1, 1, 0],
+        extrapolateLeft: "clamp",
+        extrapolateRight: "clamp",
+      });
+      const scale = still
+        ? 1
+        : x.interpolate({
+            inputRange: [0, 12, openAt, at - FLOOD, at],
+            outputRange: isEdge ? [0.75, 0.8, 1, 1, 1.18] : [0.75, 0.8, 1, 1, 0.8],
+            extrapolateLeft: "clamp",
+            extrapolateRight: "clamp",
+          });
+      return { opacity, scale };
+    }
+    const opacity = x.interpolate({
+      inputRange: isEdge ? [-openAt, -12, 0] : [-at, -at + FLOOD, -openAt, -12, 0],
+      outputRange: isEdge ? [1, 0, 0] : [0, 1, 1, 0, 0],
+      extrapolateLeft: "clamp",
+      extrapolateRight: "clamp",
+    });
+    const scale = still
+      ? 1
+      : x.interpolate({
+          inputRange: [-at, -at + FLOOD, -openAt, -12, 0],
+          outputRange: isEdge ? [1.18, 1, 1, 0.8, 0.75] : [0.8, 1, 1, 0.8, 0.75],
+          extrapolateLeft: "clamp",
+          extrapolateRight: "clamp",
+        });
+    return { opacity, scale };
   };
 
   const animate = (to: number, velocity = 0) => {
@@ -195,30 +240,24 @@ export function SwipeRow(props: {
     settle(open, e.velocity.x);
   };
 
-  /** A side's actions under the row, at its edge: the edge one outermost. Past the long-swipe mark the edge action's
-   * color fills the row and the others step back. */
+  /** A side's circular actions under the row, vertically centered at its edge: the edge one outermost. Past the
+   * long-swipe mark the edge circle grows and the others step back. */
   const panel = (side: SwipeSide) => {
     const actions = actionsOf(side);
     const edge = actions[0];
     const inner = actions.slice(1);
-    const fade = () => flood(side).interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
+    const edgeMotion = circleMotion(side, true);
+    const innerMotion = inner.length > 0 ? circleMotion(side, false) : null;
     return (
-      <>
-        <View
-          accessibilityElementsHidden
-          style={{ ...continuous, opacity: flood(side) }}
-          class={`absolute inset-0 rounded-(--radius-card) ${looks[edge.tone].fill}`}
-        />
-        <View
-          class={`absolute top-0 bottom-0 ${side === "leading" ? "left-0 flex-row" : "right-0 flex-row-reverse"}`}
-          style={{ gap: GAP, zIndex: raised() ? 1 : 0 }}
-        >
-          <ActionButton action={edge} onPress={() => run(edge)} />
-          {inner.map((action) => (
-            <ActionButton action={action} opacity={fade()} onPress={() => run(action)} />
-          ))}
-        </View>
-      </>
+      <View
+        class={`absolute top-0 bottom-0 items-center ${side === "leading" ? "left-0 flex-row" : "right-0 flex-row-reverse"}`}
+        style={{ gap: GAP, zIndex: raised() ? 1 : 0 }}
+      >
+        <ActionButton action={edge} opacity={edgeMotion.opacity} scale={edgeMotion.scale} onPress={() => run(edge)} />
+        {inner.map((action) => (
+          <ActionButton action={action} opacity={innerMotion!.opacity} scale={innerMotion!.scale} onPress={() => run(action)} />
+        ))}
+      </View>
     );
   };
 

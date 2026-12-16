@@ -30,18 +30,24 @@ import { AccessTokensContent } from "../components/AccessTokens";
 import { suggestedTitle, viewFilter } from "../lib/viewFilter";
 import type { IconName } from "../ui";
 import { selectedSpace, selectSpace, spaceByName, spaceLabel, spaces } from "../store/spaces";
-import { Button, Card, duration, Empty, Icon, PageSheet, Pill, GlassBar, haptics, IconButton, Menu, MenuItem, MenuLabel, MenuSeparator, SearchField, transition } from "../ui";
+import { Button, Card, duration, Empty, Icon, liquidGlass, PageSheet, Pill, GlassBar, haptics, IconButton, Menu, MenuItem, MenuLabel, MenuSeparator, SearchField, transition } from "../ui";
 
-/** The system header in the app's paper, title and buttons in its ink and tint, in both appearances. */
-const header = { headerClass: "bg-background text-foreground tint-primary", headerShadowVisible: false } as const;
+/** The system header in the app's paper, title and buttons in its ink and tint, in both appearances. On iOS 26+
+ * Liquid Glass, headers are transparent so scrolling content passes beneath the floating glass bar buttons with
+ * UIKit's native scroll edge effect. */
+const header = { headerClass: "bg-background text-foreground tint-primary", headerShadowVisible: false, headerTransparent: liquidGlass } as const;
+/** A solid header for non-scrolling pages (ComposePage, empty fallback). */
+const solidHeader = { headerClass: "bg-background text-foreground tint-primary", headerShadowVisible: false } as const;
 
-/** Under a bar floating at the foot: the paper fading in toward the screen's edge. */
-const scrollEdge = "bg-linear-to-t from-background from-55% via-background/85 via-78% to-background/0";
+/** Under a bar floating at the foot (fallback where the system draws no Liquid Glass scroll edge): the paper fading in
+ * toward the screen's edge. On iOS 26+ Liquid Glass, `scrollEdgeElement` handles this natively. */
+const scrollEdge = liquidGlass ? "" : "bg-linear-to-t from-background from-55% via-background/85 via-78% to-background/0";
 /** As `scrollEdge`, on a grouped page's deeper paper (the Library). */
-const groupedScrollEdge = "bg-linear-to-t from-paper-2 from-55% via-paper-2/85 via-78% to-paper-2/0";
+const groupedScrollEdge = liquidGlass ? "" : "bg-linear-to-t from-paper-2 from-55% via-paper-2/85 via-78% to-paper-2/0";
 
-/** Under a page's header, the paper fading out over 16 points, so cards scrolling up dissolve into the bar rather than
- * being cut at its edge. Paper on paper: invisible at rest. */
+/** Under a page's header (fallback where the system draws no Liquid Glass scroll edge), the paper fading out over 16
+ * points, so cards scrolling up dissolve into the bar rather than being cut at its edge. On iOS 26+ Liquid Glass,
+ * UIKit applies the native top scroll edge effect automatically. */
 function TopEdge(props: {
   /** Under a transparent header: where its collapsed bar ends. */
   top?: number;
@@ -50,6 +56,7 @@ function TopEdge(props: {
   /** The page's paper: a grouped list's deeper one. */
   paper?: "grouped";
 }) {
+  if (liquidGlass) return null;
   const from = props.paper === "grouped" ? "from-paper-2" : "from-background";
   const via = props.paper === "grouped" ? "via-paper-2/75" : "via-background/75";
   const to = props.paper === "grouped" ? "to-paper-2/0" : "to-background/0";
@@ -64,6 +71,8 @@ function TopEdge(props: {
 
 /** The iOS 26 navigation bar's height under the status bar, once its large title has collapsed. */
 const NAV_BAR_HEIGHT = 54;
+/** Room a transparent plain header takes above the first item on iOS 26+ Liquid Glass (large titles inset natively). */
+const topClearance = () => (liquidGlass ? safeArea().top + NAV_BAR_HEIGHT : 0);
 
 /** Room under the last memo for the capture bar. */
 const CAPTURE_CLEARANCE = 96;
@@ -104,6 +113,8 @@ function SplitBar(props: {
   onSearch: () => void;
   onCompose: () => void;
   hidden: () => boolean;
+  /** The scroll view behind the bar, for iOS 26's native scroll edge effect (`scrollEdgeElement`). */
+  scrollView?: ViewRef;
   /** Settles up into place as its page appears (the home page). */
   rises?: boolean;
   /** The page's paper under the bar: a grouped page's deeper one (the Library). */
@@ -116,14 +127,19 @@ function SplitBar(props: {
     ? createMotion({ enter: { keyframes: { opacity: [0, 1], translateY: [10, 0] }, duration: duration.base, easing: "easeOut" } })
     : undefined;
   return (
-    <View class="absolute right-0 bottom-0 left-0 px-4 pt-10 pb-[env(safe-area-inset-bottom)]" style={{ pointerEvents: "box-none" }}>
-      {/* The scroll edge (iOS 26): the paper rises behind the bar, so the memos passing under its glass never compete
-          with its words. Hidden, the bar takes it along and the memos read to the screen's edge. */}
-      <View
-        accessibilityElementsHidden
-        class={`absolute inset-0 ${props.paper === "grouped" ? groupedScrollEdge : scrollEdge} ${transition.fade} ${props.hidden() ? "opacity-0" : "opacity-100"}`}
-        style={{ pointerEvents: "none" }}
-      />
+    <View
+      class="absolute right-0 bottom-0 left-0 px-4 pt-10 pb-[env(safe-area-inset-bottom)]"
+      style={{ pointerEvents: "box-none" }}
+      ios={liquidGlass && props.scrollView && !props.hidden() ? { scrollEdgeElement: { scrollView: props.scrollView, edge: "bottom" } } : undefined}
+    >
+      {/* Fallback scroll edge where the system draws no native Liquid Glass scroll edge. */}
+      <If when={!liquidGlass}>
+        <View
+          accessibilityElementsHidden
+          class={`absolute inset-0 ${props.paper === "grouped" ? groupedScrollEdge : scrollEdge} ${transition.fade} ${props.hidden() ? "opacity-0" : "opacity-100"}`}
+          style={{ pointerEvents: "none" }}
+        />
+      </If>
       {/* Liquid Glass over the timeline; the commit inside is a solid primary, never glass on glass. */}
       <View style={[rise?.style ?? {}, { pointerEvents: "box-none" }]}>
         {/* Both controls as one: they sink toward the edge they sit on, and take no touch while away. */}
@@ -133,7 +149,7 @@ function SplitBar(props: {
           accessibilityElementsHidden={props.hidden()}
         >
           <View class="flex-1">
-            <GlassBar shape="pill" testID={props.barTestID}>
+            <GlassBar shape="pill" interactive testID={props.barTestID}>
               <Button
                 label={props.searchLabel}
                 variant="prompt"
@@ -267,6 +283,7 @@ const LARGE_TITLE_COLLAPSE = 52;
  * start right under the bar's buttons instead of a title's height lower. */
 function HomePage() {
   const bar = createBarHider();
+  const listRef = signal<ViewRef>();
   // Another Space, or Mine / Everyone, builds the timeline again from its top (below): Search comes back with it.
   effect(() => {
     selectedSpace();
@@ -343,8 +360,11 @@ function HomePage() {
           return (
             <Timeline
               feed={untracked(homeFeed)}
+              topInset={liquidGlass ? topClearance() : undefined}
+              headerHeight={liquidGlass ? topClearance() : undefined}
               bottomInset={CAPTURE_CLEARANCE}
               onScroll={bar.onScroll}
+              scrollRef={listRef.set}
               header={spaces().length > 0 ? <SpaceScopes /> : undefined}
               empty={
                 space
@@ -366,6 +386,7 @@ function HomePage() {
           onSearch={() => search()}
           onCompose={() => compose()}
           hidden={bar.hidden}
+          scrollView={listRef()}
           rises
           barTestID="capture-bar"
           searchTestID="bottom-search"
@@ -389,6 +410,7 @@ function FeedPage(props: {
 }) {
   const collapsed = signal(false);
   const bar = createBarHider();
+  const listRef = signal<ViewRef>();
   return (
     <NavPage
       {...(props.large ? largePlace("bg-background") : header)}
@@ -400,10 +422,12 @@ function FeedPage(props: {
         <Timeline
           feed={props.feed}
           empty={props.empty}
-          headerHeight={props.large ? safeArea().top + LARGE_TITLE_BAR : undefined}
+          topInset={!props.large && liquidGlass ? topClearance() : undefined}
+          headerHeight={props.large ? safeArea().top + LARGE_TITLE_BAR : liquidGlass ? topClearance() : undefined}
           onScrollOffset={props.large ? (y) => collapsed.set(y > LARGE_TITLE_COLLAPSE) : undefined}
           bottomInset={props.composeWith ? CAPTURE_CLEARANCE : undefined}
           onScroll={props.composeWith ? bar.onScroll : undefined}
+          scrollRef={listRef.set}
           testID="timeline"
         />
         {/* Writing from here: New memo where it is on the home page, at the thumb's corner, starting with the tag. */}
@@ -414,6 +438,7 @@ function FeedPage(props: {
             onSearch={() => search(`${props.composeWith!.trim()} `)}
             onCompose={() => compose(props.composeWith)}
             hidden={bar.hidden}
+            scrollView={listRef()}
             searchTestID="feed-search"
             composeTestID="feed-compose"
           />
@@ -454,7 +479,7 @@ function ViewPage(props: { view: string }) {
   const view = untracked(() => viewByName(props.view));
   if (!view)
     return (
-      <NavPage {...header} title="Saved view">
+      <NavPage {...solidHeader} title="Saved view">
         <View class="flex-1 bg-background">
           <Empty icon="bookmark" title="This view is gone" description="It was deleted, here or on the web." class="flex-1" />
         </View>
@@ -502,6 +527,7 @@ function SearchPage(props: { query?: string }) {
       .join(", ");
   // iOS 26's search: the field floats at the foot in Liquid Glass, over the results and above the keyboard.
   const bottom = () => Math.max(safeArea().bottom, keyboardFrame().height);
+  const resultsRef = signal<ViewRef>();
   return (
     <NavPage
       {...header}
@@ -513,7 +539,7 @@ function SearchPage(props: { query?: string }) {
         </If>
       }
     >
-      <View class="flex-1 bg-background">
+      <View class="flex-1 bg-background" style={liquidGlass ? { paddingTop: topClearance() } : undefined}>
         {/* The quick filters, a row of pills under the header: each narrows the results, alone or with words. A tap
             toggles one at once, with the keyboard up too (it would otherwise only put the keyboard away). */}
         <Scroll horizontal scrollbar={false} class="grow-0" contentClass="flex-row gap-2 px-4 pt-1 pb-2" keyboardShouldPersistTaps="handled">
@@ -536,7 +562,7 @@ function SearchPage(props: { query?: string }) {
           if (!query && !filtered)
             return (
               // Scrolls (a small phone, a large text size) and a drag puts the keyboard away.
-              <Scroll class="flex-1" contentClass="grow" keyboardDismissMode="on-drag" contentStyle={{ paddingBottom: bottom() + SEARCH_CLEARANCE - 24 }}>
+              <Scroll ref={resultsRef.set} class="flex-1" contentClass="grow" keyboardDismissMode="on-drag" contentStyle={{ paddingBottom: bottom() + SEARCH_CLEARANCE - 24 }}>
                 <Empty
                   icon="search"
                   title="Search your memos"
@@ -562,6 +588,7 @@ function SearchPage(props: { query?: string }) {
               <Timeline
                 feed={feed()}
                 bottomInset={SEARCH_CLEARANCE + bottom()}
+                scrollRef={resultsRef.set}
                 headerKind="label"
                 header={
                   <If when={count() > 0}>
@@ -583,7 +610,11 @@ function SearchPage(props: { query?: string }) {
           );
         }}
         <TopEdge />
-        <View class={`absolute right-0 left-0 bottom-0 px-4 pt-14 ${scrollEdge}`} style={{ paddingBottom: keyboardFrame().height > 0 ? keyboardFrame().height + 12 : safeArea().bottom, pointerEvents: "box-none" }}>
+        <View
+          class={`absolute right-0 left-0 bottom-0 px-4 pt-14 ${scrollEdge}`}
+          style={{ paddingBottom: keyboardFrame().height > 0 ? keyboardFrame().height + 12 : safeArea().bottom, pointerEvents: "box-none" }}
+          ios={liquidGlass && resultsRef() && keyboardFrame().height === 0 ? { scrollEdgeElement: { scrollView: resultsRef()!, edge: "bottom" } } : undefined}
+        >
           <GlassBar shape="pill">
             <SearchField
               value={text()}
@@ -617,6 +648,7 @@ function MemoPage(props: { memo: string }) {
   // What the memo shares: its web address on a server, its text on the device.
   const sharable = () => !!memo() && memoCommands(memo()!).some((c) => c.id === "share");
   let shareAnchor: ViewRef | undefined;
+  const scrollRef = signal<ViewRef>();
   const bottom = () => Math.max(safeArea().bottom, keyboardFrame().height);
   return (
     <NavPage
@@ -649,9 +681,11 @@ function MemoPage(props: { memo: string }) {
     >
       <View class="flex-1 bg-background">
         <Scroll
+          ref={scrollRef.set}
           class="flex-1"
-          contentClass="px-4 pt-4"
-          contentStyle={{ paddingBottom: sharable() || docked() ? COMMENT_CLEARANCE + bottom() : safeArea().bottom + 16 }}
+          contentClass="px-4"
+          contentStyle={{ paddingTop: topClearance() + 16, paddingBottom: sharable() || docked() ? COMMENT_CLEARANCE + bottom() : safeArea().bottom + 16 }}
+          scrollbarInset={liquidGlass ? { top: topClearance() } : undefined}
           keyboardDismissMode="interactive"
         >
           <MemoDetail name={props.memo} comments={docked() ? thread : undefined} />
@@ -660,7 +694,11 @@ function MemoPage(props: { memo: string }) {
         {/* The comment box at the foot, in Liquid Glass over the scroll edge, riding the keyboard (Messages), and Share
             beside it in a glass circle of the bar's height (the SwiftUI app's foot). On the device, Share alone. */}
         <If when={docked() || sharable()}>
-          <View class={`absolute right-0 bottom-0 left-0 px-4 pt-10 ${scrollEdge}`} style={{ paddingBottom: keyboardFrame().height > 0 ? keyboardFrame().height + 12 : safeArea().bottom, pointerEvents: "box-none" }}>
+          <View
+            class={`absolute right-0 bottom-0 left-0 px-4 pt-10 ${scrollEdge}`}
+            style={{ paddingBottom: keyboardFrame().height > 0 ? keyboardFrame().height + 12 : safeArea().bottom, pointerEvents: "box-none" }}
+            ios={liquidGlass && scrollRef() && keyboardFrame().height === 0 ? { scrollEdgeElement: { scrollView: scrollRef()!, edge: "bottom" } } : undefined}
+          >
             <View class="flex-row items-center justify-end gap-2" style={{ pointerEvents: "box-none" }}>
               <If when={docked()}>
                 <GlassBar shape="pill" class="flex-1">
@@ -683,7 +721,7 @@ function MemoPage(props: { memo: string }) {
 function ComposePage(props: { edit?: string }) {
   const memo = props.edit ? untracked(() => memoByName(props.edit!)) : undefined;
   return (
-    <NavPage {...header} title={memo ? "Edit memo" : "New memo"}>
+    <NavPage {...solidHeader} title={memo ? "Edit memo" : "New memo"}>
       {/* The controls' glass bar rides the keyboard, and clears the home indicator when it is down. */}
       <View class="flex-1 bg-background px-4 pt-3" style={{ paddingBottom: keyboardFrame().height > 0 ? 4 : Math.max(12, safeArea().bottom - 8) }}>
         <View class="flex-1 pb-[env(keyboard-inset-height)]">
@@ -695,11 +733,11 @@ function ComposePage(props: { edit?: string }) {
 }
 
 /** A grouped list's page (Settings, Tags): its cards stand on the deeper paper, as iOS's grouped backgrounds. */
-const groupedHeader = { headerClass: "bg-paper-2 text-foreground tint-primary", headerShadowVisible: false } as const;
-/** A top-level place reached from the home's menu (Settings, Tags, Archive): a large title, as the home has, the bar
- * clear at rest and taking the page's paper once the content scrolls under it. */
+const groupedHeader = { headerClass: "bg-paper-2 text-foreground tint-primary", headerShadowVisible: false, headerTransparent: liquidGlass } as const;
+/** A top-level place reached from the home's menu (Settings, Tags, Archive): a large title, clear at rest and
+ * staying clear over Liquid Glass's native scroll edge on iOS 26+ (taking the page's paper on earlier systems). */
 const largePlace = (bg: "bg-background" | "bg-paper-2") =>
-  ({ headerClass: `${bg} text-foreground tint-primary`, headerShadowVisible: false, headerLargeTitle: true, headerTransparent: true, headerBackgroundOnScroll: true }) as const;
+  ({ headerClass: `${bg} text-foreground tint-primary`, headerShadowVisible: false, headerLargeTitle: true, headerTransparent: true, headerBackgroundOnScroll: !liquidGlass }) as const;
 
 function ScrollPage(props: {
   title: string;
@@ -713,6 +751,7 @@ function ScrollPage(props: {
 }) {
   const collapsed = signal(false);
   const bar = createBarHider();
+  const scrollRef = signal<ViewRef>();
   const refreshing = signal(false);
   const refresh = props.onRefresh
     ? () => {
@@ -724,9 +763,14 @@ function ScrollPage(props: {
     <NavPage {...(props.large ? largePlace(props.grouped ? "bg-paper-2" : "bg-background") : props.grouped ? groupedHeader : header)} title={props.title}>
       <View class={`flex-1 ${props.grouped ? "bg-paper-2" : "bg-background"}`}>
         <Scroll
+          ref={scrollRef.set}
           class="flex-1"
-          contentClass="px-4 pt-4 pb-[env(safe-area-inset-bottom)]"
-          contentStyle={props.capture ? { paddingBottom: safeArea().bottom + CAPTURE_CLEARANCE } : undefined}
+          contentClass="px-4 pb-[env(safe-area-inset-bottom)]"
+          contentStyle={{
+            paddingTop: props.large ? 16 : topClearance() + 16,
+            ...(props.capture ? { paddingBottom: safeArea().bottom + CAPTURE_CLEARANCE } : {}),
+          }}
+          scrollbarInset={!props.large && liquidGlass ? { top: topClearance() } : undefined}
           onScroll={
             props.large || props.capture
               ? (e) => {
@@ -752,6 +796,7 @@ function ScrollPage(props: {
             onSearch={() => search()}
             onCompose={() => compose()}
             hidden={bar.hidden}
+            scrollView={scrollRef()}
             paper={props.grouped ? "grouped" : undefined}
             barTestID="library-bar"
             searchTestID="library-search"

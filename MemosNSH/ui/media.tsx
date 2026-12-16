@@ -255,6 +255,8 @@ export function Lightbox(props: {
           label="Close"
           shortcut="Esc"
           variant="glass"
+          glassKind="clear"
+          shape="round"
           // Glass over the dark ground takes light content; the fallback card keeps the ink.
           tone={liquidGlass ? "inverse" : "default"}
           onPress={() => props.onOpenChange(false)}
@@ -279,7 +281,7 @@ export function Lightbox(props: {
       <If when={many() && props.open}>
         <StepKeys onStep={(by) => props.onStep?.(by)} />
         <View class="items-center" style={{ pointerEvents: "box-none" }}>
-          <GlassBar shape="capsule">
+          <GlassBar shape="capsule" kind="clear">
             <IconButton
               icon="chevron-left"
               label="Previous picture"
@@ -345,11 +347,24 @@ export function DocumentViewer(props: {
       }
       testID={props.testID}
     >
-      <View class={`flex-row items-center gap-2 border-b border-border ${pointer ? "px-4 py-2" : "px-4 pt-4 pb-3"}`}>
-        <Text class="flex-1 truncate text-sm font-semibold text-foreground">{props.title}</Text>
-        {props.actions}
-        <IconButton icon="x" label="Close" shortcut="Esc" variant="ghost" onPress={() => props.onOpenChange(false)} testID="document-close" />
-      </View>
+      <If
+        when={pointer}
+        else={
+          <View class="min-h-11 flex-row items-center gap-2 px-4 pt-5 pb-3">
+            <View class="w-12 items-start">
+              <IconButton icon="x" label="Close" variant="glass" shape="round" onPress={() => props.onOpenChange(false)} testID="document-close" />
+            </View>
+            <Text role="header" class="flex-1 truncate text-center text-[17px] font-semibold text-foreground">{props.title}</Text>
+            <View class="w-12 items-end">{props.actions}</View>
+          </View>
+        }
+      >
+        <View class="flex-row items-center gap-2 border-b border-border px-4 py-2">
+          <Text class="flex-1 truncate text-sm font-semibold text-foreground">{props.title}</Text>
+          {props.actions}
+          <IconButton icon="x" label="Close" shortcut="Esc" variant="ghost" onPress={() => props.onOpenChange(false)} testID="document-close" />
+        </View>
+      </If>
       <If when={props.src && props.open}>
         <If
           when={!failed()}

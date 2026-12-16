@@ -37,17 +37,16 @@ export function closeSwipeOnScroll(y: number) {
 }
 
 /** A card's swipe actions, from its commands: a swipe right pins (or, in the archive, restores) it; a swipe left
- * shows Archive, which a long swipe runs, and Delete. Someone else's memo has none. */
+ * shows Edit and Archive (which a long swipe runs) as circular buttons. Someone else's memo has none. */
 function swipeActions(memo: Memo): { leading: SwipeAction[]; trailing: SwipeAction[] } {
   const commands = memoCommands(memo);
   const action = (id: MemoCommand["id"], tone: SwipeAction["tone"], removes = false): SwipeAction[] => {
     const c = commands.find((c) => c.id === id);
-    // The swipe's buttons are too narrow for Delete's "…"; its confirmation still asks.
-    return c ? [{ id: c.id, label: c.label.replace(/…$/, ""), icon: c.icon, tone, removes, run: c.run, testID: `swipe-${c.id}` }] : [];
+    return c ? [{ id: c.id, label: c.label, icon: c.icon, tone, removes, run: c.run, testID: `swipe-${c.id}` }] : [];
   };
   return {
     leading: [...action("pin", "primary"), ...action("restore", "primary", true)],
-    trailing: [...action("archive", "neutral", true), ...action("delete", "destructive")],
+    trailing: [...action("archive", "neutral", true), ...action("edit", "primary")],
   };
 }
 

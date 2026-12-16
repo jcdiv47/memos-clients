@@ -1,6 +1,7 @@
 import { createAnimatedValue, effect, reduceMotion, signal, Text, untracked, View } from "nsh";
 import { Toggle, ToggleGroup } from "nsh/base";
 import { Icon, type IconName } from "./Icon";
+import { glass, liquidGlass } from "./glass";
 import { haptics } from "./haptics";
 import { spring } from "./motion";
 import { pointer } from "./size";
@@ -59,9 +60,13 @@ export function Segmented<T extends string>(props: {
     >
       <View
         accessibilityElementsHidden
-        // A hairline edge in place of a heavy shadow: the pill reads raised without a shadow clipped at the well's top.
-        class={`absolute ${pointer ? "top-0.5 bottom-0.5 left-0.5 rounded-(--radius-tight)" : "top-1 bottom-1 left-1 rounded-full"} border border-border/40 bg-raised shadow-xs shadow-shadow`}
-        style={{ borderCurve: "continuous", width: segment(), opacity: width() > 0 ? 1 : 0, transform: [{ translateX: x }] }}
+        // On iOS 26+ Liquid Glass, the sliding selection thumb is a luminous glass capsule; elsewhere a raised surface
+        // with a hairline edge.
+        class={`absolute ${pointer ? "top-0.5 bottom-0.5 left-0.5 rounded-(--radius-tight)" : "top-1 bottom-1 left-1 rounded-full"} ${!pointer && liquidGlass ? "" : "border border-border/40 bg-raised shadow-xs shadow-shadow"}`}
+        style={[
+          !pointer && liquidGlass ? glass("regular") : { borderCurve: "continuous" },
+          { width: segment(), opacity: width() > 0 ? 1 : 0, transform: [{ translateX: x }] },
+        ]}
       />
       <Each of={props.options} key={(o) => o.value}>
         {(option) => (

@@ -2,7 +2,7 @@ import { context, Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import { Spinner } from "./feedback";
 import { Icon, type IconName, type IconTone } from "./Icon";
-import { glass, glassFill, glassProminentFill } from "./glass";
+import { glass, glassFill, type GlassKind, glassProminentFill, liquidGlass } from "./glass";
 import { transition } from "./motion";
 import { dimensions, pointer, type Size, touchSlop } from "./size";
 import { hint } from "./Tooltip";
@@ -24,17 +24,17 @@ const surfaces: Record<ButtonVariant, string> = {
   outline: "border border-border bg-transparent hover:bg-hover active:bg-pressed disabled:bg-transparent",
   danger: "bg-destructive-wash hover:bg-destructive/15 active:bg-destructive/25 disabled:bg-destructive-wash",
   prompt: "justify-start bg-transparent hover:bg-hover active:bg-pressed disabled:bg-transparent",
-  glass: `rounded-full ${glassFill} hover:bg-hover active:bg-pressed`,
-  glassProminent: `rounded-full ${glassProminentFill} active:opacity-90`,
+  glass: `rounded-full ${glassFill} ${liquidGlass ? "" : "hover:bg-hover active:bg-pressed"}`,
+  glassProminent: `rounded-full ${glassProminentFill} ${liquidGlass ? "" : "active:opacity-90"}`,
   // A suggestion to take (a date written out): the tag chips' wash and ink, quieter than a commit.
   tinted: "bg-primary-wash hover:bg-primary-wash-strong active:bg-primary-wash-strong disabled:bg-primary-wash",
 };
 
 /** The material of the glass variants (none for the others), with continuous (squircle) corners where the outline is a
  * rounded rectangle; a circle or a capsule is exact as it is. */
-function surfaceStyle(variant: ButtonVariant, round = false) {
-  if (variant === "glass") return glass();
-  if (variant === "glassProminent") return glass("regular", "primary-solid");
+function surfaceStyle(variant: ButtonVariant, round = false, glassKind: GlassKind = "regular") {
+  if (variant === "glass") return glass(glassKind, undefined, true);
+  if (variant === "glassProminent") return glass(glassKind, "primary-solid", true);
   return round ? undefined : continuous;
 }
 
@@ -84,6 +84,8 @@ export const IconButtonShapeContext = context<IconButtonShape>("square");
 export interface ButtonProps {
   label: string;
   variant?: ButtonVariant;
+  /** Glass translucency for `glass` / `glassProminent`: `clear` over rich media/pictures. */
+  glassKind?: GlassKind;
   size?: Size;
   /** An icon before the label. */
   icon?: IconName;
@@ -123,8 +125,8 @@ export function Button(props: ButtonProps) {
       accessibilityHint={props.accessibilityHint}
       testID={props.testID}
       hitSlop={props.size === "sm" ? touchSlop : undefined}
-      style={surfaceStyle(variant())}
-      class={`flex-row items-center justify-center rounded-(--radius) ${dims().box} ${idle() ? "bg-well/55" : surfaces[variant()]} ${transition.press} active:scale-97 motion-reduce:active:scale-100 ${disabledLook(variant())} ${focusRing} ${props.selected ? "bg-primary-wash" : ""} ${props.class ?? ""}`}
+      style={surfaceStyle(variant(), !pointer || variant() === "glass" || variant() === "glassProminent", props.glassKind)}
+      class={`flex-row items-center justify-center ${pointer ? "rounded-(--radius)" : "rounded-full"} ${dims().box} ${idle() ? "bg-well/55" : surfaces[variant()]} ${transition.press} active:scale-97 motion-reduce:active:scale-100 ${disabledLook(variant())} ${focusRing} ${props.selected ? "bg-primary-wash" : ""} ${props.class ?? ""}`}
     >
       {/* A disabled commit's glyph recedes with its label: white on the faint well would vanish. */}
       <If when={props.loading} else={props.icon ? <Icon name={props.icon} size={dims().icon} tone={idle() ? "faint" : iconTones[variant()]} /> : null}>
@@ -144,6 +146,8 @@ export interface IconButtonProps {
   /** What it does, for screen readers and its tooltip. */
   label: string;
   variant?: Exclude<ButtonVariant, "danger"> | "danger";
+  /** Glass translucency for `glass` / `glassProminent`: `clear` over rich media/pictures. */
+  glassKind?: GlassKind;
   size?: Size;
   tone?: IconTone;
   disabled?: boolean;
@@ -188,7 +192,7 @@ export function IconButton(props: IconButtonProps) {
       testID={props.testID}
       hitSlop={touchSlop}
       tooltip={pointer && props.tooltip !== false ? hint(props.label, "bottom", props.shortcut) : undefined}
-      style={surfaceStyle(variant(), (props.shape ?? surfaceShape) === "round")}
+      style={surfaceStyle(variant(), (props.shape ?? surfaceShape) === "round" || variant() === "glass" || variant() === "glassProminent", props.glassKind)}
       class={`items-center justify-center ${radius()} ${dims().square} ${surfaces[variant()]} ${transition.press} active:scale-95 motion-reduce:active:scale-100 ${receded() ? "" : disabledLook(variant(), true)} ${focusRing} ${props.selected || props.expanded ? "bg-pressed" : ""} ${props.class ?? ""}`}
     >
       <If when={props.loading} else={<Icon name={props.icon} size={dims().icon} tone={props.tone ?? (props.selected ? "primary" : receded() ? "faint" : variant() === "primary" && props.disabled ? "faint" : iconTones[variant()])} />}>
