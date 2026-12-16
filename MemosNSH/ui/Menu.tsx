@@ -9,10 +9,11 @@ import {
   type MenuButtonItem,
   MenuItem as BaseMenuItem,
   MenuSeparator as BaseMenuSeparator,
+  Popover as BasePopover,
 } from "nsh/base";
 import { Icon, type IconName } from "./Icon";
 import { glass, liquidGlass } from "./glass";
-import { popupMotion, popupStartingFor } from "./motion";
+import { popupMotion, type PopupPlacement, popupStartingFor } from "./motion";
 import { dimensions, pointer } from "./size";
 
 /** The surface every popup shares (menus, selects, popovers): Liquid Glass floating over the window, a solid popover
@@ -34,7 +35,7 @@ const popupProps = {
 export function Menu(props: {
   trigger: JSX.Element;
   children: JSX.Element;
-  placement?: "top" | "bottom" | "left" | "right";
+  placement?: PopupPlacement;
   align?: "start" | "center" | "end";
   /** Layout only: the popup's width (a menu as wide as its trigger, the sidebar's Space switcher). */
   popupWidth?: string;
@@ -55,6 +56,44 @@ export function Menu(props: {
     >
       {props.children}
     </BaseMenu>
+  );
+}
+
+/** Content anchored to a trigger: a compact floating surface over the page, Liquid Glass where the system draws it,
+ * flipping to the other side when only that one has room. */
+export function Popover(props: {
+  trigger: JSX.Element;
+  children: JSX.Element;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  placement?: PopupPlacement;
+  align?: "start" | "center" | "end";
+  offset?: number;
+  margin?: number;
+  /** Extra classes for the floating box (padding, corner radius). */
+  popupClass?: string;
+}) {
+  const placement = () => props.placement ?? "bottom";
+  return (
+    <BasePopover
+      open={props.open}
+      onOpenChange={({ open }) => props.onOpenChange?.(open)}
+      trigger={props.trigger}
+      placement={placement()}
+      align={props.align ?? "start"}
+      offset={props.offset ?? 6}
+      margin={props.margin ?? 12}
+      popupClass={`rounded-(--radius-panel) p-1.5 ${
+        liquidGlass
+          ? "border border-popover-border bg-popover/95 shadow-lg shadow-shadow/60"
+          : "border border-popover-border bg-popover shadow-lg shadow-shadow"
+      } ${popupMotion.base} ${props.popupClass ?? ""}`}
+      popupStyle={popupMaterial}
+      popupStartingClass={popupStartingFor(placement())}
+      popupEndingClass={popupMotion.ending}
+    >
+      {props.children}
+    </BasePopover>
   );
 }
 

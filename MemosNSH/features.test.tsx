@@ -46,6 +46,24 @@ test("phone: a reaction on the open memo is joined and taken back", async () => 
   expect(server.calls).toContain("MemoService/DeleteMemoReaction");
 });
 
+test("phone: the reaction picker opens a tray, adds a reaction, and closes", async () => {
+  const server = fakeServer({ memos: SEED });
+  const app = await open("./App.tsx", { network: server.routes, storage: server.signedInStorage() });
+  await app.press("id:memo-card-memos/seed1");
+  await app.press("id:reaction-add");
+  await app.waitFor("id:react-👍");
+  expect(app.shows("id:react-🌱")).toBe(true);
+  await app.press("id:react-🎉");
+  await app.waitFor("label:🎉 1, yours");
+  await app.waitUntil(() => !app.shows("id:react-👍"));
+  await app.waitUntil(() => (server.memos.find((m) => m.name === "memos/seed1")!.reactions ?? []).length === 1);
+  // Opening it again marks the user's reaction and pressing it takes it back.
+  await app.press("id:reaction-add");
+  await app.waitFor("label:🎉, yours");
+  await app.press("id:react-🎉");
+  await app.waitUntil(() => (server.memos.find((m) => m.name === "memos/seed1")!.reactions ?? []).length === 0);
+});
+
 test("mac: the smile offers the instance's emoji (before Memos 26.11.1), and adds one", async () => {
   const server = fakeServer({ memos: SEED, version: "26.11.0" });
   const app = await open("./App.tsx", { ...desktop, network: server.routes, storage: server.signedInStorage() });

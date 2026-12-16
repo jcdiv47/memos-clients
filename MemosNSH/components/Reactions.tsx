@@ -1,12 +1,12 @@
 // Reactions on a memo: each emoji with how many left it, grouped in the order they were first left. On a card they
 // are a quiet summary; on an open memo each toggles the user's own, and a button adds another.
 
-import { View } from "nsh";
+import { signal, View } from "nsh";
 import type { Memo, Reaction } from "../api/types";
 import { describe, myReaction, toggleReaction } from "../store/memos";
 import { reactionChoices } from "../store/profile";
 import { currentUser } from "../store/session";
-import { haptics, IconButton, Menu, MenuItem, pointer, ReactionChip, SystemMenu, toastError } from "../ui";
+import { haptics, IconButton, pointer, Popover, ReactionChip, ReactionOption, toastError } from "../ui";
 
 /** The reactions grouped by emoji, in the order each was first left, with whether the user is among them. */
 export function groupReactions(reactions: readonly Reaction[], me: string): { emoji: string; count: number; mine: boolean }[] {
@@ -50,32 +50,43 @@ export function ReactionSummary(props: { memo: Memo; interactive?: boolean }) {
   );
 }
 
-/** Adds (or takes back) a reaction: the instance's emoji, the user's own checked. The system's menu on phones. */
+/** Adds (or takes back) a reaction: a floating tray of the instance's emoji, the user's own highlighted. */
 function ReactionPicker(props: { memo: Memo }) {
+  const open = signal(false);
   return (
-    <If
-      when={pointer}
-      else={
-        <SystemMenu
-          items={reactionChoices().map((emoji) => ({ id: emoji, label: emoji, checked: !!myReaction(props.memo, emoji) }))}
-          onSelect={(emoji) => toggle(props.memo, emoji)}
-          label="Add a reaction"
+    <Popover
+      open={open()}
+      onOpenChange={(next) => open.set(next)}
+      placement="top"
+      align="start"
+      popupClass={pointer ? "p-1" : "p-1.5"}
+      trigger={
+        <IconButton
           icon="smile-plus"
-          title="React"
+          label="Add a reaction"
+          size="sm"
+          shape="round"
+          hasPopup
+          expanded={open()}
           testID="reaction-add"
-          class="-my-2"
         />
       }
     >
-      <Menu align="start" trigger={<IconButton icon="smile-plus" label="Add a reaction" size="sm" hasPopup testID="reaction-add" />}>
-        <>
-          {() =>
-            reactionChoices().map((emoji) => (
-              <MenuItem label={emoji} checked={!!myReaction(props.memo, emoji)} onSelect={() => toggle(props.memo, emoji)} testID={`react-${emoji}`} />
-            ))
-          }
-        </>
-      </Menu>
-    </If>
+      <View class={`flex-row flex-wrap items-center gap-0.5 ${pointer ? "max-w-[272px]" : "max-w-[336px]"}`}>
+        <Each of={reactionChoices()}>
+          {(emoji) => (
+            <ReactionOption
+              emoji={emoji()}
+              mine={!!myReaction(props.memo, emoji())}
+              onPress={() => {
+                open.set(false);
+                toggle(props.memo, emoji());
+              }}
+              testID={`react-${emoji()}`}
+            />
+          )}
+        </Each>
+      </View>
+    </Popover>
   );
 }

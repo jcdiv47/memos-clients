@@ -266,6 +266,26 @@ export function ReactionChip(props: { emoji: string; count: number; mine?: boole
   );
 }
 
+/** One emoji choice inside a reaction picker: a round target that washes on hover and press, highlighted on Memos
+ * Blue's wash when the user has already left it. */
+export function ReactionOption(props: { emoji: string; mine?: boolean; onPress: () => void; testID?: string }) {
+  return (
+    <BaseButton
+      onPress={props.onPress}
+      selected={props.mine}
+      accessibilityLabel={`${props.emoji}${props.mine ? ", yours" : ""}`}
+      testID={props.testID}
+      class={`items-center justify-center rounded-full border ${pointer ? "size-8" : "size-10"} ${
+        props.mine ? "border-primary/35 bg-primary-wash" : "border-transparent"
+      } ${transition.press} hover:bg-hover active:bg-pressed active:scale-90 motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-ring`}
+    >
+      <Text accessibilityElementsHidden class={`leading-none ${pointer ? "text-[18px]" : "text-[22px]"}`}>
+        {props.emoji}
+      </Text>
+    </BaseButton>
+  );
+}
+
 /** A short state beside a title (Pinned, Archived): neutral unless it means something. */
 export function Badge(props: { label: string; icon?: IconName; tone?: "neutral" | "primary" }) {
   const primary = () => props.tone === "primary";

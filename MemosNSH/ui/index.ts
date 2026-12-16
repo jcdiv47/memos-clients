@@ -5,7 +5,7 @@ export { confirm, Dialog, FormSheet, PageSheet } from "./Dialog";
 export { Arrive, Banner, Empty, Skeleton, Spinner } from "./feedback";
 export { Field, SearchField, TextArea } from "./Field";
 export { Icon, type IconName, type IconTone } from "./Icon";
-export { ContextMenu, Menu, MenuItem, MenuLabel, MenuSeparator, popupSurface, SystemMenu } from "./Menu";
+export { ContextMenu, Menu, MenuItem, MenuLabel, MenuSeparator, Popover, popupSurface, SystemMenu } from "./Menu";
 export {
   distance,
   duration,
@@ -23,7 +23,7 @@ export { haptics } from "./haptics";
 export { DocumentViewer, FileChip, PlaceChip, PlaceLabel, fileIcon, fileSize, LinkCard, Lightbox, Thumbnail } from "./media";
 export { Segmented, type SegmentedOption } from "./Segmented";
 export { dimensions, pointer, type Size } from "./size";
-export { Avatar, Badge, Card, Chip, GlassBar, GlassPanel, ListRow, Pill, ReactionChip, ScopeButton, ScrollEdge, SectionHeader, Separator } from "./surfaces";
+export { Avatar, Badge, Card, Chip, GlassBar, GlassPanel, ListRow, Pill, ReactionChip, ReactionOption, ScopeButton, ScrollEdge, SectionHeader, Separator } from "./surfaces";
 export { glass, glassDestructiveFill, glassFill, glassProminentFill, type GlassKind, type GlassTint, liquidGlass } from "./glass";
 export { createSwipeBack, type SwipeBack } from "./swipeBack";
 export { SwipeRow, type SwipeAction, type SwipeSide } from "./SwipeRow";
