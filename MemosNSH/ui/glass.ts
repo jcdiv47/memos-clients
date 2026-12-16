@@ -13,11 +13,16 @@ export const liquidGlass = (platform.os === "ios" || platform.os === "macos") &&
 /** How much of what is behind shows through: `regular` for controls and bars, `clear` over pictures. */
 export type GlassKind = "regular" | "clear";
 
+/** Semantic tokens that may tint a Liquid Glass surface (primary commits, destructive actions). */
+export type GlassTint = "primary-solid" | "destructive";
+
 /** The style of a glass surface: the system's material, or a blur under the fallback fill (`glassFill`). `tint`
- * colors the material (a prominent button's solid accent, white glyph on it in both appearances). */
-export function glass(kind: GlassKind = "regular", tint?: "primary-solid"): ViewStyle {
+ * colors the material (a prominent button's solid accent, or a destructive action's red, white glyph on it in both
+ * appearances). `interactive` lets the glass react to presses and touches where the OS supports it. */
+export function glass(kind: GlassKind = "regular", tint?: GlassTint, interactive = false): ViewStyle {
   if (!liquidGlass) return { backdropFilter: "blur(20px)" };
-  return tint ? { glassEffect: kind, glassTintColor: token(tint) } : { glassEffect: kind };
+  const glassEffect = interactive ? (`${kind} interactive` as const) : kind;
+  return tint ? { glassEffect, glassTintColor: token(tint) } : { glassEffect };
 }
 
 /** The classes a glass surface takes where the system draws no glass: a translucent card with an edge and depth.
@@ -26,3 +31,6 @@ export const glassFill = liquidGlass ? "" : "border border-border/60 bg-card/80 
 
 /** As `glassFill`, for a prominent (primary-tinted) glass control. */
 export const glassProminentFill = liquidGlass ? "" : "bg-primary-solid";
+
+/** As `glassFill`, for a destructive (danger-tinted) glass control. */
+export const glassDestructiveFill = liquidGlass ? "" : "bg-destructive";

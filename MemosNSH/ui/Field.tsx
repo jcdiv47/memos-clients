@@ -55,7 +55,8 @@ export function Field(props: {
         accessibilityLabel={props.label}
         accessibilityState={{ invalid: !!props.error, disabled: !!props.disabled }}
         accessibilityDescribedBy={message() ? line() ?? null : null}
-        class={`rounded-(--radius) border ${pointer ? "bg-field" : "bg-card"} text-foreground ${pointer ? "placeholder:text-faint" : "placeholder:text-muted-foreground"} ${inputBox} ${transition.wash} ${
+        style={pointer ? undefined : { borderCurve: "continuous" }}
+        class={`${pointer ? "rounded-(--radius) bg-field placeholder:text-faint" : "rounded-(--radius-card) bg-card placeholder:text-muted-foreground"} border text-foreground ${inputBox} ${transition.wash} ${
           props.error ? "border-destructive" : "border-input focus:border-ring/75 focus:outline-3 focus:outline-ring/15"
         } ${props.disabled ? "opacity-60" : ""}`}
       />
@@ -123,7 +124,7 @@ export function SearchField(props: {
   return (
     <View
       // A page's field (`lg`) is a card-white field with an edge that turns to the focus color as it takes the keys.
-      class={`flex-row items-center gap-2 rounded-(--radius) ${props.bare ? "" : large() ? `border bg-card ${transition.wash} ${focused() ? "border-ring/75 outline-3 outline-ring/15" : "border-input"}` : "bg-well"} ${large() ? (pointer ? "min-h-9 px-3" : "min-h-11 px-3") : pointer ? "min-h-8 px-2.5" : props.bare ? "min-h-10 px-3" : "min-h-10 px-3"} ${props.class ?? ""}`}
+      class={`flex-row items-center gap-2 ${pointer ? "rounded-(--radius)" : "rounded-full"} ${props.bare ? "" : large() ? `border bg-card ${transition.wash} ${focused() ? "border-ring/75 outline-3 outline-ring/15" : "border-input"}` : "bg-well"} ${large() ? (pointer ? "min-h-9 px-3" : "min-h-11 px-3.5") : pointer ? "min-h-8 px-2.5" : props.bare ? "min-h-10 px-3" : "min-h-10 px-3.5"} ${props.class ?? ""}`}
       style={{ borderCurve: "continuous" }}
     >
       <Icon name="search" size={large() || !pointer ? 16 : 14} tone="muted" />
@@ -202,10 +203,10 @@ export function TextArea(props: {
       accessibilityLabel={props.label}
       testID={props.testID}
       scrollbar={props.maxHeight !== undefined}
-      style={props.maxHeight !== undefined ? { maxHeight: props.maxHeight } : undefined}
+      style={props.maxHeight !== undefined ? { maxHeight: props.maxHeight, ...(!pointer && field() ? { borderCurve: "continuous" as const } : {}) } : !pointer && field() ? { borderCurve: "continuous" } : undefined}
       class={`${props.textSize === "reading" && !pointer ? "leading-[1.55]" : "leading-relaxed"} text-foreground ${pointer ? "placeholder:text-faint" : "placeholder:text-muted-foreground"} ${pointer ? "text-sm" : props.textSize === "reading" ? "text-[17px]" : "text-base"} ${
         field()
-          ? `rounded-(--radius) border border-input bg-card px-3 py-2 focus:border-ring ${transition.wash}`
+          ? `${pointer ? "rounded-(--radius)" : "rounded-(--radius-card)"} border border-input bg-card px-3 py-2 focus:border-ring ${transition.wash}`
           : "bg-transparent px-1"
       } ${props.class ?? ""}`}
     />

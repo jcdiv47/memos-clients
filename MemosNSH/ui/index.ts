@@ -24,7 +24,7 @@ export { DocumentViewer, FileChip, PlaceChip, PlaceLabel, fileIcon, fileSize, Li
 export { Segmented, type SegmentedOption } from "./Segmented";
 export { dimensions, pointer, type Size } from "./size";
 export { Avatar, Badge, Card, Chip, GlassBar, GlassPanel, ListRow, Pill, ReactionChip, ScopeButton, ScrollEdge, SectionHeader, Separator } from "./surfaces";
-export { glass, glassFill, liquidGlass } from "./glass";
+export { glass, glassDestructiveFill, glassFill, glassProminentFill, type GlassKind, type GlassTint, liquidGlass } from "./glass";
 export { createSwipeBack, type SwipeBack } from "./swipeBack";
 export { SwipeRow, type SwipeAction, type SwipeSide } from "./SwipeRow";
 export { toast, toastError, Toaster } from "./Toast";

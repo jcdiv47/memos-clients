@@ -1,10 +1,11 @@
 // Surfaces and small parts: `Card`, `ListRow`, `SectionHeader`, `Chip`, `Badge`, `Avatar`, `Separator`.
 
 import { type JSX, Text, View } from "nsh";
+import type { IOSProps } from "nsh/types";
 import { Avatar as BaseAvatar, Button as BaseButton } from "nsh/base";
 import { IconButtonShapeContext } from "./Button";
 import { Icon, type IconName } from "./Icon";
-import { glass, glassFill } from "./glass";
+import { glass, glassFill, type GlassKind, liquidGlass } from "./glass";
 import { transition } from "./motion";
 import { pointer } from "./size";
 
@@ -198,9 +199,23 @@ export function Chip(props: {
   );
 }
 
-/** One of a few scopes, side by side (the phone's Spaces over the timeline): a capsule a finger finds, the chosen one
- * filled in ink. Choosing changes fill and color, never size, so the row never reflows. */
+/** One of a few scopes, side by side (the phone's Spaces over the timeline, Search's quick filters): a capsule a
+ * finger finds. On iOS 26+ Liquid Glass, non-tag pills use interactive Liquid Glass (tinted in primary when chosen);
+ * elsewhere a flat fill stands in. Choosing changes fill and color, never size, so the row never reflows. */
 export function Pill(props: { label: string; leading?: JSX.Element; selected?: boolean; /** A tag: Memos Blue on its wash, as tags are everywhere. */ tone?: "tag"; onPress: () => void; testID?: string }) {
+  const isGlass = () => !pointer && liquidGlass && props.tone !== "tag";
+  const pillStyle = () =>
+    isGlass()
+      ? props.selected
+        ? glass("regular", "primary-solid", true)
+        : glass("regular", undefined, true)
+      : continuous;
+  const surface = () => {
+    if (isGlass()) return "";
+    if (props.selected) return "bg-primary-solid";
+    if (props.tone === "tag") return "bg-primary-wash active:bg-primary-wash-strong";
+    return "border border-card-border bg-card active:bg-well";
+  };
   return (
     <BaseButton
       onPress={props.onPress}
@@ -208,10 +223,8 @@ export function Pill(props: { label: string; leading?: JSX.Element; selected?: b
       accessibilityLabel={props.label}
       testID={props.testID}
       hitSlop={6}
-      style={continuous}
-      class={`min-h-9 flex-row items-center gap-1.5 rounded-full px-3.5 ${transition.press} active:scale-97 motion-reduce:active:scale-100 ${
-        props.selected ? "bg-primary-solid" : props.tone === "tag" ? "bg-primary-wash active:bg-primary-wash-strong" : "border border-card-border bg-card active:bg-well"
-      } focus-visible:outline-2 focus-visible:outline-ring`}
+      style={pillStyle()}
+      class={`min-h-9 flex-row items-center gap-1.5 rounded-full px-3.5 ${transition.press} active:scale-97 motion-reduce:active:scale-100 ${surface()} focus-visible:outline-2 focus-visible:outline-ring`}
     >
       {props.leading}
       <Text class={`text-sm font-medium ${props.selected ? "text-primary-solid-foreground" : props.tone === "tag" ? "text-primary" : "text-foreground"}`}>{props.label}</Text>
@@ -300,7 +313,17 @@ export function Separator(props: { vertical?: boolean; /** Between rows inside a
  * buttons). Apple's Liquid Glass on iOS and macOS 26, a blurred translucent card elsewhere. Its controls are plain
  * (`ghost`, `prompt`, a `primary` commit): never glass on glass, never glass on content. `capsule` hugs a row of
  * icon buttons (a toolbar group); `panel` is a bar with room for a field. */
-export function GlassBar(props: { children: JSX.Element; shape?: "panel" | "capsule" | "pill"; class?: string; testID?: string }) {
+export function GlassBar(props: {
+  children: JSX.Element;
+  shape?: "panel" | "capsule" | "pill";
+  /** `clear` over rich media (the lightbox); `regular` elsewhere. */
+  kind?: GlassKind;
+  /** Interactive glass for bars that act as a single pressable control (Search trigger). */
+  interactive?: boolean;
+  ios?: IOSProps;
+  class?: string;
+  testID?: string;
+}) {
   // A capsule's round buttons sit concentric with its ends: one even 2-point inset, and the same gap between them. A
   // pill is a single line (a field and its round button) whose ends are round too, the button concentric at 4 points.
   const shape = () =>
@@ -308,7 +331,8 @@ export function GlassBar(props: { children: JSX.Element; shape?: "panel" | "caps
   return (
     <View
       class={`flex-row items-center ${shape()} ${glassFill} ${props.class ?? ""}`}
-      style={[{ borderCurve: "continuous" }, glass()]}
+      style={[{ borderCurve: "continuous" }, glass(props.kind ?? "regular", undefined, props.interactive)]}
+      ios={props.ios}
       testID={props.testID}
     >
       {/* A capsule is round: so are the buttons in it, concentric with its ends. */}

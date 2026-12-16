@@ -1,7 +1,7 @@
 // A feed's memos as a virtualized list of cards, with its loading, empty, error and end states. The list owns the
 // scrolling; the page around it owns the header.
 
-import { effect, type JSX, List, signal, Text, View } from "nsh";
+import { effect, type JSX, List, signal, Text, View, type ViewRef } from "nsh";
 import type { ScrollEvent } from "nsh/types";
 import type { Memo } from "../api/types";
 import { dayGroup } from "../lib/time";
@@ -55,6 +55,8 @@ export function Timeline(props: {
   onScrollOffset?: (y: number) => void;
   /** Where the list is, all of it (offset, content and viewport): a bar that minimizes as the memos scroll. */
   onScroll?: (event: ScrollEvent) => void;
+  /** The list's scroll view, for iOS 26's native floating bar scroll edge (`scrollEdgeElement`). */
+  scrollRef?: (ref: ViewRef) => void;
   testID?: string;
 }) {
   effect(() => props.feed.ensureLoaded());
@@ -76,7 +78,7 @@ export function Timeline(props: {
     // the list (the list's own gap); with nothing, the list starts there.
     <View
       class={`w-full gap-3 ${pointer ? (props.header ? (props.headerKind === "label" ? "" : "pb-6") : "") : props.header ? (props.headerKind === "label" ? "pt-2" : "pb-2") : ""} ${READABLE}`}
-      style={{ paddingTop: props.topInset === undefined ? 0 : props.topInset + (pointer && !props.header ? -2 : 8) }}
+      style={{ paddingTop: props.topInset === undefined ? 0 : pointer ? props.topInset + (!props.header ? -2 : 8) : props.topInset }}
     >
       {props.header}
       <If when={status() === "error" && memos().length > 0}>
@@ -137,6 +139,7 @@ export function Timeline(props: {
 
   return (
     <List
+      ref={props.scrollRef}
       each={memos()}
       keyExtractor={(memo) => memo.name}
       estimatedItemSize={pointer ? 140 : 170}
@@ -164,6 +167,7 @@ export function Timeline(props: {
           : undefined
       }
       testID={props.testID}
+      scrollbarInset={!pointer && props.topInset ? { top: props.topInset } : undefined}
       contentClass={`${pointer ? "gap-2.5 px-6 pt-1" : "gap-3 px-4 pt-2"}`}
       class="flex-1"
     >

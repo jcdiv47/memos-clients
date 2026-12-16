@@ -8,7 +8,7 @@ import { ApiError } from "../api/types";
 import { describe } from "../store/memos";
 import { signIn, useOnDevice } from "../store/session";
 import { clearSsoFailure, lookUp, serverInfo, ssoFailure, ssoWorking, startSso } from "../store/sso";
-import { Arrive, Banner, Button, duration, Field, glideNextLayout, haptics, pointer, Segmented, Separator } from "../ui";
+import { Arrive, Banner, Button, duration, Field, glideNextLayout, haptics, liquidGlass, pointer, Segmented, Separator } from "../ui";
 
 type Method = "password" | "token";
 
@@ -210,7 +210,7 @@ export function SignIn() {
         <If when={method() === "token" || allowsPassword()}>
           <Button
             label={working() ? "Signing in…" : "Sign in"}
-            variant="primary"
+            variant={!pointer && liquidGlass ? "glassProminent" : "primary"}
             size="md"
             loading={working()}
             disabled={ssoWorking() !== null}
@@ -238,7 +238,7 @@ export function SignIn() {
               {(provider) => (
                 <Button
                   label={ssoWorking() === provider().name ? "Signing in…" : `Continue with ${provider().title}`}
-                  variant="secondary"
+                  variant={!pointer && liquidGlass ? "glass" : "secondary"}
                   size="md"
                   icon="key-round"
                   loading={ssoWorking() === provider().name}
@@ -255,7 +255,7 @@ export function SignIn() {
         </If>
 
         <View class="gap-1.5">
-          <Button label="Use on this device" variant="secondary" size="md" icon={pointer ? "monitor" : "smartphone"} onPress={() => void useOnDevice()} testID="on-device" />
+          <Button label="Use on this device" variant={!pointer && liquidGlass ? "glass" : "secondary"} size="md" icon={pointer ? "monitor" : "smartphone"} onPress={() => void useOnDevice()} testID="on-device" />
           <Text class="text-center text-xs text-muted-foreground">Memos stay on this device and never upload.</Text>
         </View>
       </View>
