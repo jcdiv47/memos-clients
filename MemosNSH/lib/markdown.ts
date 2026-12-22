@@ -22,6 +22,18 @@ function* proseLines(content: string): Generator<{ line: string; index: number }
   }
 }
 
+/** Whether the line starting at `lineStart` is inside a fenced code block (```) or a math block ($$). */
+export function inFence(text: string, lineStart: number): boolean {
+  let open: string | null = null;
+  for (const line of text.slice(0, lineStart).split("\n")) {
+    const fence = /^\s*(```|~~~|\$\$)/.exec(line)?.[1];
+    if (!fence) continue;
+    if (open === null) open = fence;
+    else if (open === fence) open = null;
+  }
+  return open !== null;
+}
+
 /** The distinct tags of a memo's content, in order of appearance. */
 export function extractTags(content: string): string[] {
   const tags: string[] = [];

@@ -12,6 +12,7 @@ import { takeComposeText } from "../nav";
 import { Badge, Button, Chip, GlassBar, glideNextLayout, haptics, Icon, IconButton, PlaceChip, pointer, Select, type SelectOption, TextArea, toastError } from "../ui";
 import { selectedSpace, spaceByName, spaceLabel, spaces } from "../store/spaces";
 import { datePhraseBefore, formatFullDate, writeOutDate } from "../lib/datePhrases";
+import { listEditAfterReturn } from "../lib/lists";
 import { now } from "../store/clock";
 
 /** The Space picker's value for a memo in none. */
@@ -93,11 +94,36 @@ export function Composer(props: ComposerProps) {
   };
   let input: InputRef | undefined;
 
+  // Where the user is in the text; null until the editor says, which is the end of it.
+  const selection = signal<{ start: number; end: number } | null>(null);
+  /** The cursor, or null while text is selected. Within the text: the editor may tell of the cursor before the text. */
+  const cursor = () => {
+    const at = selection();
+    if (!at) return draft().length;
+    return at.start === at.end ? Math.min(at.end, draft().length) : null;
+  };
+  /** Another text in place of the draft, with the cursor at its end. */
+  const replaceDraft = (text: string) => {
+    batch(() => {
+      draft.set(text);
+      selection.set(null);
+    });
+  };
+  /** The app's own edit of the text, leaving the cursor at `at` (the end without it). */
+  const rewrite = (text: string, at = text.length) => {
+    batch(() => {
+      draft.set(text);
+      selection.set({ start: at, end: at });
+    });
+    keepDraft(text);
+    input?.setSelection(at);
+  };
+
   // A new memo's text survives quitting the app.
   const draftStorage = draftKey();
   if (!editing && !props.initialText) {
     void Storage.getItem(draftStorage).then((saved) => {
-      if (saved && !untracked(draft)) draft.set(saved);
+      if (saved && !untracked(draft)) replaceDraft(saved);
     });
   }
   let draftTimer: ReturnType<typeof setTimeout> | undefined;
@@ -125,7 +151,7 @@ export function Composer(props: ComposerProps) {
       props.focusRequest?.();
       // A link's text (`memos://new?text=`) starts the memo, in place of what was there.
       const text = takeComposeText();
-      if (text) untracked(() => draft.set(text));
+      if (text) untracked(() => replaceDraft(text));
       if (first) {
         first = false;
         return;
@@ -135,7 +161,7 @@ export function Composer(props: ComposerProps) {
   }
 
   // The tag being typed at the end of the text (`#wo`): the user's tags it could become, most used first.
-  const tagQuery = () => /(?:^|\s)#([\p{L}\p{N}_/-]*)$/u.exec(draft())?.[1];
+  const tagQuery = () => (cursor() === draft().length ? /(?:^|\s)#([\p{L}\p{N}_/-]*)$/u.exec(draft())?.[1] : undefined);
   const tagSuggestions = () => {
     const query = tagQuery();
     if (query === undefined) return [];
@@ -148,24 +174,43 @@ export function Composer(props: ComposerProps) {
   /** Completes the tag being typed, with a space after it to go on writing. */
   const completeTag = (tag: string) => {
     haptics.selection();
-    const text = untracked(draft).replace(/#([\p{L}\p{N}_/-]*)$/u, `#${tag} `);
-    draft.set(text);
-    keepDraft(text);
     input?.focus();
+    rewrite(untracked(draft).replace(/#([\p{L}\p{N}_/-]*)$/u, `#${tag} `));
   };
   if (!untracked(areTagsLoaded)) void refreshTags();
 
-  // A date said the way people say it at the end of the text ("tomorrow 8pm"): offered written out in full, so the memo
+  // A date said the way people say it just before the cursor ("tomorrow 8pm"): offered written out in full, so the memo
   // still says which day it meant when read next month. A tag being typed comes first.
-  const datePhrase = () => (tagSuggestions().length > 0 ? null : datePhraseBefore(draft(), draft().length, new Date(now())));
+  const datePhrase = () => {
+    const at = cursor();
+    return at === null || tagSuggestions().length > 0 ? null : datePhraseBefore(draft(), at, new Date(now()));
+  };
   const writeOut = () => {
     const phrase = untracked(datePhrase);
     if (!phrase) return;
     haptics.selection();
-    const { text } = writeOutDate(untracked(draft), phrase);
+    const written = writeOutDate(untracked(draft), phrase, untracked(cursor) ?? undefined);
+    input?.focus();
+    rewrite(written.text, written.cursor);
+  };
+
+  // Return in a list starts its next item, or ends the list from an empty one. The key comes before its edit, so what
+  // follows the cursor then still follows it after, whatever the edit is (a correction can come with the return).
+  let afterReturn: number | null = null;
+  const keyPressed = (key: string) => {
+    const at = untracked(selection);
+    const length = untracked(draft).length;
+    afterReturn = key === "Enter" ? length - Math.min(at?.end ?? length, length) : null;
+  };
+  const edited = (text: string) => {
     draft.set(text);
     keepDraft(text);
-    input?.focus();
+    if (afterReturn === null) return;
+    const edit = listEditAfterReturn(text, text.length - afterReturn);
+    afterReturn = null;
+    // The marker goes in as typed, so it can be undone.
+    if (edit?.kind === "continue") input?.insertText(edit.marker);
+    else if (edit) rewrite(edit.text, edit.cursor);
   };
 
   // A memo of only files is a memo too.
@@ -203,7 +248,7 @@ export function Composer(props: ComposerProps) {
         uploads.keep();
         clearTimeout(draftTimer);
         pendingDraft = undefined;
-        draft.set("");
+        replaceDraft("");
         place.set(undefined);
         void Storage.removeItem(draftStorage);
       }
@@ -430,10 +475,9 @@ export function Composer(props: ComposerProps) {
       <TextArea
         ref={(node) => (input = node)}
         value={draft()}
-        onChange={(value) => {
-          draft.set(value);
-          keepDraft(value);
-        }}
+        onChange={edited}
+        onKeyPress={keyPressed}
+        onSelectionChange={(at) => selection.set(at)}
         onFocus={() => {
           focused.set(true);
           takeKeys();
