@@ -1,6 +1,6 @@
 # Memos
 
-The app is `MemosNSH/`: TSX on Native Shell (NSH) 0.9, one code base for macOS and iOS. Its README says what it does
+The app is `MemosNSH/`: TSX on Native Shell (NSH) 0.10, one code base for macOS and iOS. Its README says what it does
 and where the code lives.
 
 ## Done means
