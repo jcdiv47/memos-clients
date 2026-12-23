@@ -2,9 +2,14 @@
 
 /** A `#tag` in text: `#` not after a letter, digit or `_`, then letters, digits, `_`, `-` and `/` (sub-tags). The
  * Rust-regex form `TextView` takes for its `pattern` extension (`\B#`: no word character before the `#`) and the JS
- * form below match the same text. */
+ * form below match the same text: the JS one leaves what comes before the `#` to `afterWord`, as a lookbehind for it
+ * runs at every character and took a millisecond for a page of text. */
 export const TAG_PATTERN_RUST = String.raw`\B#([\p{L}\p{N}_/-]+)`;
-const TAG_PATTERN = /(?<![\p{L}\p{N}_])#([\p{L}\p{N}_/-]+)/gu;
+const TAG_PATTERN = /#([\p{L}\p{N}_/-]+)/gu;
+const WORD_END = /[\p{L}\p{N}_]$/u;
+
+/** Whether the character before `at` belongs to a word: a `#` there (`a#b`) starts no tag. */
+const afterWord = (text: string, at: number) => at > 0 && WORD_END.test(text.slice(Math.max(0, at - 2), at));
 
 /** Lines inside fenced code blocks, which carry no tags or tasks. */
 function* proseLines(content: string): Generator<{ line: string; index: number }> {
@@ -37,9 +42,14 @@ export function inFence(text: string, lineStart: number): boolean {
 /** The distinct tags of a memo's content, in order of appearance. */
 export function extractTags(content: string): string[] {
   const tags: string[] = [];
+  if (!content.includes("#")) return tags;
   for (const { line } of proseLines(content)) {
+    if (!line.includes("#")) continue;
     const withoutCode = line.replace(/`[^`]*`/g, "");
-    for (const match of withoutCode.matchAll(TAG_PATTERN)) {
+    // `exec` rather than `matchAll`, which compiles the pattern again on every call.
+    TAG_PATTERN.lastIndex = 0;
+    for (let match = TAG_PATTERN.exec(withoutCode); match; match = TAG_PATTERN.exec(withoutCode)) {
+      if (afterWord(withoutCode, match.index)) continue;
       const tag = match[1].replace(/[/-]+$/, "");
       if (tag && !/^\d+$/.test(tag) && !tags.includes(tag)) tags.push(tag);
     }
@@ -75,6 +85,8 @@ export function setTask(content: string, index: number, checked: boolean): strin
 export function taskProgress(content: string): { done: number; total: number } {
   let done = 0;
   let total = 0;
+  // Most memos have no task: one look for a box spares reading them line by line.
+  if (!/\[[ xX]\]/.test(content)) return { done, total };
   for (const { line } of proseLines(content)) {
     const match = TASK.exec(line);
     if (!match) continue;
@@ -94,7 +106,7 @@ export function memoTitle(content: string, max = 80): string {
       .replace(/[*_~`]/g, "")
       .replace(/!\[[^\]]*]\([^)]*\)/g, "")
       .replace(/\[([^\]]*)]\([^)]*\)/g, "$1")
-      .replace(/(?<![\p{L}\p{N}_])#[\p{L}\p{N}_/-]+/gu, "")
+      .replace(TAG_PATTERN, (tag, _name, at: number, whole: string) => (afterWord(whole, at) ? tag : ""))
       .replace(/\s+/g, " ")
       .trim();
     if (text) return text.length > max ? `${text.slice(0, max - 1)}…` : text;

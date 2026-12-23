@@ -28,5 +28,5 @@ export { glass, glassDestructiveFill, glassFill, glassProminentFill, type GlassK
 export { createSwipeBack, type SwipeBack } from "./swipeBack";
 export { SwipeRow, type SwipeAction, type SwipeSide } from "./SwipeRow";
 export { toast, toastError, Toaster } from "./Toast";
-export { hint } from "./Tooltip";
+export { Hint } from "./Tooltip";
 export { Heatmap, HeatmapLegend, type HeatmapDay } from "./Heatmap";

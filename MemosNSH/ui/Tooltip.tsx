@@ -2,13 +2,15 @@ import { Text, View } from "nsh";
 import { Tooltip as BaseTooltip } from "nsh/base";
 import { tooltipMotion } from "./motion";
 
-/** The app's tooltip bubble, for an element's `tooltip` prop: `tooltip={hint("Pin")}`. Shown on the desktops when the
+/** The app's tooltip bubble, for an element's `tooltip` prop: `tooltip={<Hint text="Pin" />}`. Shown on the desktops when the
  * pointer rests on the element or the keyboard focuses it; phones show none, so it never carries what a touch user
- * needs. A `shortcut` (as `keymap.label` writes it) follows the label, quieter, as the menu bar shows one. */
-export function hint(text: string, placement: "top" | "bottom" | "left" | "right" = "bottom", shortcut?: string) {
+ * needs. A `shortcut` (as `keymap.label` writes it) follows the label, quieter, as the menu bar shows one.
+ * A component, so it is made once and only its text follows a recycled card's memo: built by a function call it was
+ * a third of the work of scrolling the Mac's timeline. */
+export function Hint(props: { text: string; placement?: "top" | "bottom" | "left" | "right"; shortcut?: string }) {
   return (
     <BaseTooltip
-      placement={placement}
+      placement={props.placement ?? "bottom"}
       offset={6}
       // A beat of intent before the first one; the system then shows its neighbours at once as the pointer moves on.
       delay={400}
@@ -18,8 +20,8 @@ export function hint(text: string, placement: "top" | "bottom" | "left" | "right
       endingClass={tooltipMotion.ending}
     >
       <View class="flex-row items-baseline gap-2">
-        <Text class="text-xs text-popover-foreground">{text}</Text>
-        {shortcut ? <Text class="text-xs text-muted-foreground tabular-nums">{shortcut}</Text> : null}
+        <Text class="text-xs text-popover-foreground">{props.text}</Text>
+        {props.shortcut ? <Text class="text-xs text-muted-foreground tabular-nums">{props.shortcut}</Text> : null}
       </View>
     </BaseTooltip>
   );

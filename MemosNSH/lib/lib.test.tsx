@@ -8,7 +8,42 @@ import { initialVisibility } from "../components/visibility";
 import { markMatches } from "../components/MemoContent";
 import type { Memo } from "../api/types";
 import { extractTags, firstWebLink, matchesTag, memoTitle, setTask, taskProgress } from "./markdown";
-import { dayGroup, relativeTime, shortDayTime } from "./time";
+import { same } from "./same";
+import { dayGroup, fullTime, relativeTime, shortDayTime } from "./time";
+
+test("tags: found as the renderer's pattern finds them, whatever comes before the #", () => {
+  // The rule as one pattern, with the lookbehind `extractTags` spares itself.
+  const rule = /(?<![\p{L}\p{N}_])#([\p{L}\p{N}_/-]+)/gu;
+  const slow = (text: string) => {
+    const tags: string[] = [];
+    for (const [, name] of text.matchAll(rule)) {
+      const tag = name.replace(/[/-]+$/, "");
+      if (tag && !/^\d+$/.test(tag) && !tags.includes(tag)) tags.push(tag);
+    }
+    return tags;
+  };
+  const parts = ["#", "#", "a", "é", "字", "𝒳", "👍", "7", "_", "-", "/", " ", ".", "(", "work"];
+  // A fixed sequence of texts, so a failure repeats.
+  let seed = 7;
+  const next = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+  for (let i = 0; i < 400; i += 1) {
+    const text = Array.from({ length: 1 + next(9) }, () => parts[next(parts.length)]).join("");
+    expect({ text, tags: extractTags(text) }).toEqual({ text, tags: slow(text) });
+  }
+  expect(memoTitle("Ship it #work a#b")).toBe("Ship it a#b");
+});
+
+test("same: equal data is the same whatever its objects, and a missing field is an undefined one", () => {
+  const memo = { name: "memos/a", tags: ["x"], location: { latitude: 1 }, space: undefined };
+  expect(same(memo, { name: "memos/a", tags: ["x"], location: { latitude: 1 } })).toBe(true);
+  expect(same({ name: "memos/a", tags: ["x"], location: { latitude: 1 } }, memo)).toBe(true);
+  expect(same(memo, { ...memo, space: "spaces/home" })).toBe(false);
+  expect(same(memo, { ...memo, tags: ["x", "y"] })).toBe(false);
+  expect(same(memo, { ...memo, location: { latitude: 2 } })).toBe(false);
+  expect(same([], {})).toBe(false);
+  expect(same(null, {})).toBe(false);
+  expect(same(undefined, memo)).toBe(false);
+});
 
 test("tags: words after #, not headings, not inside code", () => {
   const content = "# Heading\nGreat idea #work and #work/ios, see `#notatag`.\n```\n#alsonot\n```\nend #idea";
@@ -116,6 +151,25 @@ test("search marks matches in the text, never in code, links' targets, URLs or t
 
 test("a searched word that looks like HTML is marked as text", () => {
   expect(markMatches("x <b> y", "<b>")).toBe("x <mark>&lt;b&gt;</mark> y");
+});
+
+test("dates: read as the device's own calendar and clock read them, across a year's clock changes", () => {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const now = new Date(2026, 11, 8, 9, 30).getTime();
+  // Every 7 h 19 min for two years back: each hour of the day, each day, and both sides of every clock change.
+  for (let time = now - 730 * 86_400_000; time < now; time += 26_340_000) {
+    const date = new Date(time);
+    const iso = date.toISOString();
+    const clock = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+    expect(fullTime(iso).endsWith(`${date.getDate()}, ${date.getFullYear()} at ${clock}`)).toBe(true);
+    const days = Math.round((midnight(new Date(now)) - midnight(date)) / 86_400_000);
+    if (days === 1) expect(relativeTime(iso, now)).toBe(`Yesterday ${clock}`);
+    expect(dayGroup(iso, now) === "Today").toBe(days <= 0);
+    expect(dayGroup(iso, now) === "Yesterday").toBe(days === 1);
+    expect(dayGroup(iso, now) === "Previous 7 Days").toBe(days > 1 && days < 7);
+    expect(dayGroup(iso, now) === "Previous 30 Days").toBe(days >= 7 && days < 30);
+  }
 });
 
 test("dates: a phone's timeline groups memos by day as Notes does", () => {

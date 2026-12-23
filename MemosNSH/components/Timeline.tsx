@@ -142,7 +142,7 @@ export function Timeline(props: {
       ref={props.scrollRef}
       each={memos()}
       keyExtractor={(memo) => memo.name}
-      estimatedItemSize={pointer ? 140 : 170}
+      estimatedItemSize={pointer ? 180 : 200}
       header={Header}
       empty={EmptyState}
       footer={Footer}
@@ -171,20 +171,25 @@ export function Timeline(props: {
       contentClass={`${pointer ? "gap-2.5 px-6 pt-1" : "gap-3 px-4 pt-2"}`}
       class="flex-1"
     >
-      {(memo, index) => (
-        <View class={`w-full ${READABLE}`}>
-          {/* Phones: the memos grouped by day as Notes groups a list, each group under its own heading; pinned ones
-              first, with no heading of their own: each card's Pinned badge already says so (search results, headed
-              by their count, stay one list). Worked out from the data alone, so a recycled cell shows its row's
-              heading. */}
-          <If when={!pointer && props.headerKind !== "label" && startsGroup(index()) && !memo().pinned}>
-            <Text role="header" class={`px-1 pb-2 text-[15px] font-semibold text-foreground ${index() === 0 ? "" : "pt-3"}`}>
-              {groupOf(memo())}
-            </Text>
-          </If>
-          <MemoCard class="w-full" memo={memo()} enterDelay={waveDelay(index())} />
-        </View>
-      )}
+      {(memo, index) =>
+        // The desktops' timeline has no day headings, so its row is the card itself: a view less on every row.
+        pointer ? (
+          <MemoCard class={`w-full ${READABLE}`} memo={memo()} enterDelay={waveDelay(index())} />
+        ) : (
+          <View class={`w-full ${READABLE}`}>
+            {/* Phones: the memos grouped by day as Notes groups a list, each group under its own heading; pinned ones
+                first, with no heading of their own: each card's Pinned badge already says so (search results, headed
+                by their count, stay one list). Worked out from the data alone, so a recycled cell shows its row's
+                heading. */}
+            <If when={props.headerKind !== "label" && startsGroup(index()) && !memo().pinned}>
+              <Text role="header" class={`px-1 pb-2 text-[15px] font-semibold text-foreground ${index() === 0 ? "" : "pt-3"}`}>
+                {groupOf(memo())}
+              </Text>
+            </If>
+            <MemoCard class="w-full" memo={memo()} enterDelay={waveDelay(index())} />
+          </View>
+        )
+      }
     </List>
   );
 }
