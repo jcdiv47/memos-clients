@@ -2,7 +2,7 @@
 // to Storage directly, so both libraries behave the same in every screen.
 
 import { Storage } from "nsh";
-import type { MemosClient } from "../api/client";
+import type { MemosClient, ServerFeatures } from "../api/client";
 import { Buffer } from "buffer";
 import {
   ApiError,
@@ -141,30 +141,34 @@ export class ServerBackend implements Backend {
 
   constructor(private readonly client: MemosClient) {}
 
-  /** `filter` narrowed to memos that aren't comments, on servers whose lists include comments (Memos 26.11.2). */
-  private async topLevel(filter: string): Promise<string> {
-    if (!(await this.client.features()).commentsAsMemos) return filter;
-    // First, so a saved view's filter stays last, as the server keeps it.
-    return filter ? `parent == null && ${filter}` : "parent == null";
-  }
-
-  /** The `filter` field of a request counting only memos that aren't comments, where the server needs one. */
-  private async topLevelFilter(): Promise<{ filter?: string }> {
-    const filter = await this.topLevel("");
-    return filter ? { filter } : {};
+  /** Sends a request whose filter leaves comments out where the server lists them with memos (Memos 26.11.2): `send`
+   * gets the narrowing of a filter. The server's version decides, and is asked for on each launch; rather than wait
+   * for it, the request goes out beside the question as the server was last known, and again if it has changed. */
+  private async topLevel<T>(send: (narrow: (filter: string) => string) => Promise<T>): Promise<T> {
+    const as = ({ commentsAsMemos }: ServerFeatures) =>
+      // First, so a saved view's filter stays last, as the server keeps it.
+      send((filter) => (!commentsAsMemos ? filter : filter ? `parent == null && ${filter}` : "parent == null"));
+    const known = this.client.rememberedFeatures();
+    if (!known) return as(await this.client.features());
+    const [sent, now] = await Promise.allSettled([as(known), this.client.features()]);
+    if (now.status === "fulfilled" && now.value.commentsAsMemos !== known.commentsAsMemos) return as(now.value);
+    if (sent.status === "rejected") throw sent.reason;
+    return sent.value;
   }
 
   async listMemos(query: MemoQuery, pageToken: string, signal?: AbortSignal): Promise<MemoPage> {
-    const response = await this.client.call<{ memos?: Memo[]; nextPageToken?: string }>(
-      "MemoService/ListMemos",
-      {
-        pageSize: PAGE_SIZE,
-        pageToken,
-        state: query.state,
-        orderBy: "pinned desc, create_time desc",
-        filter: await this.topLevel(celFilter(query, this.client.user.name)),
-      },
-      signal,
+    const response = await this.topLevel((narrow) =>
+      this.client.call<{ memos?: Memo[]; nextPageToken?: string }>(
+        "MemoService/ListMemos",
+        {
+          pageSize: PAGE_SIZE,
+          pageToken,
+          state: query.state,
+          orderBy: "pinned desc, create_time desc",
+          filter: narrow(celFilter(query, this.client.user.name)),
+        },
+        signal,
+      ),
     );
     return { memos: (response.memos ?? []).map(normalizeMemo), nextPageToken: response.nextPageToken ?? "" };
   }
@@ -235,10 +239,12 @@ export class ServerBackend implements Backend {
   }
 
   async tagCounts(space?: string): Promise<Record<string, number>> {
-    const filter = await this.topLevel(space ? `space == ${celString(space)}` : "");
-    const stats = await this.client.call<{ tagCounts?: Record<string, number> }>("UserService/GetUserStats", {
-      name: this.client.user.name,
-      ...(filter ? { filter } : {}),
+    const stats = await this.topLevel((narrow) => {
+      const filter = narrow(space ? `space == ${celString(space)}` : "");
+      return this.client.call<{ tagCounts?: Record<string, number> }>("UserService/GetUserStats", {
+        name: this.client.user.name,
+        ...(filter ? { filter } : {}),
+      });
     });
     return stats.tagCounts ?? {};
   }
@@ -315,11 +321,14 @@ export class ServerBackend implements Backend {
   }
 
   async activity(): Promise<Activity> {
-    const stats = await this.client.call<{
-      totalMemoCount?: number;
-      memoCreatedTimestamps?: string[];
-      memoDisplayTimestamps?: string[];
-    }>("UserService/GetUserStats", { name: this.client.user.name, ...(await this.topLevelFilter()) });
+    const stats = await this.topLevel((narrow) => {
+      const filter = narrow("");
+      return this.client.call<{
+        totalMemoCount?: number;
+        memoCreatedTimestamps?: string[];
+        memoDisplayTimestamps?: string[];
+      }>("UserService/GetUserStats", { name: this.client.user.name, ...(filter ? { filter } : {}) });
+    });
     // 0.31 names them for the display time.
     const times = (stats.memoCreatedTimestamps ?? stats.memoDisplayTimestamps ?? []).map((t) => Date.parse(t)).filter((t) => !Number.isNaN(t));
     return { created: times, total: stats.totalMemoCount ?? times.length };
@@ -362,11 +371,13 @@ export class ServerBackend implements Backend {
   }
 
   async othersReadable(): Promise<boolean> {
-    const response = await this.client.call<{ memos?: Memo[] }>("MemoService/ListMemos", {
-      pageSize: 1,
-      state: "NORMAL",
-      filter: await this.topLevel(`creator != ${celString(this.client.user.name)}`),
-    });
+    const response = await this.topLevel((narrow) =>
+      this.client.call<{ memos?: Memo[] }>("MemoService/ListMemos", {
+        pageSize: 1,
+        state: "NORMAL",
+        filter: narrow(`creator != ${celString(this.client.user.name)}`),
+      }),
+    );
     return (response.memos ?? []).length > 0;
   }
 
@@ -443,7 +454,10 @@ function newId(): string {
 /** Pinned first, then newest first: the order of every timeline. */
 export function compareMemos(a: Memo, b: Memo): number {
   if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
-  return memoTime(b).localeCompare(memoTime(a));
+  // ISO times order as plain text; `localeCompare` would normalize both for the same answer.
+  const x = memoTime(a);
+  const y = memoTime(b);
+  return x === y ? 0 : x < y ? 1 : -1;
 }
 
 /** Whether a memo answers a query. */

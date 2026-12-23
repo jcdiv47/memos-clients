@@ -3,9 +3,10 @@
 
 import { batch, signal, Storage, untracked } from "nsh";
 import type { Space } from "../api/types";
+import { same } from "../lib/same";
 import { account, backend } from "./session";
 
-const list = signal<Space[]>([]);
+const list = signal<Space[]>([], { equals: same });
 const loaded = signal(false);
 const selected = signal<string | null>(null);
 /** Bumped by every choice the user (or a link) makes, so a load that ends later does not undo it. */

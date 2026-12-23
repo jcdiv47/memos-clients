@@ -19,6 +19,8 @@ export interface Session {
   accessTokenExpiry: number | null;
   /** The `memos_refresh` cookie's value, when the server set one (password sign-in). */
   refreshToken: string | null;
+  /** What the server said of itself when last asked, so a launch need not wait for it to say so again. */
+  profile?: Pick<InstanceProfile, "version" | "instanceUrl">;
 }
 
 /** How long before its stated expiry a token is refreshed, for clock skew. */
@@ -301,7 +303,10 @@ export class MemosClient {
   features(): Promise<ServerFeatures> {
     if (!this.featuresTask) {
       const task = this.call<InstanceProfile>("InstanceService/GetInstanceProfile").then(
-        (profile) => serverFeatures(this.session.dialect, profile),
+        (profile) => {
+          this.remember(profile);
+          return serverFeatures(this.session.dialect, profile);
+        },
         (error) => {
           if (this.featuresTask === task) this.featuresTask = null;
           throw error;
@@ -310,6 +315,18 @@ export class MemosClient {
       this.featuresTask = task;
     }
     return this.featuresTask;
+  }
+
+  /** What the server's API did when it was last asked, in an earlier launch or at sign-in; null when it never was. */
+  rememberedFeatures(): ServerFeatures | null {
+    return this.session.profile ? serverFeatures(this.session.dialect, this.session.profile) : null;
+  }
+
+  private remember({ version, instanceUrl }: InstanceProfile) {
+    const known = this.session.profile;
+    if (known && known.version === version && known.instanceUrl === instanceUrl) return;
+    this.session = { ...this.session, profile: { version, instanceUrl } };
+    this.options.onSessionChange?.(this.session);
   }
 
   /** An absolute URL for a path the server gives (`/file/...`), or the URL as given. */

@@ -3,11 +3,12 @@
 
 import { batch, signal, untracked } from "nsh";
 import type { UserNotification } from "../api/types";
+import { same } from "../lib/same";
 import { backend } from "./session";
 import { describe } from "./memos";
 import { loadSpaces } from "./spaces";
 
-const list = signal<UserNotification[]>([]);
+const list = signal<UserNotification[]>([], { equals: same });
 const status = signal<"idle" | "loading" | "ready" | "error">("idle");
 const failure = signal<string | null>(null);
 let generation = 0;
