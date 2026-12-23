@@ -97,6 +97,7 @@ To try it against a local server, follow "Running Against a Local Memos Server" 
 | `ui/` | The app's styled components over `nsh/base`; features import only from here |
 | `components/` | Memo card, content, detail, composer, timeline, tags, settings |
 | `shell/` | `DesktopShell` (sidebar · timeline) and `MobileShell` (stack), loaded by `App.tsx` through `SignedIn` |
+| `xcode/` | A thin Xcode project around `nsh package`, for Xcode Cloud: it signs the app and uploads it to TestFlight |
 | `web/` | What stands in for the Rust modules in a browser: `nsh.json` leaves them out there, for a smaller download |
 | `pages/` | Sign in, the component gallery |
 
