@@ -4,7 +4,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-curl -fsSL --retry 3 https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.100.0 --target aarch64-apple-ios
+# rustfmt too: the build script of nsh's JavaScript engine (quickjs-jit-sys) only gets its C names right in formatted
+# bindings, which it generates for iOS. Without it the app doesn't link.
+curl -fsSL --retry 3 https://sh.rustup.rs | sh -s -- -y --profile minimal --component rustfmt --target aarch64-apple-ios
 
 # The nsh CI builds and tests with.
 version=$(sed -n 's/^ *NSH_VERSION: *//p' ../../.github/workflows/ci.yml)

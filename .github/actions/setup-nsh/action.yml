@@ -27,6 +27,9 @@ runs:
       uses: dtolnay/rust-toolchain@stable
       with:
         targets: ${{ inputs.rust-targets }}
+        # quickjs-jit-sys only gets its C names right for iOS in formatted
+        # bindings; without rustfmt the app doesn't link.
+        components: rustfmt
     # Where the builds go: nsh builds its generated workspaces (MemosNSH/.nsh:
     # nsh's runtime, the test runner, the hosts) with CARGO_TARGET_DIR set to
     # MemosNSH/target, and `nsh check` runs `cargo check` in the app's crate,
