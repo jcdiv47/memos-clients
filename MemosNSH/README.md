@@ -77,7 +77,11 @@ nsh run                    # macOS
 nsh run --target ios       # iOS simulator
 nsh test                   # headless tests (iOS and macOS flows against a fake server)
 nsh check && nsh build     # types, then the bundler's and class checker's warnings
+nsh package --target web   # a static site (a preview: see `web/`)
 ```
+
+`bun scripts/perf.ts` (from the repo root) measures launching, scrolling, opening and writing over 600 memos on each
+platform; with `--against <another checkout>` it compares the two. Its counts are exact, its timings good to about 10%.
 
 To try it against a local server, follow "Running Against a Local Memos Server" in the root README and sign in at
 `http://localhost:5230` as `you` / `memos-dev`.
@@ -92,7 +96,8 @@ To try it against a local server, follow "Running Against a Local Memos Server" 
 | `store/` | Session, settings, and the memo store (one memo map, feeds per query, optimistic edits) |
 | `ui/` | The app's styled components over `nsh/base`; features import only from here |
 | `components/` | Memo card, content, detail, composer, timeline, tags, settings |
-| `shell/` | `DesktopShell` (sidebar · timeline) and `MobileShell` (stack) |
+| `shell/` | `DesktopShell` (sidebar · timeline) and `MobileShell` (stack), loaded by `App.tsx` through `SignedIn` |
+| `web/` | What stands in for the Rust modules in a browser: `nsh.json` leaves them out there, for a smaller download |
 | `pages/` | Sign in, the component gallery |
 
 ## Not yet
