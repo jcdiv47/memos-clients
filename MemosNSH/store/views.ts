@@ -3,10 +3,11 @@
 
 import { batch, signal, untracked } from "nsh";
 import type { MemoView } from "../api/types";
+import { same } from "../lib/same";
 import { leadingEmoji } from "../lib/viewFilter";
 import { account, backend } from "./session";
 
-const list = signal<MemoView[]>([]);
+const list = signal<MemoView[]>([], { equals: same });
 const loaded = signal(false);
 
 /** The saved views, in the server's order (tracked). */

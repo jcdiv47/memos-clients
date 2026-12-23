@@ -72,6 +72,8 @@ const CODE = /```|`[^`\n]+`/;
 
 /** Whether a memo answers every filter and lies on the day: the server's `property` where it sent one, else the text. */
 export function matchesFilters(memo: Memo, filters: readonly MemoFilter[] = [], day?: string, now = Date.now()): boolean {
+  // Most feeds have neither, and ask this of every memo they hold at each change.
+  if (filters.length === 0 && !day) return true;
   const created = Date.parse(memo.createTime ?? memoTime(memo));
   for (const filter of filters) {
     switch (filter) {

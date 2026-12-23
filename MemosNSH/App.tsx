@@ -1,7 +1,7 @@
 // The app shell: the window, the saved session, and the shell for the device (desktop workspace or phone stack).
 // No page logic lives here.
 
-import { createMotion, effect, mount, platform, untracked, UrlScheme, View } from "nsh";
+import { effect, mount, platform, signal, untracked, UrlScheme, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { compose, go, nav, openTag, resetNavigation, search, showMemo } from "./nav";
 import { refreshInbox, resetInbox } from "./store/inbox";
@@ -10,8 +10,6 @@ import { loadScope, resetScope } from "./store/scope";
 import { loadViews, resetViews } from "./store/views";
 import { closePictureViewer, DocumentViewerHost, PictureViewer } from "./components/Attachments";
 import { SignIn } from "./pages/SignIn";
-import { LinkPickerHost } from "./components/MemoLinks";
-import { ViewEditorHost } from "./components/SavedViews";
 import { prefillFromCache, resetMemos } from "./store/memos";
 import { loadOutbox } from "./store/outbox";
 import { resetLinkPreviews } from "./store/linkPreviews";
@@ -20,9 +18,7 @@ import { loadSpaces, resetSpaces, selectSpace } from "./store/spaces";
 import { account, accountKey as currentAccountKey, isRestored, restore } from "./store/session";
 import { loadSettings } from "./store/settings";
 import { finishSso, isSsoCallback } from "./store/sso";
-import { DesktopShell } from "./shell/DesktopShell";
-import { MobileShell } from "./shell/MobileShell";
-import { duration, Toaster } from "./ui";
+import { Spinner, Toaster } from "./ui";
 
 /** Opens a `memos://` link: memo/{uid}, new?text=, search?q=, tag/{tag}, archive, space/{id}, settings, inbox,
  * library (and library/{activity|attachments|tags|archived}). */
@@ -90,16 +86,14 @@ function openLink(url: string) {
   }
 }
 
-function SignedIn() {
-  const enter = createMotion({ enter: { keyframes: { opacity: [0, 1] }, duration: duration.slow, easing: "easeOut" } });
-  return (
-    // Opacity only: a transform here would make NSH host every text input's AppKit view at the window's root, over
-    // the desktop's open memo.
-    <View class="flex-1" style={{ opacity: enter.style.opacity }}>
-      {platform.desktop ? <DesktopShell /> : <MobileShell />}
-    </View>
-  );
+/** The signed-in app (`shell/SignedIn`), once it is here: at once on devices, a download on the web, which begins with
+ * the app and is asked for again while it fails. */
+const signedInApp = signal<typeof import("./shell/SignedIn") | null>(null);
+const RETRY_MS = 3000;
+function loadSignedInApp() {
+  import("./shell/SignedIn").then(signedInApp.set, () => setTimeout(loadSignedInApp, RETRY_MS));
 }
+loadSignedInApp();
 
 // Links wait for someone to be signed in: the one that launched the app (which comes as the first `open`), and any
 // that came while the sign-in page showed.
@@ -153,14 +147,30 @@ function App() {
     <View class="flex-1 bg-background">
       <If when={isRestored()}>
         <If when={account()} else={<SignIn />}>
-          <SignedIn />
+          {/* A condition of its own: `If` runs a function child once, so one that read the module would never see it
+              arrive after the saved session. */}
+          <If
+            when={signedInApp()}
+            else={
+              <View class="flex-1 items-center justify-center">
+                <Spinner />
+              </View>
+            }
+          >
+            {(app) => {
+              const { SignedIn } = app();
+              return <SignedIn />;
+            }}
+          </If>
         </If>
       </If>
       <PictureViewer />
       <DocumentViewerHost />
-      <If when={account()}>
-        <LinkPickerHost />
-        <ViewEditorHost />
+      <If when={account() && signedInApp()}>
+        {(app) => {
+          const { SignedInSheets } = app();
+          return <SignedInSheets />;
+        }}
       </If>
       <Toaster />
     </View>

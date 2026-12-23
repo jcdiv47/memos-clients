@@ -3,7 +3,7 @@
 // the row, vertically centered at its edges; the drag moves the row over them on the UI thread (`pan`), and this
 // decides where it rests when the finger lifts. Phones only: with a pointer the same commands are in the row's menus.
 
-import { type AnimatedNode, createAnimatedValue, effect, type JSX, reduceMotion, signal, untracked, View } from "nsh";
+import { type AnimatedNode, computed, createAnimatedValue, effect, type JSX, reduceMotion, signal, untracked, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import type { PanEvent, ViewStyle } from "nsh/types";
 import { glass, glassDestructiveFill, glassFill, glassProminentFill, liquidGlass } from "./glass";
@@ -83,8 +83,14 @@ export function SwipeRow(props: {
   rowKey: string;
   children: JSX.Element;
   class?: string;
+  /** The whole row's, its actions with it: a list's entrance. */
+  style?: ViewStyle;
 }) {
   const x = createAnimatedValue(0);
+  /** What a drag moves. */
+  const drag = { x };
+  /** The row may be away from rest: a drag or an animation has moved it since it last came back at once. */
+  let moved = false;
   const width = signal(0);
   /** The actions drawn under the row: one side's while it rests open or goes, both while a finger drags it. */
   const showing = signal<SwipeSide | "both" | null>(null);
@@ -105,10 +111,14 @@ export function SwipeRow(props: {
   /** Past this, letting go runs the edge action. */
   const longAt = (side: SwipeSide) => Math.max(reach(side) + ACTION, width() * 0.6);
 
+  // The sides with actions: the same for almost every row, so a recycled one keeps its gesture and its motion.
+  const hasLeading = computed(() => leading().length > 0);
+  const hasTrailing = computed(() => trailing().length > 0);
+
   // The row moves only toward a side with actions: a drag toward the other one stays put.
   const shown = () => {
-    const l = leading().length > 0;
-    const t = trailing().length > 0;
+    const l = hasLeading();
+    const t = hasTrailing();
     return x.interpolate({
       inputRange: [-1, 0, 1],
       outputRange: [t ? -1 : 0, 0, l ? 1 : 0],
@@ -160,6 +170,7 @@ export function SwipeRow(props: {
 
   const animate = (to: number, velocity = 0) => {
     const run = ++generation;
+    moved = true;
     raised.set(false);
     const done = untracked(reduceMotion) ? x.timing(to, { duration: duration.instant }) : x.spring(to, { ...spring.snappy, velocity });
     void done.then(({ finished }) => {
@@ -181,7 +192,8 @@ export function SwipeRow(props: {
     generation += 1;
     dragging = false;
     resting = null;
-    x.set(0);
+    if (moved) x.set(0);
+    moved = false;
     showing.set(null);
     raised.set(false);
   });
@@ -213,6 +225,7 @@ export function SwipeRow(props: {
     }
     const away = (side === "leading" ? 1 : -1) * (untracked(width) + GAP);
     const run = ++generation;
+    moved = true;
     raised.set(false);
     const key = props.rowKey;
     void x.timing(away, { duration: untracked(reduceMotion) ? duration.instant : duration.fast }).then(() => {
@@ -262,13 +275,14 @@ export function SwipeRow(props: {
   };
 
   return (
-    <View class={props.class} onLayout={({ bounds }) => width.set(bounds.size.width)}>
-      <If when={(showing() === "leading" || showing() === "both") && leading().length > 0}>{() => panel("leading")}</If>
-      <If when={(showing() === "trailing" || showing() === "both") && trailing().length > 0}>{() => panel("trailing")}</If>
+    <View class={props.class} style={props.style} onLayout={({ bounds }) => width.set(bounds.size.width)}>
+      <If when={(showing() === "leading" || showing() === "both") && hasLeading()}>{() => panel("leading")}</If>
+      <If when={(showing() === "trailing" || showing() === "both") && hasTrailing()}>{() => panel("trailing")}</If>
       <View
-        pan={leading().length + trailing().length > 0 ? { x } : undefined}
+        pan={hasLeading() || hasTrailing() ? drag : undefined}
         onPanStart={() => {
           dragging = true;
+          moved = true;
           generation += 1;
           resting = null;
           showing.set("both");

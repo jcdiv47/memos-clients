@@ -8,6 +8,7 @@
 import { batch, computed, signal, Storage, untracked } from "nsh";
 import { ApiError, type Attachment, type Memo, type MemoLocation, type MemoPatch, type MemoQuery, type Reaction, type Visibility } from "../api/types";
 import { extractTags, setTask } from "../lib/markdown";
+import { same } from "../lib/same";
 import { type Backend, compareMemos, matchesQuery } from "./backend";
 import {
   isUnreachable,
@@ -31,11 +32,14 @@ const byName = signal<Record<string, Memo>>({});
 /** A memo by name, or undefined (tracked where it is read). */
 export const memoByName = (name: string): Memo | undefined => byName()[name];
 
+/** Keeps `memos`. One that says what the kept one does stays the kept one, so a refresh that brings nothing new
+ * changes nothing on screen. */
 function put(memos: Memo[]) {
-  if (memos.length === 0) return;
   byName.update((all) => {
+    const changed = memos.filter((memo) => !same(all[memo.name], memo));
+    if (changed.length === 0) return all;
     const next = { ...all };
-    for (const memo of memos) next[memo.name] = memo;
+    for (const memo of changed) next[memo.name] = memo;
     return next;
   });
 }
@@ -47,12 +51,18 @@ function drop(name: string) {
   });
 }
 
+/** `memos` in the timelines' order. They mostly are already (the server sorts them), which one pass sees. */
+function inOrder(memos: Memo[]): Memo[] {
+  for (let i = 1; i < memos.length; i += 1) if (compareMemos(memos[i - 1], memos[i]) > 0) return memos.sort(compareMemos);
+  return memos;
+}
+
 /** Where a feed is in its loading. */
 export type FeedStatus = "idle" | "loading" | "ready" | "refreshing" | "loadingMore" | "error";
 
 /** One query's memos, a page at a time. */
 export class Feed {
-  private readonly names = signal<string[]>([]);
+  private readonly names = signal<string[]>([], { equals: same });
   private readonly statusSignal = signal<FeedStatus>("idle");
   private readonly errorSignal = signal<string | null>(null);
   private readonly moreSignal = signal(false);
@@ -81,12 +91,12 @@ export class Feed {
     const all = byName();
     const names = this.names();
     if (this.cached && this.cached.names === names && this.cached.all === all) return this.cached.memos;
-    const memos = names
-      .map((name) => all[name])
-      .filter((memo): memo is Memo => !!memo && matchesQuery(memo, this.query))
-      .sort(compareMemos);
-    this.cached = { names, all, memos };
-    return memos;
+    const memos = inOrder(names.map((name) => all[name]).filter((memo): memo is Memo => !!memo && matchesQuery(memo, this.query)));
+    const kept = this.cached?.memos;
+    // A change to a memo of another feed leaves this one's list as it is, so its rows aren't matched again.
+    const unchanged = kept?.length === memos.length && memos.every((memo, i) => memo === kept[i]);
+    this.cached = { names, all, memos: unchanged ? kept : memos };
+    return this.cached.memos;
   };
 
   /** `idle`, `loading` (nothing shown yet), `ready`, `refreshing`, `loadingMore` or `error` (tracked). */
@@ -583,7 +593,7 @@ export async function reloadMemo(name: string): Promise<Memo> {
 
 // Tags
 
-const tagCounts = signal<Record<string, number>>({});
+const tagCounts = signal<Record<string, number>>({}, { equals: same });
 const tagsLoaded = signal(false);
 
 /** The user's tags by how many memos carry them, most first (tracked). */

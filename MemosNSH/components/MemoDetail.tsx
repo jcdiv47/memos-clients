@@ -19,7 +19,7 @@ import {
   duration,
   Empty,
   haptics,
-  hint,
+  Hint,
   Icon,
   IconButton,
   Menu,
@@ -118,7 +118,7 @@ function CommentList(props: { thread: CommentThread }) {
                   <Text class={`font-semibold text-foreground ${pointer ? "text-sm" : "text-[15px]"}`}>{(comment().creator ?? "").replace("users/", "")}</Text>
                   <Text
                     class="text-xs text-muted-foreground tabular-nums"
-                    tooltip={pointer ? hint(fullTime(comment().createTime)) : undefined}
+                    tooltip={pointer ? <Hint text={fullTime(comment().createTime)} /> : undefined}
                   >
                     {relativeTime(comment().createTime, now())}
                   </Text>
@@ -278,7 +278,7 @@ function Meta(props: { memo: Memo }) {
     const iso = props.memo.displayTime ?? props.memo.createTime;
     const time = Date.parse(iso ?? "");
     if (Number.isNaN(time)) return "";
-    return pointer ? `${dayTitle(iso)} at ${clockTime(new Date(time))}` : shortDayTime(iso);
+    return pointer ? `${dayTitle(iso)} at ${clockTime(time)}` : shortDayTime(iso);
   };
   // The same line as a card in the timeline: clusters set apart by quiet middots, each middot kept with the cluster
   // after it, so a line that wraps never ends on one. Text a step larger on phones, where it heads a page.
@@ -299,7 +299,7 @@ function Meta(props: { memo: Memo }) {
             <Dot />
           </If>
         </If>
-        <Text class={`${meta} text-muted-foreground tabular-nums`} tooltip={pointer ? hint(fullTime(props.memo.displayTime ?? props.memo.createTime)) : undefined}>
+        <Text class={`${meta} text-muted-foreground tabular-nums`} tooltip={pointer ? <Hint text={fullTime(props.memo.displayTime ?? props.memo.createTime)} /> : undefined}>
           {when()}
         </Text>
       </View>

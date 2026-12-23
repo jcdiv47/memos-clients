@@ -14,15 +14,19 @@ import {
   supportsVersion,
 } from "../api/client";
 import { ApiError, type User } from "../api/types";
+import { same } from "../lib/same";
 import { type Backend, LocalBackend, ServerBackend } from "./backend";
 
-/** Signed in to a server, or using the on-device library. */
-export type Account = { kind: "server"; session: Session } | { kind: "local" };
+/** Signed in to a server, or using the on-device library. Without the session's tokens, which only its client reads:
+ * they change every few minutes, and nothing on screen follows them. */
+export type Account = { kind: "server"; session: Pick<Session, "server" | "dialect" | "user"> } | { kind: "local" };
+
+const accountOf = ({ server, dialect, user }: Session): Account => ({ kind: "server", session: { server, dialect, user } });
 
 const SESSION_KEY = "session";
 const MODE_KEY = "mode";
 
-const current = signal<Account | null>(null);
+const current = signal<Account | null>(null, { equals: same });
 const restored = signal(false);
 const backendSignal = signal<Backend | null>(null);
 let local: LocalBackend | null = null;
@@ -63,10 +67,12 @@ let client: MemosClient | null = null;
 export const serverClient = () => client;
 
 function connect(session: Session) {
-  client = new MemosClient(session, {
+  const mine = new MemosClient(session, {
     onSessionChange: (next) => {
+      // An answer that comes after signing out (or in again) is not this account's to keep.
+      if (client !== mine) return;
       if (next) {
-        current.set({ kind: "server", session: next });
+        current.set(accountOf(next));
         void Storage.setItem(SESSION_KEY, JSON.stringify(next));
       } else {
         // The server refused the refresh token: the user signs in again.
@@ -74,10 +80,11 @@ function connect(session: Session) {
       }
     },
   });
-  const source = new ServerBackend(client);
+  client = mine;
+  const source = new ServerBackend(mine);
   batch(() => {
     backendSignal.set(source);
-    current.set({ kind: "server", session });
+    current.set(accountOf(session));
   });
 }
 
@@ -133,8 +140,10 @@ export async function signIn(address: string, credential: Credential): Promise<v
       : "sso" in credential
         ? await signInWithSso(server, detected.dialect, credential.sso)
         : await signInWithPassword(server, detected.dialect, credential.username, credential.password);
-  await Promise.all([Storage.setItem(SESSION_KEY, JSON.stringify(session)), Storage.setItem(MODE_KEY, "server")]);
-  connect(session);
+  const { version, instanceUrl } = detected.profile;
+  const known: Session = { ...session, profile: { version, instanceUrl } };
+  await Promise.all([Storage.setItem(SESSION_KEY, JSON.stringify(known)), Storage.setItem(MODE_KEY, "server")]);
+  connect(known);
 }
 
 /** Uses the on-device library, which never talks to a server. */

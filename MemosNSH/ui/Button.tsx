@@ -5,7 +5,7 @@ import { Icon, type IconName, type IconTone } from "./Icon";
 import { glass, glassFill, type GlassKind, glassProminentFill, liquidGlass } from "./glass";
 import { transition } from "./motion";
 import { dimensions, pointer, type Size, touchSlop } from "./size";
-import { hint } from "./Tooltip";
+import { Hint } from "./Tooltip";
 
 /**
  * `primary`: the one default commit of a decision area (Save, Sign in). `secondary`: an ordinary visible action.
@@ -191,7 +191,7 @@ export function IconButton(props: IconButtonProps) {
       focusable={props.focusable}
       testID={props.testID}
       hitSlop={touchSlop}
-      tooltip={pointer && props.tooltip !== false ? hint(props.label, "bottom", props.shortcut) : undefined}
+      tooltip={pointer && props.tooltip !== false ? <Hint text={props.label} shortcut={props.shortcut} /> : undefined}
       style={surfaceStyle(variant(), (props.shape ?? surfaceShape) === "round" || variant() === "glass" || variant() === "glassProminent", props.glassKind)}
       class={`items-center justify-center ${radius()} ${dims().square} ${surfaces[variant()]} ${transition.press} active:scale-95 motion-reduce:active:scale-100 ${receded() ? "" : disabledLook(variant(), true)} ${focusRing} ${props.selected || props.expanded ? "bg-pressed" : ""} ${props.class ?? ""}`}
     >

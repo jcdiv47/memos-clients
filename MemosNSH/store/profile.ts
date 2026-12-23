@@ -5,12 +5,13 @@
 import { batch, signal, untracked } from "nsh";
 import type { Memo, Visibility } from "../api/types";
 import { matchesTag } from "../lib/markdown";
+import { same } from "../lib/same";
 import { DEFAULT_REACTIONS } from "./backend";
 import { backend } from "./session";
 import { adoptDefaultVisibility } from "./settings";
 
-const reactions = signal<string[]>(DEFAULT_REACTIONS);
-const sensitive = signal<string[]>([]);
+const reactions = signal<string[]>(DEFAULT_REACTIONS, { equals: same });
+const sensitive = signal<string[]>([], { equals: same });
 const revealed = signal<ReadonlySet<string>>(new Set());
 
 /** The emoji offered for reactions (tracked). */

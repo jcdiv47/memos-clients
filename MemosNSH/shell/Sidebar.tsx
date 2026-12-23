@@ -1,9 +1,9 @@
 // The desktop sidebar: the app's destinations, the user's tags, and the account. It carries its own background up
 // to the window's top edge, with the traffic lights in its first row.
 
-import { keymap, Scroll, Text, View } from "nsh";
-import { currentWindow } from "nsh/desktop";
-import { TITLE_BAR_HEIGHT } from "../components/PageHeader";
+import { Scroll, Text, View } from "nsh";
+import { titleBar } from "nsh/desktop";
+import { SIDEBAR_KEYS, TITLE_BAR_HEIGHT } from "../components/PageHeader";
 import { TagList } from "../components/TagList";
 import { closeMemo, type Destination, destination, go, toggleSidebar } from "../nav";
 import { areSpacesLoaded, selectedSpace, selectSpace, spaceByName, spaceLabel, spaces } from "../store/spaces";
@@ -110,7 +110,6 @@ function SpacePicker() {
 }
 
 export function Sidebar() {
-  const win = currentWindow();
   const user = () => currentUser();
   return (
     // Full height, flush with the window's edges (Mail): no pane of its own whose corners would sit inside the
@@ -121,14 +120,14 @@ export function Sidebar() {
       <View
         desktop={{ windowDrag: true }}
         class="flex-row items-center justify-end px-3"
-        style={{ minHeight: win.titleBar().height || TITLE_BAR_HEIGHT, paddingLeft: win.titleBar().left + 8 }}
+        style={{ minHeight: titleBar().height || TITLE_BAR_HEIGHT, paddingLeft: titleBar().left + 8 }}
       >
         <IconButton
           icon="panel-left"
           label="Hide sidebar"
           shape="round"
           tone="muted"
-          shortcut={keymap.label("ctrl+mod+s")}
+          shortcut={SIDEBAR_KEYS}
           onPress={toggleSidebar}
           // Not a Tab stop, so the window doesn't open with it focused; ⌃⌘S and View ▸ Toggle Sidebar reach it.
           focusable={false}

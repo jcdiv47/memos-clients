@@ -1,15 +1,16 @@
 // A memo in a timeline: when and who can see it, what was written, and its commands.
 
-import { createMotion, effect, reduceMotion, signal, Text, untracked, View } from "nsh";
+import { computed, createMotion, effect, type JSX, reduceMotion, signal, Text, untracked, View } from "nsh";
 import type { Memo } from "../api/types";
 import { memoTitle, taskProgress } from "../lib/markdown";
+import { same } from "../lib/same";
 import { now } from "../store/clock";
 import { fullTime, relativeTime } from "../lib/time";
 import { openMemo } from "../nav";
 import { account, currentUser } from "../store/session";
 import { selectedSpace, spaceByName, spaceLabel } from "../store/spaces";
 import { expandLongMemos } from "../store/settings";
-import { Avatar, Badge, Button, Card, ContextMenu, duration, hint, Icon, IconButton, Menu, PlaceLabel, pointer, SwipeRow, SystemMenu, type SwipeAction, type SwipeSide } from "../ui";
+import { Avatar, Badge, Button, Card, ContextMenu, duration, Hint, Icon, IconButton, Menu, PlaceLabel, pointer, SwipeRow, SystemMenu, type SwipeAction, type SwipeSide } from "../ui";
 import { Attachments } from "./Attachments";
 import { visibilityIcon, visibilityLabel } from "./visibility";
 import { isOwn, MemoContent } from "./MemoContent";
@@ -70,6 +71,18 @@ function Dot() {
   );
 }
 
+/** One of a meta line's clusters after the time: behind its middot on the desktops; on phones the cluster itself, with
+ * no view around it (a view is work for every card that scrolls in). */
+function Cluster(props: { children: JSX.Element }) {
+  if (!pointer) return <>{props.children}</>;
+  return (
+    <View class="flex-row items-center gap-1.5">
+      <Dot />
+      {props.children}
+    </View>
+  );
+}
+
 /** In place of a sensitive memo's words: what it is, and how to see it. */
 function SensitiveCover(props: { onReveal: () => void }) {
   return (
@@ -86,10 +99,11 @@ function SensitiveCover(props: { onReveal: () => void }) {
 
 /** The line over a memo: when it was written, who can see it, whether it is pinned. */
 export function MemoMeta(props: { memo: Memo }) {
-  const progress = () => taskProgress(props.memo.content);
-  const author = () => (props.memo.creator !== currentUser().name ? props.memo.creator.replace(/^users\//, "") : null);
+  // Each worked out once per memo, however many parts of the line read it.
+  const progress = computed(() => taskProgress(props.memo.content), { equals: same });
+  const author = computed(() => (props.memo.creator !== currentUser().name ? props.memo.creator.replace(/^users\//, "") : null));
   // Under All Spaces, a card says which Space it is in; inside a Space, the page already does.
-  const space = () => (selectedSpace() ? undefined : spaceByName(props.memo.space));
+  const space = computed(() => (selectedSpace() ? undefined : spaceByName(props.memo.space)));
   // Pop the pinned badge only when a memo becomes pinned, never on list scroll recycling.
   const pinPop = createMotion();
   let lastKey: string | undefined;
@@ -140,7 +154,7 @@ export function MemoMeta(props: { memo: Memo }) {
         <View class={`flex-row items-center ${pointer ? "gap-1" : "gap-2"}`}>
           <Text
             class="text-xs text-muted-foreground tabular-nums"
-            tooltip={pointer ? hint(fullTime(props.memo.displayTime ?? props.memo.createTime)) : undefined}
+            tooltip={pointer ? <Hint text={fullTime(props.memo.displayTime ?? props.memo.createTime)} /> : undefined}
           >
             {cardTime(props.memo)}
           </Text>
@@ -162,40 +176,31 @@ export function MemoMeta(props: { memo: Memo }) {
       </View>
       <If when={progress().total > 0}>
         {/* Inline with the rest of the line, no pill: an icon and the count, Memos Blue once all are done. */}
-        <View class="flex-row items-center gap-1.5">
-          <If when={pointer}>
-            <Dot />
-          </If>
+        <Cluster>
           <View style={donePop.style} class="flex-row items-center gap-1" accessibilityLabel={`${progress().done} of ${progress().total} tasks done`}>
             <Icon name="circle-check" size={12} tone={allDone() ? "primary" : "muted"} />
             <Text class={`text-xs tabular-nums ${allDone() ? "text-primary" : "text-muted-foreground"}`}>{`${progress().done}/${progress().total}`}</Text>
           </View>
-        </View>
+        </Cluster>
       </If>
       <If when={(props.memo.attachments?.length ?? 0) > 0}>
-        <View class="flex-row items-center gap-1.5">
-          <If when={pointer}>
-            <Dot />
-          </If>
+        <Cluster>
           <View class="flex-row items-center gap-1" accessibilityLabel={`${props.memo.attachments!.length} files`}>
             <Icon name="paperclip" size={12} tone="muted" />
             <Text class="text-xs text-muted-foreground tabular-nums">{String(props.memo.attachments!.length)}</Text>
           </View>
-        </View>
+        </Cluster>
       </If>
       <If when={space()}>
         {/* Where it lives, said quietly: no pill; its emoji a step smaller so it sits level with the words. */}
-        <View class="flex-row items-center gap-1.5">
-          <If when={pointer}>
-            <Dot />
-          </If>
+        <Cluster>
           <View class="flex-row items-center gap-1">
             <If when={space()!.icon?.emoji} else={<Icon name="users-round" size={12} tone="muted" />}>
               <Text accessibilityElementsHidden class="text-[11px] leading-none">{space()!.icon!.emoji}</Text>
             </If>
             <Text class="text-xs text-muted-foreground">{space()!.title}</Text>
           </View>
-        </View>
+        </Cluster>
       </If>
       <If when={props.memo.pinned}>
         <View style={pinPop.style} class="pl-1">
@@ -213,11 +218,15 @@ export function MemoMeta(props: { memo: Memo }) {
  */
 export function MemoCard(props: { memo: Memo; enterDelay?: number; class?: string }) {
   // Long by its length or by its lines (a checklist of short items runs as tall as a page).
-  const long = () =>
-    !expandLongMemos() && (props.memo.content.length > LONG_MEMO || props.memo.content.split("\n").length > LONG_MEMO_LINES);
+  const long = computed(
+    () => !expandLongMemos() && (props.memo.content.length > LONG_MEMO || props.memo.content.split("\n").length > LONG_MEMO_LINES),
+  );
+  const hidden = computed(() => isHidden(props.memo));
   // With a card swiped open, a press closes it rather than opening a memo (Mail's way).
   const open = () => (untracked(swiped) ? swiped.set(null) : openMemo(props.memo.name));
-  const swipe = () => swipeActions(props.memo);
+  // Phones: a card's commands, built once per memo for its swipe actions and its two system menus.
+  const swipe = pointer ? undefined : computed(() => swipeActions(props.memo));
+  const systemMenu = pointer ? undefined : computed(() => systemMenuItems(props.memo));
   // Only the wave's rows get a motion: a card that never moves costs no animated values.
   const rise =
     props.enterDelay === undefined
@@ -229,7 +238,7 @@ export function MemoCard(props: { memo: Memo; enterDelay?: number; class?: strin
   const card = (
     <ContextMenu
       // Phones: the system's menu, the card lifting over the blurred timeline.
-      items={pointer ? undefined : systemMenuItems(props.memo)}
+      items={systemMenu?.()}
       onSelect={(id) => runCommand(props.memo, id)}
       trigger={
         <Card
@@ -244,7 +253,7 @@ export function MemoCard(props: { memo: Memo; enterDelay?: number; class?: strin
               when={pointer}
               else={
                 <SystemMenu
-                  items={systemMenuItems(props.memo)}
+                  items={systemMenu?.() ?? []}
                   onSelect={(id) => runCommand(props.memo, id)}
                   label="Memo actions"
                   icon="ellipsis"
@@ -277,11 +286,11 @@ export function MemoCard(props: { memo: Memo; enterDelay?: number; class?: strin
               </Menu>
             </If>
           </View>
-          <If when={isHidden(props.memo)}>
+          <If when={hidden()}>
             {/* A tag the user marked sensitive (the web's "blur content"): its words wait behind a press. */}
             <SensitiveCover onReveal={() => reveal(props.memo.name)} />
           </If>
-          <If when={!isHidden(props.memo) && props.memo.content.trim()}>
+          <If when={!hidden() && !!props.memo.content.trim()}>
             <View class={long() ? "max-h-72 overflow-hidden" : ""}>
               <MemoContent memo={props.memo.name} content={props.memo.content} readOnly={!isOwn(props.memo)} />
               <If when={long()}>
@@ -294,18 +303,18 @@ export function MemoCard(props: { memo: Memo; enterDelay?: number; class?: strin
               </If>
             </View>
           </If>
-          <If when={!isHidden(props.memo) && (props.memo.attachments ?? []).length > 0}>
+          <If when={!hidden() && (props.memo.attachments ?? []).length > 0}>
             <Attachments attachments={props.memo.attachments ?? []} />
           </If>
           {/* Where it was written, when it has a name (the SwiftUI app's card). */}
-          <If when={isHidden(props.memo) ? undefined : props.memo.location?.placeholder}>
+          <If when={hidden() ? undefined : props.memo.location?.placeholder}>
             {(name) => <PlaceLabel name={name()} testID={`memo-place-${props.memo.name}`} />}
           </If>
           <SyncNotice memo={props.memo} />
           <If when={(props.memo.reactions ?? []).length > 0}>
             <ReactionSummary memo={props.memo} />
           </If>
-          <If when={long() && !isHidden(props.memo)}>
+          <If when={long() && !hidden()}>
             <View class="flex-row items-center gap-1 pt-0.5">
               <Text class="text-sm font-medium text-primary">Show more</Text>
               <Icon name="chevron-down" size={14} tone="primary" />
@@ -317,19 +326,24 @@ export function MemoCard(props: { memo: Memo; enterDelay?: number; class?: strin
       <MemoMenuItems memo={props.memo} shortcuts={pointer} />
     </ContextMenu>
   );
+  if (pointer) {
+    return (
+      <View class={props.class} style={rise?.style}>
+        {card}
+      </View>
+    );
+  }
   return (
-    <View class={props.class} style={rise?.style}>
-      {pointer ? card : (
-        <SwipeRow
-          leading={swipe().leading}
-          trailing={swipe().trailing}
-          open={swiped()?.memo === props.memo.name ? swiped()!.side : null}
-          onOpenChange={(side) => swiped.set(side ? { memo: props.memo.name, side } : null)}
-          rowKey={props.memo.name}
-        >
-          {card}
-        </SwipeRow>
-      )}
-    </View>
+    <SwipeRow
+      class={props.class}
+      style={rise?.style}
+      leading={swipe?.().leading}
+      trailing={swipe?.().trailing}
+      open={swiped()?.memo === props.memo.name ? swiped()!.side : null}
+      onOpenChange={(side) => swiped.set(side ? { memo: props.memo.name, side } : null)}
+      rowKey={props.memo.name}
+    >
+      {card}
+    </SwipeRow>
   );
 }
