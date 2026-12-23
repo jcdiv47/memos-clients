@@ -1,14 +1,17 @@
 // The desktop's page header: the window's top row over the content column, which drags the window like a title bar.
 // Phones show the system's header from the page's `title` instead.
 
-import { type JSX, keymap, signal, Text, View } from "nsh";
-import { currentWindow } from "nsh/desktop";
+import { type JSX, keymap, platform, signal, Text, View } from "nsh";
+import { titleBar } from "nsh/desktop";
 import { sidebarVisible, toggleSidebar } from "../nav";
 import { GlassBar, IconButton, ScrollEdge } from "../ui";
 import { READABLE } from "./Timeline";
 
 /** Height of the window's top row, the hidden title bar's (nsh.json `window.titleBar.height`). */
 export const TITLE_BAR_HEIGHT = 52;
+/** Show / Hide Sidebar's keys, for its tooltip: the Mac's menu bar has them; a browser has no such menu, and Control
+ * is its `mod` already. */
+export const SIDEBAR_KEYS = platform.os === "macos" ? keymap.label("ctrl+mod+s") : undefined;
 /** The room a floating header takes over its page's content. */
 export const PAGE_HEADER_HEIGHT = TITLE_BAR_HEIGHT + 4;
 /** Where a page's content starts under a floating header. */
@@ -51,10 +54,9 @@ export function PageHeader(props: {
   wide?: boolean;
   class?: string;
 }) {
-  const win = currentWindow();
   // With the sidebar hidden, the header holds the traffic lights' room and the way back to the sidebar.
   const bare = () => !sidebarVisible();
-  const barHeight = () => win.titleBar().height || TITLE_BAR_HEIGHT;
+  const barHeight = () => titleBar().height || TITLE_BAR_HEIGHT;
   // The pane's width and what its edge items take: in a narrow pane the column's title steps clear of them.
   const width = signal(0);
   const startItems = signal(0);
@@ -129,11 +131,11 @@ export function PageHeader(props: {
       <View
         onLayout={({ bounds }) => startItems.set(bounds.size.width > 0 ? bounds.origin.x + bounds.size.width : 0)}
         class="absolute top-0 flex-row items-center gap-2"
-        style={{ left: bare() ? win.titleBar().left + 8 : 16, height: barHeight() }}
+        style={{ left: bare() ? titleBar().left + 8 : 16, height: barHeight() }}
       >
         <If when={bare()}>
           <GlassBar shape="capsule">
-            <IconButton icon="panel-left" label="Show sidebar" shortcut={keymap.label("ctrl+mod+s")} onPress={toggleSidebar} testID="show-sidebar" />
+            <IconButton icon="panel-left" label="Show sidebar" shortcut={SIDEBAR_KEYS} onPress={toggleSidebar} testID="show-sidebar" />
           </GlassBar>
         </If>
         {props.leading}

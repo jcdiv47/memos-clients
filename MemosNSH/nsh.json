@@ -122,11 +122,15 @@
         "/usr/bin/open"
       ]
     },
-    "windows": true
+    "windows": true,
+    "host": [
+      "memos.*"
+    ]
   },
   "dependencies": {
     "memos-native": {
-      "path": "ext/memos-native"
+      "path": "ext/memos-native",
+      "targets": ["macos", "ios"]
     },
     "nsh-extra": {
       "version": "^0.10",
@@ -134,8 +138,18 @@
         "share",
         "camera",
         "location"
-      ]
+      ],
+      "targets": ["macos", "ios", "android"]
     }
+  },
+  "resolve": {
+    "alias": {
+      "memos-native": "./web/memos-native.ts",
+      "nsh-extra": "./web/nsh-extra.ts"
+    }
+  },
+  "web": {
+    "host": "./web/host.js"
   },
   "store": {
     "ios": {

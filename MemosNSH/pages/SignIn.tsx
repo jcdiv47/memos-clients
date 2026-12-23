@@ -2,7 +2,8 @@
 // memos on this device.
 
 import { createMotion, type InputRef, Image, safeArea, Scroll, signal, Text, View } from "nsh";
-import appIcon from "../assets/icon.png";
+// The app's icon at the size this page draws it (64 points, 3x): the store's 1024-pixel one is 790 KB.
+import appIcon from "../assets/icon-sign-in.png";
 import { normalizeServer } from "../api/client";
 import { ApiError } from "../api/types";
 import { describe } from "../store/memos";
