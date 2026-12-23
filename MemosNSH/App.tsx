@@ -147,23 +147,29 @@ function App() {
     <View class="flex-1 bg-background">
       <If when={isRestored()}>
         <If when={account()} else={<SignIn />}>
-          {() => {
-            const app = signedInApp();
-            if (app) return <app.SignedIn />;
-            return (
+          {/* A condition of its own: `If` runs a function child once, so one that read the module would never see it
+              arrive after the saved session. */}
+          <If
+            when={signedInApp()}
+            else={
               <View class="flex-1 items-center justify-center">
                 <Spinner />
               </View>
-            );
-          }}
+            }
+          >
+            {(app) => {
+              const { SignedIn } = app();
+              return <SignedIn />;
+            }}
+          </If>
         </If>
       </If>
       <PictureViewer />
       <DocumentViewerHost />
-      <If when={account()}>
-        {() => {
-          const app = signedInApp();
-          return app ? <app.SignedInSheets /> : null;
+      <If when={account() && signedInApp()}>
+        {(app) => {
+          const { SignedInSheets } = app();
+          return <SignedInSheets />;
         }}
       </If>
       <Toaster />
