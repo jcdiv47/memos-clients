@@ -4,9 +4,10 @@ name: TestFlight
 # uploads both to App Store Connect, where they reach TestFlight once
 # processed.
 #
-# Every push to main that changes the app uploads both, so a merged PR is a
-# TestFlight build a few minutes later. Run it by hand (Actions › TestFlight ›
-# Run workflow) for one platform, or for another branch.
+# Xcode Cloud uploads what lands on main (MemosNSH/xcode). This is the other
+# way there, by hand (Actions › TestFlight › Run workflow), for when it can't.
+# Xcode Cloud counts its own build numbers: after an upload from here, set its
+# next one past this one's (App Store Connect › Xcode Cloud › Settings).
 #
 # Both platforms ship in one App Store Connect record (universal purchase,
 # APP_ID) under BUNDLE_ID, nsh.json's `id`. The version is
@@ -24,12 +25,6 @@ name: TestFlight
 # them) with the API key on every run.
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - MemosNSH/**
-      - .github/workflows/testflight.yml
-      - .github/actions/setup-nsh/**
   workflow_dispatch:
     inputs:
       platforms:
@@ -41,8 +36,7 @@ on:
 permissions:
   contents: read
 
-# One upload at a time. A push while one runs waits; a newer push replaces
-# a waiting one, so a burst of merges uploads the first and the last.
+# One upload at a time.
 concurrency:
   group: testflight
   cancel-in-progress: false

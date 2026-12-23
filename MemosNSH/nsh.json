@@ -85,6 +85,7 @@
         "NSAllowsLocalNetworking": true
       },
       "LSApplicationCategoryType": "public.app-category.productivity",
+      "ITSAppUsesNonExemptEncryption": false,
       "NSLocationWhenInUseUsageDescription": "Memos adds where you are to a memo when you ask it to.",
       "NSLocationUsageDescription": "Memos adds where you are to a memo when you ask it to."
     }
