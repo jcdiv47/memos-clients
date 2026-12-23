@@ -155,3 +155,25 @@ test("phone: a date typed the way people say it is offered written out", async (
   // Written out, it names a year: nothing more to offer.
   await app.waitFor("id:date-suggestion", { state: "gone" });
 });
+
+for (const environment of [undefined, desktop]) {
+  test(`${environment ? "Mac" : "phone"}: return goes on with a list, and ends it from an empty item`, async () => {
+    const server = fakeServer({ memos: SEED });
+    const app = await open("./App.tsx", { ...environment, network: server.routes, storage: server.signedInStorage() });
+    await app.waitFor("text:/^Morning light/");
+    if (!environment) await app.press("id:capture");
+    const text = () => app.value("id:composer-input");
+    const type = (typed: string) => app.type("id:composer-input", typed);
+    await type("- [x] milk\n");
+    await app.waitUntil(() => text() === "- [x] milk\n- [ ] ");
+    await type("eggs\n");
+    await app.waitUntil(() => text() === "- [x] milk\n- [ ] eggs\n- [ ] ");
+    await type("\n");
+    await app.waitUntil(() => text() === "- [x] milk\n- [ ] eggs\n");
+    await type("9. nine\n");
+    await app.waitUntil(() => text() === "- [x] milk\n- [ ] eggs\n9. nine\n10. ");
+    // Pasted lines go in as they are.
+    await app.paste("id:composer-input", { text: "ten\n- a\n" });
+    await app.waitUntil(() => text() === "- [x] milk\n- [ ] eggs\n9. nine\n10. ten\n- a\n");
+  });
+}

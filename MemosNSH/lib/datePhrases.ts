@@ -1,7 +1,10 @@
 // Dates written the way people say them ("tomorrow 8pm", "next Wednesday", "Dec 20") just before the cursor, and the
 // same date written out in full, so a memo read next month still says which Wednesday it meant. The iOS app reads them
 // with the system's date detector (`DatePhrases.swift` on `swift-ios`); this is the same behavior for the phrases
-// people type most, in English and Chinese.
+// people type most, in English and Chinese. It reads one moment: a day, a part of a day, a clock time, or a count from
+// now. Spans ("until Friday"), repeats ("every Friday") and vague times ("this weekend", "soon") are left as typed.
+
+import { inFence } from "./markdown";
 
 /** A date phrase in the text: where it is, the moment it names, and whether it named a time of day. */
 export interface DatePhrase {
@@ -23,12 +26,13 @@ const COUNT = "\\d{1,2}|a|an|one|two|three|four|five|six|seven|eight|nine|ten";
 const ORDINAL = "\\d{1,2}(?:st|nd|rd|th)?";
 
 const DAY_PART = [
-  "the\\s+day\\s+after\\s+tomorrow",
+  "(?:the\\s+)?day\\s+after\\s+tomorrow",
   "today",
   "tonight",
   "tomorrow",
   "tmrw",
   "yesterday",
+  "this\\s+(?:morning|afternoon|evening)",
   `(?:next|this|last|coming)\\s+(?:${WEEKDAY})`,
   FULL_WEEKDAY,
   "next\\s+(?:week|month)",
@@ -44,14 +48,19 @@ const TIME_PART = [
   "(?:at\\s+)?\\d{1,2}:\\d{2}",
   "(?:at\\s+)?(?:noon|midday|midnight)",
   "at\\s+\\d{1,2}",
-  "(?:in\\s+the\\s+)?(?:morning|afternoon|evening)",
 ].join("|");
 
-const EN_PHRASE = `(?:${DAY_PART})(?:\\s*,?\\s+(?:${TIME_PART}))?|(?:${TIME_PART})(?:\\s+(?:${DAY_PART}))?`;
+/** The part of a day, only ever after its day: "Good morning" names no moment. */
+const PART = "(?:in\\s+the\\s+)?(?:morning|afternoon|evening|night)";
+/** Hours and minutes from now. */
+const FROM_NOW = `in\\s+(?:half\\s+an\\s+hour|(?:${COUNT})\\s+(?:minutes?|mins?|hours?|hrs?))`;
 
-const ZH_DAY = "今天|明天|后天|昨天|(?:下|这|本|上)?(?:周|星期|礼拜)[一二三四五六日天]";
-const ZH_TIME = "(?:早上|上午|中午|下午|晚上|傍晚)?\\d{1,2}点(?:半|\\d{1,2}分?)?";
-const ZH_PHRASE = `(?:${ZH_DAY})(?:${ZH_TIME}|早上|上午|中午|下午|晚上)?|${ZH_TIME}`;
+const EN_PHRASE = `${FROM_NOW}|(?:${DAY_PART})(?:\\s+${PART})?(?:\\s*,?\\s+(?:${TIME_PART}))?|(?:${TIME_PART})(?:\\s+(?:${DAY_PART})(?:\\s+${PART})?)?`;
+
+const ZH_DAY = "今天|明天|大后天|后天|昨天|今(?=[早晚])|明(?=[早晚])|(?:下|这|本|上)?(?:周|星期|礼拜)[一二三四五六日天]";
+const ZH_PART = "早上|上午|中午|下午|晚上|傍晚|早|晚";
+const ZH_TIME = "\\d{1,2}点(?:半|\\d{1,2}分?)?|\\d{1,2}[:：]\\d{2}";
+const ZH_PHRASE = `(?<!每个?)(?:${ZH_DAY})(?:${ZH_PART})?(?:\\s*(?:${ZH_TIME}))?|(?:早上|上午|中午|下午|晚上|傍晚)?\\d{1,2}点(?:半|\\d{1,2}分?)?`;
 
 /** A phrase ending the text (the text has been cut at the phrase's end). The earliest start that still reaches the end
  * is the longest phrase: "at 7 tomorrow", not "tomorrow". */
@@ -60,8 +69,9 @@ const ENDING = new RegExp(`(?<![\\p{L}\\p{N}_:/.-])(?:${EN_PHRASE})$|(?:${ZH_PHR
 const MEAL = "breakfast|brunch|lunchtime|lunch|dinnertime|dinner|supper|早饭|早餐|午饭|午餐|晚饭|晚餐|夜宵";
 /** " lunch", " for dinner" or " at lunch" after the date: the memo keeps the meal, the date is before it. */
 const TRAILING_MEAL = new RegExp(`\\s*(?:(?:for|at)\\s+)?(?:${MEAL})$`, "iu");
-/** A word before the phrase that makes it a span ("until tomorrow"), not one moment to write down. */
-const SPAN_BEFORE = /(?:^|\s)(?:until|till|til|through|thru|since|between|from)\s+$/iu;
+/** A word before the phrase that makes it a span ("until tomorrow") or a repeat ("every Friday"), not one moment to
+ * write down. */
+const SPAN_BEFORE = /(?:^|\s)(?:until|till|til|through|thru|since|between|from|every|each)\s+$/iu;
 
 /** The phrase ending at `cursor`, or with only spaces between it and the cursor; null when there is none. Phrases in
  * code or math, and ones that already name a year, are left alone: they are not prose, or already say when. */
@@ -97,18 +107,6 @@ export function datePhraseBefore(text: string, cursor = text.length, now = new D
   return { start, end: start + typed.length, ...read };
 }
 
-/** Whether the line starting at `lineStart` is inside a fenced code block (```) or a math block ($$). */
-function inFence(text: string, lineStart: number): boolean {
-  let open: string | null = null;
-  for (const line of text.slice(0, lineStart).split("\n")) {
-    const fence = /^\s*(```|~~~|\$\$)/.exec(line)?.[1];
-    if (!fence) continue;
-    if (open === null) open = fence;
-    else if (open === fence) open = null;
-  }
-  return open !== null;
-}
-
 const WEEKDAYS: Record<string, number> = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
 const ZH_WEEKDAYS: Record<string, number> = { 日: 0, 天: 0, 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6 };
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
@@ -130,11 +128,15 @@ function readPhrase(typed: string, now: Date): { date: Date; includesTime: boole
 
   // The day.
   let m: RegExpExecArray | null;
-  if (/day after tomorrow|后天/.test(lower)) day = addDays(today, 2);
-  else if (/\b(?:tomorrow|tmrw)\b|明天/.test(lower)) day = addDays(today, 1);
+  if ((m = new RegExp(`^in (?:(half an)|(${COUNT})) (minute|min|hour|hr)s?$`).exec(lower))) {
+    const minutes = m[1] ? 30 : count(m[2]) * (m[3].startsWith("h") ? 60 : 1);
+    return { date: new Date(now.getTime() + minutes * 60_000), includesTime: true };
+  }
+  if (/大后天/.test(lower)) day = addDays(today, 3);
+  else if (/day after tomorrow|后天/.test(lower)) day = addDays(today, 2);
+  else if (/\b(?:tomorrow|tmrw)\b|明[天早晚]/.test(lower)) day = addDays(today, 1);
   else if (/\byesterday\b|昨天/.test(lower)) day = addDays(today, -1);
-  else if (/\btoday\b|今天/.test(lower)) day = today;
-  else if (/\btonight\b/.test(lower)) day = today;
+  else if (/\b(?:today|tonight|this (?:morning|afternoon|evening))\b|今[天早晚]/.test(lower)) day = today;
   else if ((m = new RegExp(`\\b(next|this|last|coming)?\\s*\\b(${WEEKDAY})\\b`).exec(lower))) {
     const target = WEEKDAYS[m[2].slice(0, 3)];
     const ahead = (target - today.getDay() + 7) % 7;
@@ -164,33 +166,37 @@ function readPhrase(typed: string, now: Date): { date: Date; includesTime: boole
     day = candidate;
   }
 
+  // The part of the day, which says which "8" is meant, or stands for a time by itself.
+  const morning = /\bmorning\b|早|上午/.test(lower);
+  const afternoon = /\bafternoon\b|下午/.test(lower);
+  const night = /\b(?:tonight|evening|night)\b|晚/.test(lower);
+
   // The time.
   if ((m = /(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)/.exec(lower))) {
     hour = Number(m[1]) % 12 + (m[3].startsWith("p") ? 12 : 0);
     minute = Number(m[2] ?? 0);
     if (Number(m[1]) > 12) return null;
-  } else if ((m = /\b(\d{1,2}):(\d{2})\b/.exec(lower))) {
-    hour = Number(m[1]);
-    minute = Number(m[2]);
   } else if (/\b(?:noon|midday)\b/.test(lower)) hour = 12;
   else if (/\bmidnight\b/.test(lower)) {
     hour = 0;
     // Midnight of a day is the end of it.
     day = addDays(day ?? today, 1);
-  } else if ((m = /\bat (\d{1,2})\b/.exec(lower))) {
+  } else if ((m = /(\d{1,2})[:：](\d{2})/.exec(lower)) || (m = /\bat (\d{1,2})\b/.exec(lower)) || (m = /(\d{1,2})点(半|\d{1,2})?/.exec(lower))) {
     const h = Number(m[1]);
+    hour = h;
+    minute = m[2] === "半" ? 30 : Number(m[2] ?? 0);
+    if (night && (h === 12 || h < 5)) {
+      // "Tonight at 12" is the end of the day, and "tonight at 1" is past it.
+      hour = h % 12;
+      day = addDays(day ?? today, 1);
+    } else if ((night || afternoon) && h < 12) hour = h + 12;
+    else if (/中午/.test(lower) && h < 3) hour = h + 12;
     // "at 7" is evening, as people mean it; "at 9" is morning.
-    hour = h >= 1 && h <= 7 ? h + 12 : h;
-  } else if ((m = /(早上|上午|中午|下午|晚上|傍晚)?(\d{1,2})点(半|(\d{1,2})分?)?/.exec(typed))) {
-    const h = Number(m[2]);
-    const afternoon = m[1] === "下午" || m[1] === "晚上" || m[1] === "傍晚" || (m[1] === "中午" && h < 3);
-    hour = afternoon && h < 12 ? h + 12 : h;
-    minute = m[3] === "半" ? 30 : Number(m[4] ?? 0);
-  } else if (/\bmorning\b|早上|上午/.test(lower)) hour = 9;
-  else if (/\bafternoon\b|下午/.test(lower)) hour = 15;
-  else if (/\bevening\b|晚上/.test(lower)) hour = 19;
+    else if (!morning && m[0].startsWith("at") && h >= 1 && h <= 7) hour = h + 12;
+  } else if (morning) hour = 9;
+  else if (afternoon) hour = 15;
+  else if (night) hour = /\b(?:tonight|night)\b|今晚/.test(lower) ? 20 : 19;
   else if (/中午/.test(lower)) hour = 12;
-  else if (/\btonight\b/.test(lower)) hour = 20;
 
   if (hour !== null && (hour > 23 || minute > 59)) return null;
   if (!day && hour === null) return null;

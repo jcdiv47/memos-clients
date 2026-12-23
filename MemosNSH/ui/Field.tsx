@@ -180,6 +180,10 @@ export function TextArea(props: {
   maxHeight?: number;
   /** What the user pasted: its text still goes in; pictures and files are the caller's (`files`). */
   onPaste?: (e: PasteEvent) => void;
+  /** A key about to change the text: what it types, `Enter` or `Backspace`. */
+  onKeyPress?: (key: string) => void;
+  /** The cursor moved, or the selection changed (UTF-16 units). */
+  onSelectionChange?: (selection: { start: number; end: number }) => void;
   /** `reading`: the size a phone reads memos at (17pt), so writing one looks as reading it does. */
   textSize?: "reading";
   /** Layout only: flex, min and max heights. */
@@ -197,6 +201,8 @@ export function TextArea(props: {
       onFocus={props.onFocus}
       onBlur={props.onBlur}
       onPaste={props.onPaste}
+      onKeyPress={({ key }) => props.onKeyPress?.(key)}
+      onSelectionChange={(selection) => props.onSelectionChange?.(selection)}
       pasteMaxSize={32 * 1024 * 1024}
       autoFocus={props.autoFocus}
       placeholder={props.placeholder}

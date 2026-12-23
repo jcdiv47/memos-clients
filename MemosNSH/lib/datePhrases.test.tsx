@@ -57,6 +57,46 @@ test("date phrases: months, counts and Chinese", () => {
   expect(phrase("下周三|")?.date.getDate()).toBe(16);
 });
 
+test("date phrases: the part of the day says which hour is meant", () => {
+  const cases: [string, Date][] = [
+    ["tomorrow 10:00", at(1, 10)],
+    ["tonight", at(0, 20)],
+    ["tonight at 8", at(0, 20)],
+    ["tonight 9:30", at(0, 21, 30)],
+    ["tonight at 12", at(1, 0)],
+    ["this evening", at(0, 19)],
+    ["tomorrow night", at(1, 20)],
+    ["tomorrow morning at 7", at(1, 7)],
+    ["at 7 tomorrow morning", at(1, 7)],
+    ["tomorrow at 7", at(1, 19)],
+    ["明天 10:00", at(1, 10)],
+    ["今晚8点", at(0, 20)],
+    ["明早9点半", at(1, 9, 30)],
+  ];
+  for (const [typed, date] of cases) {
+    const found = phrase(`${typed}|`);
+    expect([typed, found?.typed, found?.date.getTime(), found?.includesTime]).toEqual([typed, typed, date.getTime(), true]);
+  }
+});
+
+test("date phrases: minutes and hours from now, and the day after tomorrow", () => {
+  expect(phrase("Call back in 30 minutes|")?.date.getTime()).toBe(at(0, 10, 30).getTime());
+  expect(phrase("in half an hour|")?.date.getTime()).toBe(at(0, 10, 30).getTime());
+  expect(phrase("in 2 hours|")?.date.getTime()).toBe(at(0, 12).getTime());
+  expect(phrase("in 2 hours|")?.includesTime).toBe(true);
+  expect(phrase("day after tomorrow|")?.typed).toBe("day after tomorrow");
+  expect(phrase("day after tomorrow|")?.date.getDate()).toBe(11);
+  expect(phrase("大后天|")?.date.getDate()).toBe(12);
+});
+
+test("date phrases: in the middle of the text, what follows stays", () => {
+  const text = "Call mom tomorrow 8pm\nand dad #family";
+  const cursor = text.indexOf("\n");
+  const result = writeOutDate(text, datePhraseBefore(text, cursor, NOW)!, cursor);
+  expect(result.text).toBe("Call mom Thu, Dec 10, 2026 at 8:00 PM\nand dad #family");
+  expect(result.cursor).toBe(result.text.indexOf("\n"));
+});
+
 test("date phrases: spaces after the phrase still count; only the cursor's line is read", () => {
   expect(phrase("Call mom tomorrow 8pm  |")?.typed).toBe("tomorrow 8pm");
   expect(phrase("tomorrow\nnext Wednesday|")?.typed).toBe("next Wednesday");
@@ -69,6 +109,9 @@ test("date phrases: nothing to offer", () => {
     "Call mom|",
     "I sat|",
     "Off until tomorrow|",
+    "Good morning|",
+    "Gym every Friday|",
+    "每周三|",
     "晚饭|",
     "|",
     "Dentist Wed, Nov 25, 2026|",

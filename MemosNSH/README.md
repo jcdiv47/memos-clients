@@ -35,6 +35,8 @@ a navigation stack with the system header and a Liquid Glass capture bar on iOS.
   (with Undo), copy, delete (confirmed), comments.
 - On iPhone a card swipes as Mail's rows do, revealing circular Liquid Glass buttons: right for Pin (Restore in the
   archive), left for Edit and Archive, and a long swipe runs the action at the edge.
+- Return in a bullet, numbered or task list starts its next item, and in an empty item ends the list. A date said just
+  before the cursor ("tonight", "tomorrow 10:00", "in 2 hours", "Dec 20", "明天晚上8点") is offered written out in full.
 - Spaces (Memos 26.x): All Spaces or one Space, chosen in the sidebar (macOS) or the ⋯ menu (iOS) and kept per
   account; a Space shows its members' memos too, and new memos go into it, never more open than the default.
 - Reactions: each emoji with its count on cards; on an open memo each toggles the user's own, and the smile adds one
