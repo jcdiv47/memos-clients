@@ -1,7 +1,7 @@
 // Signing in with an identity provider the server offers (SSO, OAuth 2 with PKCE), as the SwiftUI app does.
 //
 // The sign-in page looks the server up as the user moves on from its address (`lookUp`): its providers, and whether
-// it takes passwords. `startSso` opens the provider's page in the browser; NSH 0.10 has no sign-in sheet, so the
+// it takes passwords. `startSso` opens the provider's page in the browser; NSH 0.11 has no sign-in sheet, so the
 // provider's answer comes back as a `memos://auth/callback` link, which `finishSso` trades for a session. What the
 // app is waiting for (the state and the verifier) is kept on the device, so an answer still lands when the system
 // ended the app while the browser showed.

@@ -43,7 +43,7 @@ concurrency:
 
 env:
   BUN_VERSION: 1.4.5
-  NSH_VERSION: v0.10.1
+  NSH_VERSION: v0.11.0
   APP_ID: "6839121827"
   BUNDLE_ID: dev.jcdiv47.memos.app
   NSH_APP_STORE_KEY_ID: ${{ secrets.ASC_KEY_ID }}

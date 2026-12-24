@@ -1,7 +1,7 @@
 # Memos for macOS and iOS (Native Shell)
 
 A second client for self-hosted [Memos](https://github.com/usememos/memos), written once in TSX on
-[Native Shell](https://nsh.dev) **0.10** and rendered with each platform's own views: two columns on macOS (sidebar
+[Native Shell](https://nsh.dev) **0.11** and rendered with each platform's own views: two columns on macOS (sidebar
 and timeline, a memo sliding in over the timeline and going back with a two-finger swipe),
 a navigation stack with the system header and a Liquid Glass capture bar on iOS. It follows the SwiftUI app (now on the
 [`swift-ios`](https://github.com/jcdiv47/memos-clients/tree/swift-ios) branch) and shares its look (`theme.json` is the iOS app's asset colors) and its server support.
@@ -13,7 +13,7 @@ a navigation stack with the system header and a Liquid Glass capture bar on iOS.
 - Or sign in with a provider the server offers (SSO, OAuth 2 with PKCE): moving on from the address looks the server
   up, shows "Continue with …" for each provider, and leaves out the password fields when the server has passwords
   off. The provider's page opens in the browser and answers through `memos://auth/callback`, the SwiftUI app's
-  redirect URI, so one registration serves both. NSH 0.10 has no in-app sign-in sheet (`ASWebAuthenticationSession`),
+  redirect URI, so one registration serves both. NSH 0.11 has no in-app sign-in sheet (`ASWebAuthenticationSession`),
   so it is the browser rather than a sheet over the app; an answer still lands if the system ended the app meanwhile.
   From Memos 26.11.3 a server with an instance URL takes providers' answers only at its own web page, so the app
   doesn't offer its providers there and says to sign in with a password or an access token.

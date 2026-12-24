@@ -3,7 +3,7 @@
   "id": "dev.jcdiv47.memos.app",
   "version": "1.0",
   "build": 1,
-  "nsh": ">=0.10.1, <0.11",
+  "nsh": ">=0.11, <0.12",
   "icon": "assets/icon.png",
   "appearance": "system",
   "theme": "theme.json",
@@ -134,7 +134,7 @@
       "targets": ["macos", "ios"]
     },
     "nsh-extra": {
-      "version": "^0.10",
+      "version": "^0.11",
       "features": [
         "share",
         "camera",
