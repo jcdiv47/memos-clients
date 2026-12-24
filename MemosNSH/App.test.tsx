@@ -102,7 +102,21 @@ test("phone: the Library has the split bar, hiding as it scrolls", async () => {
   await app.waitFor("Search your memos");
 }, SLOW_ON_CI);
 
-test("phone: another Space from the menu brings the hidden bar back with its timeline", async () => {
+/** The home title's menu, the system's: headless, no press opens it, so a test reads the items it was given and emits
+ * the choice. The native view under the title has no test id, so it is found by its items. */
+function titleMenu(app: Awaited<ReturnType<typeof open>>): string {
+  for (let id = 1; id < 20_000; id++) {
+    try {
+      const native = app.nativeProps(`view:${id}`);
+      if (native && JSON.stringify(native.props).includes("All Spaces")) return `view:${id}`;
+    } catch {
+      // Not a native view.
+    }
+  }
+  throw new Error("the title has no menu");
+}
+
+test("phone: another Space from the title brings the hidden bar back with its timeline", async () => {
   const memos = [...Array.from({ length: 30 }, (_, i) => `Note number ${i + 1}`), { content: "Kiln is free Thursday", space: "spaces/studio" }];
   const server = fakeServer({ memos, spaces: [{ name: "spaces/studio", title: "Studio", icon: { emoji: "🎨" } }] });
   const app = await open("./App.tsx", { network: server.routes, storage: server.signedInStorage() });
@@ -110,8 +124,7 @@ test("phone: another Space from the menu brings the hidden bar back with its tim
   const searchOpacity = () => app.viewStyle("id:capture-bar")?.effectiveOpacity;
   await app.scroll("id:timeline", 600);
   await app.waitUntil(() => searchOpacity() === 0);
-  await app.press("id:home-more");
-  await app.press("🎨 Studio");
+  await app.nativeEvent(titleMenu(app), "select", "spaces/studio");
   await app.waitFor("text:/^Kiln/");
   await app.waitUntil(() => searchOpacity() === 1);
 }, SLOW_ON_CI);
@@ -344,13 +357,17 @@ test("mac: a memo written in a Space goes into it, never more open than the defa
   expect(created.visibility).toBe("SPACE");
 });
 
-test("phone: the Space pills switch Spaces, and the compose sheet starts in the one shown", async () => {
+test("phone: the title's menu switches Spaces, and the compose sheet starts in the one shown", async () => {
   const server = fakeServer({ memos: SPACE_MEMOS, spaces: SPACES });
   const storage = { ...server.signedInStorage(), settings: JSON.stringify({ defaultVisibility: "PROTECTED" }) };
   const app = await open("./App.tsx", { network: server.routes, storage });
   await app.waitFor("text:/^Grandma/");
-  await app.press("id:scope-studio");
+  await app.waitFor("id:space-title");
+  const menu = JSON.stringify(app.nativeProps(titleMenu(app))!.props);
+  for (const label of ["All Spaces", "🎨 Studio", "🌳 Family"]) expect(menu.includes(label)).toBe(true);
+  await app.nativeEvent(titleMenu(app), "select", "spaces/studio");
   await app.waitFor("text:/^Kiln/");
+  await app.waitFor("id:space-title >> text:Studio");
   expect(app.shows("text:/^Glaze/")).toBe(true);
   expect(app.shows("text:/^Grandma/")).toBe(false);
   await app.press("id:capture");
@@ -364,21 +381,15 @@ test("phone: the Space pills switch Spaces, and the compose sheet starts in the 
   expect(created.space).toBe("spaces/studio");
   expect(created.visibility).toBe("SPACE");
   // And back to All Spaces.
-  await app.press("id:scope-all");
+  await app.nativeEvent(titleMenu(app), "select", "all");
   await app.waitFor("text:/^Grandma/");
 });
 
-test("phone: the menu switches Spaces and the title follows", async () => {
-  const server = fakeServer({ memos: SPACE_MEMOS, spaces: SPACES });
+test("phone: without Spaces the home title is plain", async () => {
+  const server = fakeServer({ memos: ["A note in no Space"] });
   const app = await open("./App.tsx", { network: server.routes, storage: server.signedInStorage() });
-  await app.waitFor("text:/^Grandma/");
-  await app.press("id:home-more");
-  await app.press("🎨 Studio");
-  await app.waitFor("text:/^Kiln/");
-  expect(app.shows("text:/^Grandma/")).toBe(false);
-  await app.press("id:home-more");
-  await app.press("All Spaces");
-  await app.waitFor("text:/^Grandma/");
+  await app.waitFor("text:/^A note in no Space/");
+  expect(app.shows("id:space-title")).toBe(false);
 });
 
 test("a memo of only files shows its files", async () => {

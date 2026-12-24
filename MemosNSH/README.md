@@ -29,7 +29,7 @@ a navigation stack with the system header and a Liquid Glass capture bar on iOS.
   removable in the composer. NSH has no reverse geocoder, so a place added here is named by its coordinates (places
   named elsewhere keep their names).
 - Liquid Glass on iOS 26 and macOS 26: the Mac's floating sidebar and toolbars, the iPhone's transparent navigation bars,
-  system header buttons and menus, scope/filter pills, segmented controls, circular swipe actions, and the capture,
+  system header buttons and menus, filter pills, segmented controls, circular swipe actions, and the capture,
   compose, comment and search bars over native scroll edges.
 - Compose (inline with ⌘↩ on macOS, a sheet on iOS with checklist and tag buttons) with visibility, persisted drafts; edit, pin, archive / restore
   (with Undo), copy, delete (confirmed), comments.
@@ -37,7 +37,7 @@ a navigation stack with the system header and a Liquid Glass capture bar on iOS.
   archive), left for Edit and Archive, and a long swipe runs the action at the edge.
 - Return in a bullet, numbered or task list starts its next item, and in an empty item ends the list. A date said just
   before the cursor ("tonight", "tomorrow 10:00", "in 2 hours", "Dec 20", "明天晚上8点") is offered written out in full.
-- Spaces (Memos 26.x): All Spaces or one Space, chosen in the sidebar (macOS) or the ⋯ menu (iOS) and kept per
+- Spaces (Memos 26.x): All Spaces or one Space, chosen in the sidebar (macOS) or from the home's title (iOS) and kept per
   account; a Space shows its members' memos too, and new memos go into it, never more open than the default.
 - Reactions: each emoji with its count on cards; on an open memo each toggles the user's own, and the smile adds one
   of the instance's emoji.

@@ -30,7 +30,7 @@ import { AccessTokensContent } from "../components/AccessTokens";
 import { suggestedTitle, viewFilter } from "../lib/viewFilter";
 import type { IconName } from "../ui";
 import { selectedSpace, selectSpace, spaceByName, spaceLabel, spaces } from "../store/spaces";
-import { Button, Card, duration, Empty, Icon, liquidGlass, PageSheet, Pill, GlassBar, haptics, IconButton, Menu, MenuItem, MenuLabel, MenuSeparator, SearchField, transition } from "../ui";
+import { Button, Card, duration, Empty, Icon, liquidGlass, PageSheet, Pill, GlassBar, haptics, IconButton, Menu, MenuItem, MenuSeparator, SearchField, TitleMenu, transition } from "../ui";
 
 /** The system header in the app's paper, title and buttons in its ink and tint, in both appearances. On iOS 26+
  * Liquid Glass, headers are transparent so scrolling content passes beneath the floating glass bar buttons with
@@ -46,8 +46,9 @@ const scrollEdge = liquidGlass ? "" : "bg-linear-to-t from-background from-55% v
 const groupedScrollEdge = liquidGlass ? "" : "bg-linear-to-t from-paper-2 from-55% via-paper-2/85 via-78% to-paper-2/0";
 
 /** Under a page's header (fallback where the system draws no Liquid Glass scroll edge), the paper fading out over 16
- * points, so cards scrolling up dissolve into the bar rather than being cut at its edge. On iOS 26+ Liquid Glass,
- * UIKit applies the native top scroll edge effect automatically. */
+ * points, so cards scrolling up dissolve into the bar rather than being cut at its edge. On iOS 26+ Liquid Glass it
+ * names the page's scroll view instead, which gives UIKit's own effect under the bar its soft style: the content blurs
+ * and fades beneath the floating buttons. Left automatic, UIKit may pick the hard one, a band with a line under it. */
 function TopEdge(props: {
   /** Under a transparent header: where its collapsed bar ends. */
   top?: number;
@@ -55,8 +56,18 @@ function TopEdge(props: {
   visible?: boolean;
   /** The page's paper: a grouped list's deeper one. */
   paper?: "grouped";
+  /** The scroll view under the header, for the native effect. */
+  scrollView?: ViewRef;
 }) {
-  if (liquidGlass) return null;
+  if (liquidGlass)
+    return (
+      <View
+        accessibilityElementsHidden
+        class="absolute top-0 right-0 left-0"
+        style={{ height: topClearance(), pointerEvents: "none" }}
+        ios={props.scrollView ? { scrollEdgeElement: { scrollView: props.scrollView, edge: "top" } } : undefined}
+      />
+    );
   const from = props.paper === "grouped" ? "from-paper-2" : "from-background";
   const via = props.paper === "grouped" ? "via-paper-2/75" : "via-background/75";
   const to = props.paper === "grouped" ? "to-paper-2/0" : "to-background/0";
@@ -187,29 +198,9 @@ function SplitBar(props: {
 /** The split bar hiding and coming back: opacity and transform, moving between two states (`base`, `move`). */
 const barMotion = "transition duration-240 ease-move motion-reduce:transition-none";
 
-/** The home page's header menu, the system's (`UIMenu` in Liquid Glass): the Spaces as one choice, then the places. */
+/** The home page's header menu, the system's (`UIMenu` in Liquid Glass): whose memos, then the places. The Spaces are
+ * the title's menu (`SpaceTitle`). */
 function homeMenu(): DesktopMenuItem[] {
-  // The Spaces as one choice (the pills over the timeline scroll away with it), then the places.
-  const spaceItems: DesktopMenuItem[] =
-    spaces().length > 0
-      ? [
-          {
-            // A submenu: the pills over the timeline are the quick way; the menu keeps it reachable when scrolled.
-            label: "Space",
-            symbol: "person.2",
-            submenu: [
-              { label: "All Spaces", checked: !selectedSpace(), onSelect: () => selectSpace(null) },
-              ...spaces().map(
-                (space): DesktopMenuItem => ({
-                  label: spaceLabel(space),
-                  checked: selectedSpace() === space.name,
-                  onSelect: () => selectSpace(space.name),
-                }),
-              ),
-            ],
-          },
-        ]
-      : [];
   // Whose memos, first, where someone else's are readable: the user's own, or everyone's (the SwiftUI app's title menu).
   const scopeItems: DesktopMenuItem[] = othersReadable()
     ? [
@@ -223,7 +214,6 @@ function homeMenu(): DesktopMenuItem[] {
         },
       ]
     : [];
-  // The places first; the Space (also the pills over the timeline) after them, for when the pills have scrolled away.
   return [
     ...scopeItems,
     {
@@ -236,39 +226,30 @@ function homeMenu(): DesktopMenuItem[] {
         { label: "Library", symbol: "books.vertical", onSelect: () => go({ kind: "library" }) },
         { label: "Tags", symbol: "number", onSelect: () => nav.push({ name: "tags" }) },
         { label: "Archive", symbol: "archivebox", onSelect: () => go({ kind: "archive" }) },
-        ...spaceItems,
       ],
     },
     { label: "Settings", symbol: "gearshape", onSelect: () => go({ kind: "settings" }) },
   ];
 }
 
-/** The Spaces as a row of scopes over the home timeline: which memos it shows, at a glance and a tap away. */
-function SpaceScopes() {
-  const choose = (name: string | null) => {
-    if (untracked(selectedSpace) === name) return;
-    haptics.selection();
-    selectSpace(name);
-  };
+/** What the home timeline shows, as its header names it. */
+const homeTitle = () => (selectedSpace() ? (spaceByName(selectedSpace())?.title ?? "Memos") : everyoneShown() ? "Everyone" : "Memos");
+
+/** `SpaceTitle`'s item for no Space in particular; the others' ids are the Spaces' names. */
+const ALL_SPACES = "all";
+
+/** The home header's title where the account has Spaces: a tap opens them as one choice, and the title names the one
+ * shown. */
+function SpaceTitle() {
   return (
-    <Scroll horizontal scrollbar={false} class="-mx-4" contentClass="flex-row gap-2 px-4 pt-1 pb-1">
-      <Pill label="All" selected={!selectedSpace()} onPress={() => choose(null)} testID="scope-all" />
-      <Each of={spaces()} key={(s) => s.name}>
-        {(space) => (
-          <Pill
-            label={space().title}
-            leading={
-              <If when={space().icon?.emoji}>
-                <Text accessibilityElementsHidden class="text-sm leading-none">{space().icon!.emoji}</Text>
-              </If>
-            }
-            selected={selectedSpace() === space().name}
-            onPress={() => choose(space().name)}
-            testID={`scope-${space().name.replace("spaces/", "")}`}
-          />
-        )}
-      </Each>
-    </Scroll>
+    <TitleMenu
+      title={homeTitle()}
+      label={`Space: ${selectedSpace() ? homeTitle() : "All Spaces"}`}
+      value={selectedSpace() ?? ALL_SPACES}
+      options={[{ value: ALL_SPACES, label: "All Spaces" }, ...spaces().map((space) => ({ value: space.name, label: spaceLabel(space) }))]}
+      onChange={(value) => selectSpace(value === ALL_SPACES ? null : value)}
+      testID="space-title"
+    />
   );
 }
 
@@ -278,9 +259,8 @@ const LARGE_TITLE_BAR = 106;
 /** How far the home list scrolls before its large title has collapsed into the bar. */
 const LARGE_TITLE_COLLAPSE = 52;
 
-/** The home page. Its header is the plain bar, not a large title: the title would only name the scope, which the Space
- * pills under the bar already show (and the bar's own title still names when they have scrolled away), so the memos
- * start right under the bar's buttons instead of a title's height lower. */
+/** The home page. Its header is the plain bar, not a large title, so the memos start right under the bar's buttons
+ * instead of a title's height lower; the title is where the Space is chosen (`SpaceTitle`). */
 function HomePage() {
   const bar = createBarHider();
   const listRef = signal<ViewRef>();
@@ -293,7 +273,8 @@ function HomePage() {
   return (
     <NavPage
       {...header}
-      title={selectedSpace() ? (spaceByName(selectedSpace())?.title ?? "Memos") : everyoneShown() ? "Everyone" : "Memos"}
+      title={homeTitle()}
+      headerTitle={spaces().length > 0 ? <SpaceTitle /> : undefined}
       // iOS: the system's bar buttons, in Liquid Glass, the ⋯ opening the system's menu. `headerRight` stays the
       // header of the other phones.
       ios={{
@@ -330,19 +311,6 @@ function HomePage() {
               <MenuItem label="Everyone" checked={everyoneChosen()} onSelect={() => showEveryone(true)} testID="scope-everyone" />
               <MenuSeparator />
             </If>
-            <If when={spaces().length > 0}>
-              <MenuLabel label="Spaces" />
-              <MenuItem label="All Spaces" checked={!selectedSpace()} onSelect={() => selectSpace(null)} testID="space-all" />
-              {spaces().map((space) => (
-                <MenuItem
-                  label={spaceLabel(space)}
-                  checked={selectedSpace() === space.name}
-                  onSelect={() => selectSpace(space.name)}
-                  testID={`space-${space.name.replace("spaces/", "")}`}
-                />
-              ))}
-              <MenuSeparator />
-            </If>
             <MenuItem label="Library" icon="library" onSelect={() => go({ kind: "library" })} testID="open-library" />
             <MenuItem label="Tags" icon="tag" onSelect={() => nav.push({ name: "tags" })} testID="open-tags" />
             <MenuItem label="Archive" icon="archive" onSelect={() => go({ kind: "archive" })} testID="open-archive" />
@@ -365,7 +333,6 @@ function HomePage() {
               bottomInset={CAPTURE_CLEARANCE}
               onScroll={bar.onScroll}
               scrollRef={listRef.set}
-              header={spaces().length > 0 ? <SpaceScopes /> : undefined}
               empty={
                 space
                   ? { icon: "users-round", title: `Nothing in ${spaceByName(space)?.title ?? "this Space"} yet`, description: "Capture a thought and it lands here." }
@@ -379,7 +346,7 @@ function HomePage() {
         }}
         {/* The scroll edge at the top (iOS 26): under the bar the paper fades out, so a card passing beneath it
             dissolves into the bar instead of being cut. Paper on paper: invisible at rest. */}
-        <TopEdge />
+        <TopEdge scrollView={listRef()} />
         <SplitBar
           searchLabel="Search"
           searchAccessibilityLabel="Search memos"
@@ -444,7 +411,7 @@ function FeedPage(props: {
           />
         </If>
         {/* Under a large title the edge waits for the title to collapse, at the bar's bottom. */}
-        <TopEdge top={props.large ? safeArea().top + NAV_BAR_HEIGHT : 0} visible={!props.large || collapsed()} />
+        <TopEdge top={props.large ? safeArea().top + NAV_BAR_HEIGHT : 0} visible={!props.large || collapsed()} scrollView={listRef()} />
       </View>
     </NavPage>
   );
@@ -690,7 +657,7 @@ function MemoPage(props: { memo: string }) {
         >
           <MemoDetail name={props.memo} comments={docked() ? thread : undefined} />
         </Scroll>
-        <TopEdge />
+        <TopEdge scrollView={scrollRef()} />
         {/* The comment box at the foot, in Liquid Glass over the scroll edge, riding the keyboard (Messages), and Share
             beside it in a glass circle of the bar's height (the SwiftUI app's foot). On the device, Share alone. */}
         <If when={docked() || sharable()}>
@@ -788,6 +755,7 @@ function ScrollPage(props: {
           top={props.large ? safeArea().top + NAV_BAR_HEIGHT : undefined}
           visible={!props.large || collapsed()}
           paper={props.grouped ? "grouped" : undefined}
+          scrollView={scrollRef()}
         />
         <If when={props.capture}>
           <SplitBar
