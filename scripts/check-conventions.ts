@@ -230,7 +230,7 @@ const rules: Rule[] = [
     id: "nsh-version",
     why: "Docs name the NSH the app is built on (nsh.json), not an older one.",
     check(files) {
-      const range = String(readJson(files, `${APP}/nsh.json`).nsh); // ">=0.10.1, <0.11"
+      const range = String(readJson(files, `${APP}/nsh.json`).nsh); // ">=0.11, <0.12"
       const minor = /(\d+\.\d+)/.exec(range)?.[1];
       const out: string[] = [];
       for (const [f, src] of files) {
