@@ -13,6 +13,7 @@ import {
 } from "nsh/base";
 import { Icon, type IconName } from "./Icon";
 import { glass, liquidGlass } from "./glass";
+import { haptics } from "./haptics";
 import { popupMotion, type PopupPlacement, popupStartingFor } from "./motion";
 import { dimensions, pointer } from "./size";
 
@@ -215,6 +216,44 @@ export function SystemMenu(props: {
       class={`${dims.square} items-center justify-center rounded-full ${props.class ?? ""}`}
     >
       <Icon name={props.icon} size={pointer ? dims.icon : 18} tone={props.tone ?? "muted"} />
+    </BaseMenuButton>
+  );
+}
+
+/** A page's title that opens the system's menu to choose what the page shows, one choice checked, as iOS's own title
+ * menus: the title in the bar's type with a small chevron after it. Phones only, in a `NavPage`'s `headerTitle`. */
+export function TitleMenu(props: {
+  title: string;
+  /** What it chooses and the choice now, for screen readers. */
+  label: string;
+  options: { value: string; label: string }[];
+  value: string;
+  onChange: (value: string) => void;
+  testID?: string;
+}) {
+  return (
+    <BaseMenuButton
+      items={[
+        {
+          id: "options",
+          label: "",
+          inline: true,
+          singleSelection: true,
+          items: props.options.map((o) => ({ id: o.value, label: o.label, checked: o.value === props.value })),
+        },
+      ]}
+      onSelect={({ id }) => {
+        if (id === props.value) return;
+        haptics.selection();
+        props.onChange(id);
+      }}
+      accessibilityLabel={props.label}
+      testID={props.testID}
+      // Narrow enough to clear the bar's buttons on both sides, as the title is centered: a long name truncates.
+      class="min-h-11 max-w-48 flex-row items-center justify-center gap-1 px-2"
+    >
+      <Text class="shrink truncate text-[17px] font-semibold text-foreground">{props.title}</Text>
+      <Icon name="chevron-down" size={14} tone="muted" />
     </BaseMenuButton>
   );
 }

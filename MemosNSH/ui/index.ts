@@ -5,7 +5,7 @@ export { confirm, Dialog, FormSheet, PageSheet } from "./Dialog";
 export { Arrive, Banner, Empty, Skeleton, Spinner } from "./feedback";
 export { Field, SearchField, TextArea } from "./Field";
 export { Icon, type IconName, type IconTone } from "./Icon";
-export { ContextMenu, Menu, MenuItem, MenuLabel, MenuSeparator, Popover, popupSurface, SystemMenu } from "./Menu";
+export { ContextMenu, Menu, MenuItem, MenuLabel, MenuSeparator, Popover, popupSurface, SystemMenu, TitleMenu } from "./Menu";
 export {
   distance,
   duration,
