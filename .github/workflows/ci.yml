@@ -55,9 +55,13 @@ jobs:
   # On Linux the app's crates (macOS and iOS only) are left out, so the tests
   # run on nsh's own prebuilt runner: nothing to compile, nothing to cache.
   test:
-    name: Test
+    name: Test ${{ matrix.shard }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     defaults:
       run:
         working-directory: MemosNSH
@@ -71,7 +75,9 @@ jobs:
       # share.test.tsx needs nsh-extra's Rust: see Native.
       - name: Test
         run: |
-          find . -name '*.test.ts*' -not -path './.nsh/*' -not -name share.test.tsx | sort > "$RUNNER_TEMP/tests"
+          # Largest files first, dealt out in turn, so every file is in one shard.
+          find . -name '*.test.ts*' -not -path './.nsh/*' -not -name share.test.tsx -printf '%s %p\n' | sort -k1,1nr -k2 |
+            awk -v n=${{ strategy.job-total }} -v i=${{ matrix.shard }} 'NR % n == i % n { print $2 }' > "$RUNNER_TEMP/tests"
           xargs nsh test < "$RUNNER_TEMP/tests"
 
   # The type check and the bundle, which read the crates' types from their Rust,
