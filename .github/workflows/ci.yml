@@ -30,8 +30,81 @@ jobs:
       - run: bun scripts/check-conventions.ts --self-test
       - run: bun scripts/check-conventions.ts
 
-  check:
-    name: Check, test, build
+  # What a pull request needs a Mac for: the app's Rust and what selects or
+  # builds it. Everything else runs on Linux, whose runners don't run short.
+  # Fails open: when the diff can't be read, the Mac runs.
+  changes:
+    name: Changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      native: ${{ steps.detect.outputs.native }}
+    steps:
+      # The merge commit and its parents: the diff is against the first, main.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - id: detect
+        run: |
+          native=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && files=$(git diff --name-only HEAD^1 HEAD); then
+            grep -qE '^(\.github/|MemosNSH/(ext/|nsh\.json$|nsh\.lock$))' <<< "$files" || native=false
+          fi
+          echo "native=$native" >> "$GITHUB_OUTPUT"
+
+  # On Linux the app's crates (macOS and iOS only) are left out, so the tests
+  # run on nsh's own prebuilt runner: nothing to compile, nothing to cache.
+  test:
+    name: Test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: MemosNSH
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install nsh
+        uses: ./.github/actions/setup-nsh
+        with:
+          nsh-version: ${{ env.NSH_VERSION }}
+          rust: "false"
+      # share.test.tsx needs nsh-extra's Rust: see Native.
+      - name: Test
+        run: |
+          find . -name '*.test.ts*' -not -path './.nsh/*' -not -name share.test.tsx | sort > "$RUNNER_TEMP/tests"
+          xargs nsh test < "$RUNNER_TEMP/tests"
+      - name: Build
+        run: nsh build
+
+  # The type check, which reads the crates' types from their Rust, and the
+  # tests that call into them.
+  native:
+    name: Type check, native modules
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: MemosNSH
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-nsh
+        with:
+          nsh-version: ${{ env.NSH_VERSION }}
+      - name: Type check
+        run: nsh check
+      # nsh.json builds nsh-extra only for the platforms the app ships on.
+      - name: Test the share sheet
+        run: |
+          jq '.dependencies["nsh-extra"].targets += ["linux"]' nsh.json > "$RUNNER_TEMP/nsh.json"
+          cp "$RUNNER_TEMP/nsh.json" nsh.json
+          nsh test share.test.tsx
+
+  # The same on a Mac, where the app's own AppKit code compiles: for changes to
+  # it, and for everything that lands on main.
+  macos:
+    name: macOS
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.native != 'false' }}
     runs-on: macos-latest
     # A cold cache (a new nsh) builds the test host with the app's Rust crate from
     # scratch, about 30 min; the cache is saved only when the job succeeds.
