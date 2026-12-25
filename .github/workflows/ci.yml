@@ -100,8 +100,8 @@ jobs:
           nsh test share.test.tsx
 
   # The same on a Mac, where the app's own AppKit code compiles: for changes to
-  # it, and for everything that lands on main.
-  macos:
+  # it, and for everything that lands on main. The cache is keyed by the job's id.
+  check:
     name: macOS
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.native != 'false' }}
