@@ -1,12 +1,17 @@
 name: Set up NSH
 description: >-
   Rust (with the given extra targets), the nsh CLI and, optionally, Bun (for
-  MemosNSH/release/asc.ts), for building and testing MemosNSH on a macOS runner.
+  MemosNSH/release/asc.ts), for building and testing MemosNSH on a macOS
+  (arm64) or Linux (x86_64) runner.
 
 inputs:
   nsh-version:
     description: The nsh release to install, e.g. v0.11.0
     required: true
+  rust:
+    description: Whether to set up Rust and its cache ("false" for only nsh)
+    required: false
+    default: "true"
   rust-targets:
     description: Extra Rust targets, comma-separated (e.g. aarch64-apple-ios)
     required: false
@@ -24,6 +29,7 @@ runs:
       with:
         bun-version: ${{ inputs.bun-version }}
     - id: toolchain
+      if: inputs.rust == 'true'
       uses: dtolnay/rust-toolchain@master
       with:
         # Pinned: the cache below is keyed by it, so a new stable would make
@@ -44,7 +50,8 @@ runs:
     # only what changed builds again, and the job saves the result under the
     # new key. Bump the version (v2) to start over from nothing, should the
     # target directories grow too big.
-    - uses: actions/cache@v6
+    - if: inputs.rust == 'true'
+      uses: actions/cache@v6
       with:
         path: |
           ~/.cargo/registry/index/
@@ -66,7 +73,7 @@ runs:
       env:
         NSH_VERSION: ${{ inputs.nsh-version }}
       run: |
-        asset=nsh-macos-arm64.tar.gz
+        asset=nsh-${{ runner.os == 'macOS' && 'macos-arm64' || 'linux-x86_64' }}.tar.gz
         base=https://github.com/longbridge/nsh/releases/download/$NSH_VERSION
         cd "$RUNNER_TEMP"
         curl -fsSLO "$base/$asset"
