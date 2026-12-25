@@ -73,13 +73,11 @@ jobs:
         run: |
           find . -name '*.test.ts*' -not -path './.nsh/*' -not -name share.test.tsx | sort > "$RUNNER_TEMP/tests"
           xargs nsh test < "$RUNNER_TEMP/tests"
-      - name: Build
-        run: nsh build
 
-  # The type check, which reads the crates' types from their Rust, and the
-  # tests that call into them.
+  # The type check and the bundle, which read the crates' types from their Rust,
+  # and the tests that call into them.
   native:
-    name: Type check, native modules
+    name: Type check, build, native modules
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     defaults:
@@ -92,6 +90,8 @@ jobs:
           nsh-version: ${{ env.NSH_VERSION }}
       - name: Type check
         run: nsh check
+      - name: Build
+        run: nsh build
       # nsh.json builds nsh-extra only for the platforms the app ships on.
       - name: Test the share sheet
         run: |
