@@ -24,8 +24,11 @@ runs:
       with:
         bun-version: ${{ inputs.bun-version }}
     - id: toolchain
-      uses: dtolnay/rust-toolchain@stable
+      uses: dtolnay/rust-toolchain@master
       with:
+        # Pinned: the cache below is keyed by it, so a new stable would make
+        # every job build from scratch (about 25 min). Raise it with nsh.
+        toolchain: 1.100.1
         targets: ${{ inputs.rust-targets }}
         # quickjs-jit-sys only gets its C names right for iOS in formatted
         # bindings; without rustfmt the app doesn't link.
