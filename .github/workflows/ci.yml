@@ -88,16 +88,18 @@ jobs:
       - uses: ./.github/actions/setup-nsh
         with:
           nsh-version: ${{ env.NSH_VERSION }}
+      # nsh.json builds the crates only for the platforms the app ships on. Both
+      # of them: with nsh-extra alone, nsh builds in ~/.nsh, outside the cache.
+      - name: Build the crates for Linux too
+        run: |
+          jq '.dependencies[].targets += ["linux"]' nsh.json > "$RUNNER_TEMP/nsh.json"
+          cp "$RUNNER_TEMP/nsh.json" nsh.json
       - name: Type check
         run: nsh check
       - name: Build
         run: nsh build
-      # nsh.json builds nsh-extra only for the platforms the app ships on.
       - name: Test the share sheet
-        run: |
-          jq '.dependencies["nsh-extra"].targets += ["linux"]' nsh.json > "$RUNNER_TEMP/nsh.json"
-          cp "$RUNNER_TEMP/nsh.json" nsh.json
-          nsh test share.test.tsx
+        run: nsh test share.test.tsx
 
   # The same on a Mac, where the app's own AppKit code compiles: for changes to
   # it, and for everything that lands on main. The cache is keyed by the job's id.

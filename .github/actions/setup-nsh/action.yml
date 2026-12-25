@@ -63,14 +63,6 @@ runs:
         key: nsh-v2-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ inputs.rust-targets }}-${{ steps.toolchain.outputs.cachekey }}-${{ hashFiles('MemosNSH/nsh.json', 'MemosNSH/nsh.lock', 'MemosNSH/ext/*/Cargo.toml', 'MemosNSH/ext/*/Cargo.lock') }}-${{ inputs.nsh-version }}
         restore-keys: |
           nsh-v2-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ inputs.rust-targets }}-${{ steps.toolchain.outputs.cachekey }}-
-    # With no crate of the app's own to build (Linux), nsh builds the published
-    # ones it uses (nsh-extra) in its home instead. A step of its own: another
-    # path in the one above would orphan every cache saved so far.
-    - if: inputs.rust == 'true' && runner.os == 'Linux'
-      uses: actions/cache@v6
-      with:
-        path: ~/.nsh/builds
-        key: nsh-builds-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.cachekey }}-${{ hashFiles('MemosNSH/nsh.json', 'MemosNSH/nsh.lock') }}-${{ inputs.nsh-version }}
     # Incremental compilation only bloats a cache: CI builds each crate once.
     - shell: bash
       run: |
