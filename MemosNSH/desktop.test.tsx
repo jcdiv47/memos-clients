@@ -157,3 +157,23 @@ test("mac: the sidebar steps aside in a narrow window, and comes back on request
   await app.press("id:toggle-sidebar");
   await app.waitFor("id:nav-home", { state: "gone" });
 });
+
+test("mac: a closed window comes back from the Dock as it was, and from the menu bar's commands", async () => {
+  const server = fakeServer({ memos: SEED });
+  const app = await open("./App.tsx", { ...desktop, network: server.routes, storage: server.signedInStorage() });
+  await app.waitFor("text:/^Morning light over the harbor\./");
+  const visible = () => app.window("main").state()?.visible === true;
+  await app.type("id:composer-input", "Half a thought");
+  await app.window("main").pressClose();
+  await app.waitUntil(() => !visible());
+  expect(app.quit()).toBe(false);
+  await app.reopen();
+  await app.waitUntil(visible);
+  expect(app.shows("text:/^Morning light over the harbor\./")).toBe(true);
+  expect(app.value("id:composer-input")).toBe("Half a thought");
+  // ⌘, with the window closed: the settings, in the window.
+  await app.window("main").pressClose();
+  await app.waitUntil(() => !visible());
+  await app.keyboard.press("mod+,");
+  await app.waitUntil(visible);
+});

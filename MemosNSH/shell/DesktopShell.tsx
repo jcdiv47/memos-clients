@@ -2,7 +2,7 @@
 // the timeline, and closes back to it.
 
 import { cleanup, computed, effect, type InputRef, keymap, type JSX, Scroll, signal, Text, untracked, View } from "nsh";
-import { Menu as AppMenu } from "nsh/desktop";
+import { currentWindow, Menu as AppMenu } from "nsh/desktop";
 import { Composer } from "../components/Composer";
 import { SearchHighlight } from "../components/MemoContent";
 import { ACCESSORY_HEADER_HEIGHT, PAGE_CONTENT_TOP, PAGE_HEADER_HEIGHT, PageHeader } from "../components/PageHeader";
@@ -437,15 +437,21 @@ function Main() {
   );
 }
 
-/** The menu bar: the app's commands with their shortcuts, set once. */
+/** The menu bar: the app's commands with their shortcuts, set once. It stays while the window is closed (hidden, on a
+ * Mac), so a command that shows something brings the window back first. */
 function setApplicationMenu() {
+  const win = currentWindow();
+  const inWindow = (command: () => void) => () => {
+    win.focus();
+    command();
+  };
   AppMenu.setApplicationMenu([
     {
       label: "Memos",
       submenu: [
         { role: "about" },
         { type: "separator" },
-        { label: "Settings…", shortcut: "mod+,", onSelect: () => go({ kind: "settings" }) },
+        { label: "Settings…", shortcut: "mod+,", onSelect: inWindow(() => go({ kind: "settings" })) },
         { type: "separator" },
         { role: "hide" },
         { role: "hideOthers" },
@@ -457,8 +463,8 @@ function setApplicationMenu() {
     {
       label: "File",
       submenu: [
-        { label: "New Memo", shortcut: "mod+n", onSelect: compose },
-        { label: "Search", shortcut: "mod+f", onSelect: () => search() },
+        { label: "New Memo", shortcut: "mod+n", onSelect: inWindow(compose) },
+        { label: "Search", shortcut: "mod+f", onSelect: inWindow(() => search()) },
         { type: "separator" },
         { role: "close" },
       ],
@@ -470,14 +476,14 @@ function setApplicationMenu() {
     {
       label: "View",
       submenu: [
-        { label: "Memos", shortcut: "mod+1", onSelect: () => go({ kind: "home" }) },
-        { label: "Search", shortcut: "mod+2", onSelect: () => search() },
-        { label: "Archive", shortcut: "mod+3", onSelect: () => go({ kind: "archive" }) },
-        { label: "Inbox", shortcut: "mod+4", onSelect: () => go({ kind: "inbox" }) },
-        { label: "Library", shortcut: "mod+5", onSelect: () => go({ kind: "library" }) },
+        { label: "Memos", shortcut: "mod+1", onSelect: inWindow(() => go({ kind: "home" })) },
+        { label: "Search", shortcut: "mod+2", onSelect: inWindow(() => search()) },
+        { label: "Archive", shortcut: "mod+3", onSelect: inWindow(() => go({ kind: "archive" })) },
+        { label: "Inbox", shortcut: "mod+4", onSelect: inWindow(() => go({ kind: "inbox" })) },
+        { label: "Library", shortcut: "mod+5", onSelect: inWindow(() => go({ kind: "library" })) },
         { type: "separator" },
         { label: "Refresh", shortcut: "mod+r", onSelect: () => void currentFeed()?.refresh() },
-        { label: "Toggle Sidebar", shortcut: "ctrl+mod+s", onSelect: toggleSidebar },
+        { label: "Toggle Sidebar", shortcut: "ctrl+mod+s", onSelect: inWindow(toggleSidebar) },
 
         { type: "separator" },
         { role: "toggleFullScreen" },

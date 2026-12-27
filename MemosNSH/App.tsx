@@ -2,7 +2,7 @@
 // No page logic lives here.
 
 import { effect, mount, platform, signal, untracked, UrlScheme, View } from "nsh";
-import { Window } from "nsh/desktop";
+import { Application, currentWindow, Window } from "nsh/desktop";
 import { compose, go, nav, openTag, resetNavigation, search, showMemo } from "./nav";
 import { refreshInbox, resetInbox } from "./store/inbox";
 import { loadProfile, resetProfile } from "./store/profile";
@@ -142,7 +142,16 @@ UrlScheme.on("open", ({ url }) => {
 void loadSettings();
 void restore();
 
+/** On a Mac the app outlives its window: closing it hides it, with the draft and the place in it, until the Dock or a
+ * link asks for the app again. */
+const hidesOnClose = platform.os === "macos";
+
 function App() {
+  if (hidesOnClose) {
+    const win = currentWindow();
+    win.on("closePress", () => win.hide());
+    Application.on("reopen", () => win.focus());
+  }
   return (
     <View class="flex-1 bg-background">
       <If when={isRestored()}>
@@ -177,4 +186,8 @@ function App() {
   );
 }
 
-mount(() => <Window id="main">{App}</Window>);
+mount(() => (
+  <Window id="main" closeOnPress={!hidesOnClose}>
+    {App}
+  </Window>
+));
