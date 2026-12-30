@@ -1,10 +1,26 @@
-// Decisions: `Dialog` for a short form, `confirm` for a consequential action (the platform's alert).
+// Decisions: `Dialog` for a short form, `confirm` for a consequential action.
 
-import { type JSX, platform, Text, View } from "nsh";
-import { AlertDialog, Dialog as BaseDialog } from "nsh/base";
+import { type JSX, signal, Text, View } from "nsh";
+import { AlertDialog as SystemAlert, Dialog as BaseDialog } from "nsh/base";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  Dialog as NshDialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  ToasterOutlet,
+} from "nsh-ui";
 import { Button, IconButton } from "./Button";
 import { pointer } from "./size";
-import { Toaster } from "./Toast";
 
 /** A titled dialog with a footer of actions (Cancel first, the commit last). */
 export function Dialog(props: {
@@ -18,41 +34,51 @@ export function Dialog(props: {
   testID?: string;
 }) {
   return (
-    <BaseDialog
-      open={props.open}
-      onOpenChange={(e) => props.onOpenChange(e.open)}
-      accessibilityLabel={props.title}
-      accessibilityDescription={props.description}
-      animation="fade"
-      presentation="formSheet"
-      testID={props.testID}
-      // The desktops do not dim the window behind a dialog: its edge and shadow set it apart. Phones dim.
-      backdropClass={platform.desktop ? "bg-transparent" : "bg-scrim"}
-      class="m-auto w-105 max-w-full gap-4 rounded-(--radius-card) border border-border bg-popover p-5 shadow-xl shadow-shadow"
-    >
-      <View class="gap-1.5">
-        <Text role="header" class="text-base font-semibold text-popover-foreground">{props.title}</Text>
-        <If when={props.description}>
-          <Text class="text-sm text-muted-foreground">{props.description}</Text>
+    <NshDialog open={props.open} onOpenChange={(e) => props.onOpenChange(e.open)}>
+      <DialogContent closeButton={false} testID={props.testID}>
+        <DialogHeader>
+          <DialogTitle>{props.title}</DialogTitle>
+          <If when={props.description}>
+            <DialogDescription>{props.description!}</DialogDescription>
+          </If>
+        </DialogHeader>
+        {props.children}
+        <If when={props.footer}>
+          <DialogFooter>{props.footer}</DialogFooter>
         </If>
-      </View>
-      {props.children}
-      <If when={props.footer}>
-        <View class="flex-row justify-end gap-2">{props.footer}</View>
-      </If>
-    </BaseDialog>
+      </DialogContent>
+    </NshDialog>
   );
 }
 
-/** Asks before a consequential action with the platform's alert. Resolves true when the user chose `action`. */
-export async function confirm(options: {
+interface Question {
   title: string;
   description?: string;
   /** The verb of the action, e.g. "Delete". */
   action: string;
   destructive?: boolean;
-}): Promise<boolean> {
-  const { action } = await AlertDialog.show({
+}
+
+const question = signal<Question | null>(null);
+const asking = signal(false);
+let answer: ((yes: boolean) => void) | undefined;
+
+function settle(yes: boolean) {
+  asking.set(false);
+  answer?.(yes);
+  answer = undefined;
+}
+
+/** Asks before a consequential action: nsh-ui's alert dialog on the desktops (drawn by `ConfirmHost`), the system's
+ * alert on phones. Resolves true when the user chose `action`. */
+export async function confirm(options: Question): Promise<boolean> {
+  if (pointer) {
+    settle(false);
+    question.set(options);
+    asking.set(true);
+    return new Promise((resolve) => (answer = resolve));
+  }
+  const { action } = await SystemAlert.show({
     title: options.title,
     description: options.description,
     actions: [
@@ -61,6 +87,28 @@ export async function confirm(options: {
     ],
   });
   return action === "confirm";
+}
+
+/** Where `confirm`'s question shows on the desktops: placed once, by the app, beside the toasts. */
+export function ConfirmHost() {
+  return (
+    <AlertDialog open={asking()} onOpenChange={(e) => !e.open && e.reason !== "select" && settle(false)}>
+      <AlertDialogContent testID="confirm">
+        <AlertDialogHeader>
+          <AlertDialogTitle>{question()?.title ?? ""}</AlertDialogTitle>
+          <If when={question()?.description}>
+            <AlertDialogDescription>{question()!.description!}</AlertDialogDescription>
+          </If>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel testID="confirm-cancel">Cancel</AlertDialogCancel>
+          <AlertDialogAction variant={question()?.destructive ? "destructive" : "default"} onPress={() => settle(true)} testID="confirm-action">
+            {question()?.action ?? ""}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
 }
 
 /** A page of work over the page it came from, on phones: iOS's page sheet with its grabber (the screen behind it steps
@@ -86,9 +134,9 @@ export function PageSheet(props: {
       class="flex-1 bg-background"
     >
       {props.children}
-      {/* An overlay draws over the root view it is in, so the app's own toasts sit under a sheet: the sheet shows them
-          too (an upload that failed, the location that couldn't be found). */}
-      <Toaster />
+      {/* The app's toasts would sit under a sheet: the sheet shows them too (an upload that failed, the location that
+          couldn't be found). */}
+      <ToasterOutlet />
     </BaseDialog>
   );
 }

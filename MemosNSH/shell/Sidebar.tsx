@@ -54,6 +54,7 @@ function SpacePicker() {
   const outside = () => (everyoneChosen() && othersReadable() ? "Everyone" : spaces().length > 0 ? "All Spaces" : "Mine");
   return (
     <Menu
+      class="w-full"
       align="start"
       popupWidth="w-56"
       trigger={

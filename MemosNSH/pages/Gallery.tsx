@@ -144,7 +144,7 @@ export function GalleryContent() {
         <View class="flex-row flex-wrap items-center gap-2">
           <Chip label="#work" onPress={() => {}} />
           <Chip label="#selected" selected onPress={() => {}} />
-          <Badge label="Pinned" icon="pin" tone="primary" />
+          <Badge label="Pinned" icon="pin" />
           <Badge label="2/3" icon="list-todo" />
           <Avatar name="Mira Chen" size="sm" />
           <Avatar name="Mira Chen" />
@@ -159,7 +159,7 @@ export function GalleryContent() {
       <Section title="Feedback">
         <View class="flex-row items-center gap-3">
           <Spinner />
-          <Spinner size={24} tone="primary" />
+          <Spinner size={24} />
           <Text class="text-sm text-muted-foreground">Loading…</Text>
         </View>
         <View class="gap-2">

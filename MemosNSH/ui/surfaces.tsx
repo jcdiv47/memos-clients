@@ -2,11 +2,10 @@
 
 import { type JSX, Text, View } from "nsh";
 import type { IOSProps } from "nsh/types";
-import { Avatar as BaseAvatar, Button as BaseButton } from "nsh/base";
-import { IconButtonShapeContext } from "./Button";
+import { Avatar as NshAvatar, Badge as NshBadge, Card as NshCard, Item, Separator as NshSeparator, Toggle } from "nsh-ui";
+import { IconButtonShapeContext, Pressable } from "./Button";
 import { Icon, type IconName } from "./Icon";
 import { glass, glassFill, type GlassKind, liquidGlass } from "./glass";
-import { transition } from "./motion";
 import { pointer } from "./size";
 
 /** Paper for what someone wrote: a card with a hairline edge and continuous corners. With `onPress` it is a press
@@ -25,30 +24,30 @@ export function Card(props: {
   class?: string;
 }) {
   const surface = () =>
-    // A hairline a shade softer than a rule, and a whisper of shadow: paper resting on paper, not a wireframe box.
-    `group ${props.grouped ? "rounded-(--radius-grouped)" : "rounded-(--radius-card)"} border bg-card ${props.grouped ? "border-transparent" : props.selected ? "border-primary/65" : "border-card-border"} ${props.grouped ? "" : props.elevated ? "shadow-md shadow-shadow" : "shadow-xs shadow-shadow/60"} ${props.class ?? ""}`;
+    `group ${props.grouped ? "rounded-(--radius-grouped) border-transparent" : props.selected ? "border-primary/65" : ""} ${props.elevated ? "shadow-md shadow-shadow" : ""} ${props.class ?? ""}`;
   if (!props.onPress) {
     return (
-      <View
+      <NshCard
         class={`${surface()} ${props.elevated !== undefined ? "transition duration-240 ease-settle motion-reduce:transition-none" : ""}`}
         style={continuous}
         testID={props.testID}
       >
         {props.children}
-      </View>
+      </NshCard>
     );
   }
+  // nsh-ui's card is not a control: one pressed as a whole is a button with a card's surface.
   return (
-    <BaseButton
+    <Pressable
       onPress={props.onPress}
       selected={props.selected}
       accessibilityLabel={props.accessibilityLabel}
       testID={props.testID}
       style={continuous}
-      class={`${surface()} ${transition.press} hover:bg-card-hover active:scale-98 motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring`}
+      class={`flex-col items-stretch justify-start rounded-(--radius-card) border border-card-border bg-card hover:bg-card-hover active:scale-98 active:bg-card-hover motion-reduce:active:scale-100 ${surface()}`}
     >
       {props.children}
-    </BaseButton>
+    </Pressable>
   );
 }
 
@@ -122,19 +121,19 @@ export function ListRow(props: {
     </>
   );
   const box = `flex-row items-center gap-2.5 rounded-(--radius) ${pointer ? (props.dense ? "min-h-7 px-2" : "min-h-8 px-2") : "min-h-11 px-3"} ${props.class ?? ""}`;
-  if (!props.onPress) return <View class={box}>{content}</View>;
+  if (!props.onPress) return <Item class={`${box} flex-nowrap py-0`}>{content}</Item>;
   return (
-    <BaseButton
+    <Pressable
       onPress={props.onPress}
       selected={props.selected || props.checked}
       accessibilityLabel={[props.label, props.subtitle, props.detail].filter(Boolean).join(", ")}
       testID={props.testID}
       // The current destination: a neutral fill with its icon in the accent color (macOS 26's source lists), kept under
       // the pointer so the row just pressed still reads as chosen.
-      class={`${box} ${transition.wash} hover:bg-hover active:bg-pressed ${props.selected ? "bg-selection hover:bg-selection-hover active:bg-pressed" : ""} focus-visible:outline-2 focus-visible:outline-ring`}
+      class={`${box} justify-start active:scale-100 ${props.selected ? "bg-selection hover:bg-selection-hover active:bg-pressed" : "bg-transparent hover:bg-hover active:bg-pressed"}`}
     >
       {content}
-    </BaseButton>
+    </Pressable>
   );
 }
 
@@ -142,19 +141,21 @@ export function ListRow(props: {
  * chevrons, as macOS's pop-up scope buttons. Pass it as a `Menu`'s trigger. */
 export function ScopeButton(props: { label: string; leading: JSX.Element; accessibilityLabel?: string; testID?: string; class?: string }) {
   return (
-    <BaseButton
+    <Pressable
       hasPopup
       accessibilityLabel={props.accessibilityLabel ?? props.label}
       testID={props.testID}
       style={continuous}
       // A source list's row that opens a menu: borderless at rest like the rows under it, its chevrons saying it opens;
       // washed under the pointer and while its menu is open.
-      class={`flex-row items-center gap-2.5 rounded-(--radius-inner) ${pointer ? "min-h-8 px-2" : "min-h-11 px-3"} ${transition.wash} hover:bg-hover active:bg-pressed aria-expanded:bg-selection focus-visible:outline-2 focus-visible:outline-ring ${props.class ?? ""}`}
+      class={`flex-row items-center gap-2.5 rounded-(--radius-inner) ${pointer ? "min-h-8 px-2" : "min-h-11 px-3"} justify-start hover:bg-hover active:scale-100 active:bg-pressed aria-expanded:bg-selection ${props.class ?? ""}`}
     >
       <View class={`items-center justify-center ${pointer ? "w-4" : "w-6"}`}>{props.leading}</View>
-      <Text class={`flex-1 truncate font-semibold text-foreground ${pointer ? "text-[13px]" : "text-base"}`}>{props.label}</Text>
+      <View class="min-w-0 flex-1">
+        <Text class={`truncate font-semibold text-foreground ${pointer ? "text-[13px]" : "text-base"}`}>{props.label}</Text>
+      </View>
       <Icon name="chevrons-up-down" size={pointer ? 13 : 16} tone="faint" />
-    </BaseButton>
+    </Pressable>
   );
 }
 
@@ -181,21 +182,21 @@ export function Chip(props: {
   testID?: string;
 }) {
   const md = () => props.size === "md";
-  const text = <Text class={`font-medium text-primary ${md() ? (pointer ? "text-[13px]" : "text-[14px]") : pointer ? "text-[12px]" : "text-[13px]"}`}>{props.label}</Text>;
+  const text = <Text class={`leading-snug font-medium text-primary ${md() ? (pointer ? "text-[13px]" : "text-[14px]") : pointer ? "text-[12px]" : "text-[13px]"}`}>{props.label}</Text>;
   // A slim label that sits in running text without boxing it in: the tight radius of tags, not a pill.
   const box = `flex-row items-center rounded-(--radius-tight) ${md() ? "px-1.5 py-px" : "px-1.5 py-px"}`;
   if (!props.onPress) return <View class={`${box} bg-primary-wash`}>{text}</View>;
   return (
-    <BaseButton
+    <Pressable
       onPress={props.onPress}
       selected={props.selected}
       accessibilityLabel={`Tag ${props.label}`}
       testID={props.testID}
       hitSlop={pointer ? undefined : 8}
-      class={`${box} bg-primary-wash ${transition.press} hover:bg-primary-wash-strong active:scale-95 motion-reduce:active:scale-100 selected:bg-primary-wash-strong focus-visible:outline-2 focus-visible:outline-ring`}
+      class={`${box} ${props.selected ? "bg-primary-wash-strong" : "bg-primary-wash"} hover:bg-primary-wash-strong active:bg-primary-wash-strong`}
     >
       {text}
-    </BaseButton>
+    </Pressable>
   );
 }
 
@@ -207,28 +208,31 @@ export function Pill(props: { label: string; leading?: JSX.Element; selected?: b
   const pillStyle = () =>
     isGlass()
       ? props.selected
-        ? glass("regular", "primary-solid", true)
+        ? glass("regular", "primary", true)
         : glass("regular", undefined, true)
       : continuous;
   const surface = () => {
-    if (isGlass()) return "";
-    if (props.selected) return "bg-primary-solid";
-    if (props.tone === "tag") return "bg-primary-wash active:bg-primary-wash-strong";
-    return "border border-card-border bg-card active:bg-well";
+    if (isGlass()) return "border-transparent bg-transparent active:bg-transparent";
+    if (props.selected) return "border-transparent bg-primary active:bg-primary/90";
+    if (props.tone === "tag") return "border-transparent bg-primary-wash active:bg-primary-wash-strong";
+    return "border-card-border bg-card active:bg-well";
   };
   return (
-    <BaseButton
-      onPress={props.onPress}
-      selected={props.selected}
+    <Toggle
+      variant="outline"
+      size="xs"
+      pressed={props.selected ?? false}
+      onChange={() => props.onPress()}
       accessibilityLabel={props.label}
       testID={props.testID}
       hitSlop={6}
       style={pillStyle()}
-      class={`min-h-9 flex-row items-center gap-1.5 rounded-full px-3.5 ${transition.press} active:scale-97 motion-reduce:active:scale-100 ${surface()} focus-visible:outline-2 focus-visible:outline-ring`}
+      class={`gap-1.5 rounded-full px-3.5 ${surface()}`}
+      labelClass={props.selected ? "text-primary-foreground" : props.tone === "tag" ? "text-primary" : "text-foreground"}
     >
-      {props.leading}
-      <Text class={`text-sm font-medium ${props.selected ? "text-primary-solid-foreground" : props.tone === "tag" ? "text-primary" : "text-foreground"}`}>{props.label}</Text>
-    </BaseButton>
+      {props.leading ?? null}
+      {props.label}
+    </Toggle>
   );
 }
 
@@ -253,16 +257,17 @@ export function ReactionChip(props: { emoji: string; count: number; mine?: boole
       </View>
     );
   return (
-    <BaseButton
-      onPress={props.onPress}
-      selected={props.mine}
+    <Toggle
+      variant="outline"
+      pressed={props.mine ?? false}
+      onChange={() => props.onPress?.()}
       accessibilityLabel={label()}
       testID={props.testID}
-      hitSlop={pointer ? undefined : 6}
-      class={`${box()} ${transition.press} hover:bg-hover active:scale-95 motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-ring`}
+      hitSlop={pointer ? 0 : 6}
+      class={`${box()} hover:bg-hover`}
     >
       {content}
-    </BaseButton>
+    </Toggle>
   );
 }
 
@@ -270,19 +275,18 @@ export function ReactionChip(props: { emoji: string; count: number; mine?: boole
  * Blue's wash when the user has already left it. */
 export function ReactionOption(props: { emoji: string; mine?: boolean; onPress: () => void; testID?: string }) {
   return (
-    <BaseButton
-      onPress={props.onPress}
-      selected={props.mine}
+    <Toggle
+      size="md"
+      pressed={props.mine ?? false}
+      onChange={() => props.onPress()}
       accessibilityLabel={`${props.emoji}${props.mine ? ", yours" : ""}`}
       testID={props.testID}
-      class={`items-center justify-center rounded-full border ${pointer ? "size-8" : "size-10"} ${
-        props.mine ? "border-primary/35 bg-primary-wash" : "border-transparent"
-      } ${transition.press} hover:bg-hover active:bg-pressed active:scale-90 motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-ring`}
+      class={`min-w-0 rounded-full p-0 ${pointer ? "size-8" : "size-10"} ${props.mine ? "border border-primary/35 bg-primary-wash" : ""}`}
     >
       <Text accessibilityElementsHidden class={`leading-none ${pointer ? "text-[18px]" : "text-[22px]"}`}>
         {props.emoji}
       </Text>
-    </BaseButton>
+    </Toggle>
   );
 }
 
@@ -290,12 +294,12 @@ export function ReactionOption(props: { emoji: string; mine?: boolean; onPress: 
 export function Badge(props: { label: string; icon?: IconName; tone?: "neutral" | "primary" }) {
   const primary = () => props.tone === "primary";
   return (
-    <View class={`flex-row items-center gap-1 rounded-(--radius-tight) px-1.5 py-0.5 ${primary() ? "bg-primary-wash" : "bg-well"}`}>
+    <NshBadge variant="secondary" class={primary() ? "bg-primary-wash text-primary" : "bg-well text-muted-foreground"} labelClass="font-normal">
       <If when={props.icon}>
         <Icon name={props.icon!} size={12} tone={primary() ? "primary" : "muted"} />
       </If>
-      <Text class={`text-xs ${primary() ? "text-primary" : "text-muted-foreground"}`}>{props.label}</Text>
-    </View>
+      {props.label}
+    </NshBadge>
   );
 }
 
@@ -307,26 +311,22 @@ function initials(name: string): string {
   return (words.length === 1 ? first(words[0]) : first(words[0]) + first(words[1])).toUpperCase();
 }
 
-/** A person: their picture, or their initials on the primary wash. */
+/** A person: their picture, or their initials on the primary wash (the theme's `avatar-fallback`). */
 export function Avatar(props: { name: string; src?: string | null; size?: "xs" | "sm" | "md" | "lg" }) {
-  const size = () => ({ xs: "size-[18px]", sm: "size-6", md: "size-8", lg: "size-12" })[props.size ?? "md"];
-  const text = () => ({ xs: "text-[9px]", sm: "text-xs", md: "text-xs", lg: "text-base" })[props.size ?? "md"];
   return (
-    <BaseAvatar
+    <NshAvatar
       name={props.name}
-      src={props.src ?? null}
-      class={`overflow-hidden rounded-full ${size()}`}
-      imageClass="size-full transition-opacity duration-240 ease-move motion-reduce:transition-none"
-      fallbackClass={`items-center justify-center bg-primary-wash-strong`}
+      src={props.src ?? undefined}
+      size={props.size ?? "md"}
       // A single name gives one letter, as Contacts draws it ("mira" is "M", not "MI"); two words give two.
-      fallback={<Text class={`${text()} font-semibold text-primary`}>{initials(props.name)}</Text>}
+      fallback={<Text class="font-semibold">{initials(props.name)}</Text>}
     />
   );
 }
 
 /** A hairline between regions; the region's owner draws it once. */
 export function Separator(props: { vertical?: boolean; /** Between rows inside a card: quieter than the card's own edge. */ quiet?: boolean; class?: string }) {
-  return <View accessibilityElementsHidden class={`${props.vertical ? "w-px self-stretch" : "h-px"} ${props.quiet ? "bg-card-border" : "bg-border"} ${props.class ?? ""}`} />;
+  return <NshSeparator orientation={props.vertical ? "vertical" : "horizontal"} class={`${props.quiet ? "bg-card-border" : ""} ${props.class ?? ""}`} />;
 }
 
 /** Glass for what you do: a floating bar of controls over content (the phone's capture bar, a toolbar's group of

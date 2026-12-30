@@ -1,34 +1,39 @@
-// The two families' control sizes: compact with a pointer, touch-sized on phones. One `size`
-// sets a control's height, padding, text, icon and gap together.
+// The two families' control sizes: compact with a pointer, touch-sized on phones. The heights, padding and type are
+// the theme's (`control-height`, `control-height-touch`, `text-control`), read by nsh-ui's components; here are the
+// app's three sizes in nsh-ui's names, and what the app draws beside them.
 
 import { platform } from "nsh";
+import type { ButtonProps } from "nsh-ui";
 
 /** A pointer and a keyboard: macOS, Windows, Linux, desktop browsers. */
 export const pointer = platform.desktop;
 
 export type Size = "sm" | "md" | "lg";
 
+const names: Record<Size, NonNullable<ButtonProps["size"]>> = { sm: "xs", md: "md", lg: "lg" };
+
+/** `size` in nsh-ui's names: the app's small is its extra small (24 points with a pointer, 36 under a finger). */
+export function controlSize(size: Size = "md") {
+  return names[size];
+}
+
 interface Dimensions {
-  /** The control's min height, padding and gap. */
-  box: string;
-  /** A square icon-only control. */
+  /** A square control's side, for what lines up with one or is the system's to draw. */
   square: string;
-  /** The label's type step. */
-  text: string;
-  /** The icon's size in points. */
+  /** An icon's size in points. */
   icon: number;
 }
 
 const desktop: Record<Size, Dimensions> = {
-  sm: { box: "min-h-6 px-2 gap-1", square: "size-6", text: "text-xs", icon: 14 },
-  md: { box: "min-h-8 px-3 gap-1.5", square: "size-8", text: "text-[13px]", icon: 16 },
-  lg: { box: "min-h-9 px-4 gap-2", square: "size-9", text: "text-sm", icon: 16 },
+  sm: { square: "size-6", icon: 14 },
+  md: { square: "size-8", icon: 16 },
+  lg: { square: "size-9", icon: 16 },
 };
 
 const touch: Record<Size, Dimensions> = {
-  sm: { box: "min-h-9 px-3 gap-1.5", square: "size-9", text: "text-sm", icon: 16 },
-  md: { box: "min-h-11 px-4 gap-2", square: "size-11", text: "text-base", icon: 20 },
-  lg: { box: "min-h-12 px-5 gap-2", square: "size-12", text: "text-base", icon: 22 },
+  sm: { square: "size-9", icon: 16 },
+  md: { square: "size-11", icon: 20 },
+  lg: { square: "size-12", icon: 22 },
 };
 
 /** The dimensions of `size` on this device. */

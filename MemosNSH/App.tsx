@@ -18,7 +18,7 @@ import { loadSpaces, resetSpaces, selectSpace } from "./store/spaces";
 import { account, accountKey as currentAccountKey, isRestored, restore } from "./store/session";
 import { loadSettings } from "./store/settings";
 import { finishSso, isSsoCallback } from "./store/sso";
-import { Spinner, Toaster } from "./ui";
+import { ConfirmHost, Spinner, Toaster } from "./ui";
 
 /** Opens a `memos://` link: memo/{uid}, new?text=, search?q=, tag/{tag}, archive, space/{id}, settings, inbox,
  * library (and library/{activity|attachments|tags|archived}). */
@@ -181,6 +181,7 @@ function App() {
           return <SignedInSheets />;
         }}
       </If>
+      <ConfirmHost />
       <Toaster />
     </View>
   );

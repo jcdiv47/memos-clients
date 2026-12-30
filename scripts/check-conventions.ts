@@ -80,6 +80,7 @@ const rules: Rule[] = [
       for (const [f, src] of files) {
         if (!isFeature(f)) continue;
         const code = stripComments(src);
+        if (/from\s+"nsh-ui"/.test(code)) out.push(`${f}:${lineOf(src, code.search(/from\s+"nsh-ui"/))}: imports "nsh-ui"; take the component from ui/ (add it there if it is missing)`);
         for (const m of code.matchAll(/import\s+\{([^}]*)\}\s+from\s+"(nsh(?:\/[a-z]+)?)"/g)) {
           for (const raw of m[1].split(",")) {
             const part = raw.trim();
@@ -89,6 +90,26 @@ const rules: Rule[] = [
             const tag = new RegExp(`<${local}[\\s/>]`);
             const use = tag.exec(code);
             if (use) out.push(`${f}:${lineOf(src, use.index)}: <${local}> comes from "${m[2]}"; draw it with a ui/ component (add one there if none fits)`);
+          }
+        }
+      }
+      return out;
+    },
+  },
+  {
+    id: "nsh-ui",
+    why: "A control nsh-ui has is nsh-ui's: ui/ composes it, and draws on nsh/base only what nsh-ui has no component for.",
+    check(files) {
+      // The system's own menus, alert and context menu, and iOS's page sheets: nsh-ui sends an app to nsh/base for these.
+      const allowed = new Set(["AlertDialog", "ContextMenu", "Dialog", "MenuButton"]);
+      const out: string[] = [];
+      for (const [f, src] of files) {
+        if (!f.startsWith(`${APP}/ui/`) || !isSource(f)) continue;
+        for (const m of stripComments(src).matchAll(/import\s+\{([^}]*)\}\s+from\s+"nsh\/base"/g)) {
+          for (const raw of m[1].split(",")) {
+            const part = raw.trim();
+            const name = part.split(/\s+as\s+/)[0];
+            if (part && !part.startsWith("type ") && !allowed.has(name)) out.push(`${f}:${lineOf(src, m.index!)}: ${name} comes from "nsh/base"; use nsh-ui's`);
           }
         }
       }
@@ -274,6 +295,7 @@ function selfTest(root: string): number {
   const mutate = (path: string, fn: (s: string) => string): Files => new Map(base).set(path, fn(base.get(path) ?? ""));
   const cases: Record<string, Files> = {
     "ui-layer": mutate(`${APP}/components/TagList.tsx`, (s) => `import { Switch } from "nsh";\nconst x = <Switch />;\n${s}`),
+    "nsh-ui": mutate(`${APP}/ui/Button.tsx`, (s) => `import { Switch } from "nsh/base";\n${s}`),
     "reduced-motion": mutate(`${APP}/ui/Button.tsx`, (s) => `${s}\nconst bad = "transition-opacity duration-240";\n`),
     "ease-tokens": mutate(`${APP}/ui/Button.tsx`, (s) => `${s}\nconst bad = "transition ease-bouncy motion-reduce:transition-none";\n`),
     "icons": mutate(`${APP}/components/TagList.tsx`, (s) => `${s}\nconst close = <Text>✕</Text>;\n`),

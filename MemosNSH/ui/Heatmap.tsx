@@ -2,7 +2,7 @@
 // something on it is a button (its date and count read out); the rest are quiet wells.
 
 import { View } from "nsh";
-import { Button as BaseButton } from "nsh/base";
+import { Pressable } from "./Button";
 import { transition } from "./motion";
 import { pointer } from "./size";
 
@@ -34,7 +34,7 @@ export function Heatmap(props: {
                   when={day().count > 0 && props.onPressDay}
                   else={<View accessibilityElementsHidden class={`${cell} ${day().future ? "bg-transparent" : fills[0]}`} />}
                 >
-                  <BaseButton
+                  <Pressable
                     onPress={() => props.onPressDay?.(day())}
                     accessibilityLabel={props.describeDay(day())}
                     testID={`day-${day().day}`}

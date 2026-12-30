@@ -1,12 +1,21 @@
-import type { InputRef, ViewRef } from "nsh";
-import type { PasteEvent } from "nsh/types";
-import { createMotion, effect, signal, Text, View } from "nsh";
-import { Button as BaseButton, Input } from "nsh/base";
+import {
+  Field as NshField,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+  Input,
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  type InputPasteEvent,
+  type InputRef,
+  Textarea,
+  type TextareaRef,
+} from "nsh-ui";
 import { Icon } from "./Icon";
-import { transition } from "./motion";
 import { pointer } from "./size";
 
-const inputBox = pointer ? "min-h-8 px-2.5 text-sm" : "min-h-11 px-3 text-base";
+export type { InputRef, TextareaRef };
 
 /** A labelled text field: the label above, the input, and its help or error line under it. */
 export function Field(props: {
@@ -31,11 +40,9 @@ export function Field(props: {
   testID?: string;
   class?: string;
 }) {
-  const line = signal<ViewRef>();
-  const message = () => props.error ?? props.help;
   return (
-    <View class={`gap-1.5 ${props.class ?? ""}`}>
-      <Text class={`font-medium text-foreground ${pointer ? "text-[13px]" : "text-sm"}`}>{props.label}</Text>
+    <NshField invalid={!!props.error} disabled={props.disabled ?? false} class={props.class}>
+      <FieldLabel>{props.label}</FieldLabel>
       <Input
         ref={props.ref}
         value={props.value}
@@ -43,61 +50,20 @@ export function Field(props: {
         onSubmit={() => props.onSubmit?.()}
         onBlur={() => props.onBlur?.()}
         placeholder={props.placeholder}
-        masked={props.masked}
+        masked={props.masked ?? false}
         keyboardType={props.keyboardType}
         autoComplete={props.autoComplete}
         autoCapitalize={props.autoCapitalize}
         autoCorrect={props.keyboardType === undefined || props.keyboardType === "default"}
         returnKeyType={props.returnKeyType}
-        readonly={props.disabled}
-        autoFocus={props.autoFocus}
+        autoFocus={props.autoFocus ?? false}
         testID={props.testID}
         accessibilityLabel={props.label}
-        accessibilityState={{ invalid: !!props.error, disabled: !!props.disabled }}
-        accessibilityDescribedBy={message() ? line() ?? null : null}
-        style={pointer ? undefined : { borderCurve: "continuous" }}
-        class={`${pointer ? "rounded-(--radius) bg-field placeholder:text-faint" : "rounded-(--radius-card) bg-card placeholder:text-muted-foreground"} border text-foreground ${inputBox} ${transition.wash} ${
-          props.error ? "border-destructive" : "border-input focus:border-ring/75 focus:outline-3 focus:outline-ring/15"
-        } ${props.disabled ? "opacity-60" : ""}`}
       />
-      <If when={message()}>
-        <FieldMessage error={!!props.error} line={line.set}>
-          {message()!}
-        </FieldMessage>
+      <If when={props.error} else={<If when={props.help}><FieldDescription>{props.help!}</FieldDescription></If>}>
+        <FieldError>{props.error!}</FieldError>
       </If>
-    </View>
-  );
-}
-
-/** A field's help or error line; an error eases in, dropping 2 points into place, so it reads as new without a jolt. */
-function FieldMessage(props: { error: boolean; line: (ref: ViewRef) => void; children: string }) {
-  const enter = createMotion();
-  // Each time the line becomes an error (first shown as one, or replacing the help), it eases in.
-  effect(() => {
-    if (props.error) void enter.play({ keyframes: { opacity: [0, 1], translateY: [-2, 0] }, duration: 150, easing: "easeOut" });
-  });
-  return (
-    <Text ref={props.line} class={`text-xs ${props.error ? "text-destructive" : "text-muted-foreground"}`} style={enter.style}>
-      {props.children}
-    </Text>
-  );
-}
-
-/** A clear button that settles in as text arrives (0.85 to 1, quickly) and presses down crisply. */
-function ClearButton(props: { onPress: () => void }) {
-  const enter = createMotion({ enter: { keyframes: { opacity: [0, 1], scale: [0.85, 1] }, duration: 140, easing: "easeOut" } });
-  return (
-    <View style={enter.style}>
-      <BaseButton
-        accessibilityLabel="Clear search"
-        onPress={props.onPress}
-        // A small mark with a finger's 44 points around it.
-        hitSlop={12}
-        class={`size-5 items-center justify-center rounded-full ${pointer ? "bg-faint/30" : "bg-foreground/15"} hover:bg-faint/45 active:bg-faint/60 active:scale-90 motion-reduce:active:scale-100 transition duration-120 ease-out motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-ring`}
-      >
-        <Icon name="x" size={12} tone="default" class="opacity-75" />
-      </BaseButton>
-    </View>
+    </NshField>
   );
 }
 
@@ -118,18 +84,14 @@ export function SearchField(props: {
   testID?: string;
   class?: string;
 }) {
-  const large = () => props.size === "lg";
-  const focused = signal(false);
   let input: InputRef | undefined;
   return (
-    <View
-      // A page's field (`lg`) is a card-white field with an edge that turns to the focus color as it takes the keys.
-      class={`flex-row items-center gap-2 ${pointer ? "rounded-(--radius)" : "rounded-full"} ${props.bare ? "" : large() ? `border bg-card ${transition.wash} ${focused() ? "border-ring/75 outline-3 outline-ring/15" : "border-input"}` : "bg-well"} ${large() ? (pointer ? "min-h-9 px-3" : "min-h-11 px-3.5") : pointer ? "min-h-8 px-2.5" : props.bare ? "min-h-10 px-3" : "min-h-10 px-3.5"} ${props.class ?? ""}`}
-      style={{ borderCurve: "continuous" }}
-    >
-      <Icon name="search" size={large() || !pointer ? 16 : 14} tone="muted" />
+    <InputGroup size={props.size === "lg" ? "lg" : "md"} variant={props.bare ? "unstyled" : "default"} class={`${pointer ? "" : "rounded-full"} ${props.bare ? "px-3" : ""} ${props.class ?? ""}`}>
+      <InputGroupAddon>
+        <Icon name="search" size={props.size === "lg" || !pointer ? 16 : 14} tone="muted" />
+      </InputGroupAddon>
       <Input
-        ref={(node) => {
+        ref={(node: InputRef) => {
           input = node;
           props.ref?.(node);
         }}
@@ -145,17 +107,16 @@ export function SearchField(props: {
         submitBehavior="submit"
         autoCapitalize="none"
         autoCorrect={false}
-        autoFocus={props.autoFocus}
-        onFocus={() => focused.set(true)}
-        onBlur={() => focused.set(false)}
+        autoFocus={props.autoFocus ?? false}
         accessibilityLabel={props.label}
         testID={props.testID}
-        class={`flex-1 bg-transparent text-foreground ${pointer ? "placeholder:text-faint" : "placeholder:text-muted-foreground"} ${pointer ? (large() ? "text-[15px]" : "text-sm") : "text-base"}`}
       />
       <If when={props.value}>
-        <ClearButton onPress={() => props.onChange("")} />
+        <InputGroupAddon align="inlineEnd">
+          <InputGroupButton iconOnly icon="x" accessibilityLabel="Clear search" onPress={() => props.onChange("")} />
+        </InputGroupAddon>
       </If>
-    </View>
+    </InputGroup>
   );
 }
 
@@ -174,12 +135,12 @@ export function TextArea(props: {
   onFocus?: () => void;
   onBlur?: () => void;
   autoFocus?: boolean;
-  ref?: (input: InputRef) => void;
+  ref?: (input: TextareaRef) => void;
   testID?: string;
   /** Grows with its text up to this height in points, then scrolls (a height the caller measures from the window). */
   maxHeight?: number;
   /** What the user pasted: its text still goes in; pictures and files are the caller's (`files`). */
-  onPaste?: (e: PasteEvent) => void;
+  onPaste?: (e: InputPasteEvent) => void;
   /** A key about to change the text: what it types, `Enter` or `Backspace`. */
   onKeyPress?: (key: string) => void;
   /** The cursor moved, or the selection changed (UTF-16 units). */
@@ -191,30 +152,25 @@ export function TextArea(props: {
 }) {
   const field = () => props.variant === "field";
   return (
-    <Input
+    <Textarea
       ref={props.ref}
-      multiline
+      variant={field() ? "default" : "unstyled"}
       value={props.value}
       onChange={({ value }) => props.onChange(value)}
       onSubmit={() => props.onSubmit?.()}
       submitBehavior={props.submitBehavior ?? "newline"}
-      onFocus={props.onFocus}
-      onBlur={props.onBlur}
-      onPaste={props.onPaste}
+      onFocus={() => props.onFocus?.()}
+      onBlur={() => props.onBlur?.()}
+      onPaste={(e) => props.onPaste?.(e)}
       onKeyPress={({ key }) => props.onKeyPress?.(key)}
       onSelectionChange={(selection) => props.onSelectionChange?.(selection)}
       pasteMaxSize={32 * 1024 * 1024}
-      autoFocus={props.autoFocus}
+      autoFocus={props.autoFocus ?? false}
       placeholder={props.placeholder}
       accessibilityLabel={props.label}
       testID={props.testID}
-      scrollbar={props.maxHeight !== undefined}
-      style={props.maxHeight !== undefined ? { maxHeight: props.maxHeight, ...(!pointer && field() ? { borderCurve: "continuous" as const } : {}) } : !pointer && field() ? { borderCurve: "continuous" } : undefined}
-      class={`${props.textSize === "reading" && !pointer ? "leading-[1.55]" : "leading-relaxed"} text-foreground ${pointer ? "placeholder:text-faint" : "placeholder:text-muted-foreground"} ${pointer ? "text-sm" : props.textSize === "reading" ? "text-[17px]" : "text-base"} ${
-        field()
-          ? `${pointer ? "rounded-(--radius)" : "rounded-(--radius-card)"} border border-input bg-card px-3 py-2 focus:border-ring ${transition.wash}`
-          : "bg-transparent px-1"
-      } ${props.class ?? ""}`}
+      style={props.maxHeight !== undefined ? { maxHeight: props.maxHeight } : undefined}
+      class={`${props.textSize === "reading" && !pointer ? "text-[17px] leading-[1.55]" : `${pointer ? "text-sm" : "text-base"} leading-relaxed`} ${field() ? "" : "px-1"} ${props.class ?? ""}`}
     />
   );
 }

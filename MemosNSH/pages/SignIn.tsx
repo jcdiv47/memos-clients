@@ -1,7 +1,7 @@
 // The first screen: connect to a Memos server (password, access token, or a provider the server offers), or keep
 // memos on this device.
 
-import { createMotion, type InputRef, Image, safeArea, Scroll, signal, Text, View } from "nsh";
+import { createMotion, Image, safeArea, Scroll, signal, Text, View } from "nsh";
 // The app's icon at the size this page draws it (64 points, 3x): the store's 1024-pixel one is 790 KB.
 import appIcon from "../assets/icon-sign-in.png";
 import { normalizeServer } from "../api/client";
@@ -9,7 +9,7 @@ import { ApiError } from "../api/types";
 import { describe } from "../store/memos";
 import { signIn, useOnDevice } from "../store/session";
 import { clearSsoFailure, lookUp, serverInfo, ssoFailure, ssoWorking, startSso } from "../store/sso";
-import { Arrive, Banner, Button, duration, Field, glideNextLayout, haptics, liquidGlass, pointer, Segmented, Separator } from "../ui";
+import { Arrive, Banner, Button, duration, Field, glideNextLayout, haptics, type InputRef, liquidGlass, pointer, Segmented, Separator } from "../ui";
 
 type Method = "password" | "token";
 
@@ -227,9 +227,9 @@ export function SignIn() {
         </If>
 
         <View class="flex-row items-center gap-3">
-          <Separator class="flex-1" />
+          <Separator class="flex-1 self-center" />
           <Text class="text-xs text-faint">or</Text>
-          <Separator class="flex-1" />
+          <Separator class="flex-1 self-center" />
         </View>
 
         {/* Only where the server offers them, so most people never see an empty promise. */}

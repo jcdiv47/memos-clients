@@ -53,7 +53,7 @@ const classes = {
   taskMarker: `${pointer ? "size-4" : "mt-[3.5px] size-[18px]"} items-center justify-center rounded-[4px] border border-faint/70`,
   // Phones: room between list rows, so a finger finds the right box.
   list: pointer ? "" : "gap-2.5",
-  taskMarkerChecked: "border-primary-solid bg-primary-solid text-primary-solid-foreground",
+  taskMarkerChecked: "border-primary bg-primary text-primary-foreground",
   link: "text-primary",
   // A marker's wash under the match: the text keeps its own color, so a match inside a link stays a link.
   highlight: "rounded-[3px] bg-highlight px-0.5",
@@ -126,7 +126,7 @@ export function MemoContent(props: {
       classes={props.reading ? readingClasses : props.comment && !pointer ? commentClasses : classes}
       // The done box's ✓ is drawn by the text view in its own color, not the class's: white on the solid blue, as
       // every solid fill's label, in both appearances.
-      styles={{ taskMarkerChecked: { color: token("primary-solid-foreground") } }}
+      styles={{ taskMarkerChecked: { color: token("primary-foreground") } }}
       renderCustom={(node) => {
         const tag = node.attributes?.["1"];
         if (node.name !== "tag" || !tag) return <Text>{node.text ?? ""}</Text>;

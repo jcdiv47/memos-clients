@@ -4,7 +4,7 @@
 // decides where it rests when the finger lifts. Phones only: with a pointer the same commands are in the row's menus.
 
 import { type AnimatedNode, computed, createAnimatedValue, effect, type JSX, reduceMotion, signal, untracked, View } from "nsh";
-import { Button as BaseButton } from "nsh/base";
+import { Pressable } from "./Button";
 import type { PanEvent, ViewStyle } from "nsh/types";
 import { glass, glassDestructiveFill, glassFill, glassProminentFill, liquidGlass } from "./glass";
 import { Icon, type IconName, type IconTone } from "./Icon";
@@ -37,8 +37,8 @@ const RETURN_AFTER = 800;
 const looks: Record<SwipeAction["tone"], { fill: string; material: () => ViewStyle; icon: IconTone }> = {
   primary: {
     fill: glassProminentFill,
-    material: () => (liquidGlass ? glass("regular", "primary-solid", true) : {}),
-    icon: "onSolid",
+    material: () => (liquidGlass ? glass("regular", "primary", true) : {}),
+    icon: "onPrimary",
   },
   neutral: {
     fill: liquidGlass ? "" : `${glassFill} shadow-sm`,
@@ -48,7 +48,7 @@ const looks: Record<SwipeAction["tone"], { fill: string; material: () => ViewSty
   destructive: {
     fill: glassDestructiveFill,
     material: () => (liquidGlass ? glass("regular", "destructive", true) : {}),
-    icon: "onSolid",
+    icon: "onDestructive",
   },
 };
 
@@ -56,7 +56,7 @@ function ActionButton(props: { action: SwipeAction; onPress: () => void; opacity
   const look = looks[props.action.tone];
   return (
     <View style={{ opacity: props.opacity, transform: [{ scale: props.scale }] }}>
-      <BaseButton
+      <Pressable
         onPress={props.onPress}
         accessibilityLabel={props.action.label}
         testID={props.action.testID}
@@ -64,7 +64,7 @@ function ActionButton(props: { action: SwipeAction; onPress: () => void; opacity
         class={`items-center justify-center rounded-full ${look.fill} ${transition.press} active:scale-95 motion-reduce:active:scale-100`}
       >
         <Icon name={props.action.icon} size={22} tone={look.icon} />
-      </BaseButton>
+      </Pressable>
     </View>
   );
 }

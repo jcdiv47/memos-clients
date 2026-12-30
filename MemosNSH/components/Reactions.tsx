@@ -60,7 +60,7 @@ function ReactionPicker(props: { memo: Memo }) {
       placement="top"
       align="start"
       popupClass={pointer ? "p-1" : "p-1.5"}
-      trigger={
+      trigger={(toggle) => (
         <IconButton
           icon="smile-plus"
           label="Add a reaction"
@@ -69,8 +69,9 @@ function ReactionPicker(props: { memo: Memo }) {
           hasPopup
           expanded={open()}
           testID="reaction-add"
+          onPress={toggle}
         />
-      }
+      )}
     >
       <View class={`flex-row flex-wrap items-center gap-0.5 ${pointer ? "max-w-[272px]" : "max-w-[336px]"}`}>
         <Each of={reactionChoices()}>

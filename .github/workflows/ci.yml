@@ -52,22 +52,20 @@ jobs:
           fi
           echo "native=$native" >> "$GITHUB_OUTPUT"
 
-  # On Linux the app's crates (macOS and iOS only) are left out, so the tests
-  # run on nsh's own prebuilt runner: nothing to compile, nothing to cache.
+  # On Linux the app's crates (macOS and iOS only) are left out; nsh-ui, whose
+  # components are Rust on every platform, is built into the test runner.
   test:
     name: Test
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 40
     defaults:
       run:
         working-directory: MemosNSH
     steps:
       - uses: actions/checkout@v7
-      - name: Install nsh
-        uses: ./.github/actions/setup-nsh
+      - uses: ./.github/actions/setup-nsh
         with:
           nsh-version: ${{ env.NSH_VERSION }}
-          rust: "false"
       # share.test.tsx needs nsh-extra's Rust: see Native.
       - name: Test
         run: |
