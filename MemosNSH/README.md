@@ -74,8 +74,9 @@ nsh-ui's components are Rust, and the app has a little of its own (`ext/memos-na
 the Mac's swipe back), so it builds with the Rust toolchain (`rustup`, plus `rustup target add aarch64-apple-ios
 aarch64-apple-ios-sim` for iOS, and `wasm32-unknown-unknown` with LLVM's `clang` and `llvm-ar` for the web).
 
-nsh-ui has a release line for each NSH line ([its table](https://github.com/native-shell/nsh-ui#nsh-versions)): NSH 0.11
-takes `0.2.x`, which `nsh.json` asks for. Move the two together.
+nsh-ui has a release line for each NSH line ([its table](https://github.com/native-shell/nsh-ui#nsh-versions)). The one
+for this NSH, `0.3.x`, is not released yet: `nsh.json` asks for `0.2.x`, which nsh builds on its own core and the tests
+pass with. Move to `0.3.x` when it is out.
 
 ```sh
 cd MemosNSH
