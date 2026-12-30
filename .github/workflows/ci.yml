@@ -90,7 +90,7 @@ jobs:
       # of them: with nsh-extra alone, nsh builds in ~/.nsh, outside the cache.
       - name: Build the crates for Linux too
         run: |
-          jq '.dependencies[].targets += ["linux"]' nsh.json > "$RUNNER_TEMP/nsh.json"
+          jq '(.dependencies[] | objects | select(.targets) | .targets) += ["linux"]' nsh.json > "$RUNNER_TEMP/nsh.json"
           cp "$RUNNER_TEMP/nsh.json" nsh.json
       - name: Type check
         run: nsh check
