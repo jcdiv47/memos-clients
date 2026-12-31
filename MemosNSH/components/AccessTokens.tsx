@@ -56,7 +56,7 @@ export function AccessTokensContent() {
   const list = () => tokens() ?? [];
   return (
     <View class="gap-2">
-      <Card class={pointer ? "gap-0.5 p-1.5" : "px-4 py-1"} grouped={!pointer}>
+      <Card class={pointer ? "gap-0.5 rounded-(--radius-inner) border-card-border p-1.5 shadow-none" : "px-4 py-1"} grouped={!pointer}>
         <If when={tokens.state() === "pending" && list().length === 0}>
           <View class="gap-2 p-2">
             <Skeleton class="h-4 w-1/2" />

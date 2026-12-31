@@ -284,7 +284,7 @@ function menuItems(commands: MemoCommand[], shortcuts?: boolean) {
   const props = { shortcuts };
   return (
     <>
-      {safe.map((c) =>
+      {safe.map((c, i) =>
         c.choices ? (
           <>
             <MenuSeparator />
@@ -292,6 +292,7 @@ function menuItems(commands: MemoCommand[], shortcuts?: boolean) {
             {c.choices.map((choice) => (
               <MenuItem label={choice.label} checked={choice.checked} onSelect={choice.run} testID={`memo-${choice.id}`} />
             ))}
+            {i < safe.length - 1 ? <MenuSeparator /> : null}
           </>
         ) : (
         <MenuItem

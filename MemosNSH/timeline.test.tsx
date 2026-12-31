@@ -82,3 +82,11 @@ test("mac: a page that fails to load says so at the foot of the list, and retrie
   await app.scroll("id:timeline", 20000);
   await app.waitFor("text:/^Note number 45$/");
 }, SLOW_ON_CI);
+
+for (const [name, platform] of [["phone", {}], ["mac", desktop]] as const) {
+  test(`${name}: a return in a memo breaks the line, as on the web`, async () => {
+    const server = fakeServer({ memos: ["First line\nSecond line"] });
+    const app = await open("./App.tsx", { ...platform, network: server.routes, storage: server.signedInStorage() });
+    await app.waitFor("text:/^First line\\nSecond line$/");
+  });
+}
