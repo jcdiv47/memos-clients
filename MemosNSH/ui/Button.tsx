@@ -1,10 +1,8 @@
-import { context, Text, View } from "nsh";
-import { Button as BaseButton } from "nsh/base";
-import { Spinner } from "./feedback";
+import { context, type JSX, View } from "nsh";
+import { Button as NshButton, type ButtonProps as NshButtonProps } from "nsh-ui";
 import { Icon, type IconName, type IconTone } from "./Icon";
 import { glass, glassFill, type GlassKind, glassProminentFill, liquidGlass } from "./glass";
-import { transition } from "./motion";
-import { dimensions, pointer, type Size, touchSlop } from "./size";
+import { controlSize, dimensions, pointer, type Size, touchSlop } from "./size";
 import { Hint } from "./Tooltip";
 
 /**
@@ -16,63 +14,31 @@ import { Hint } from "./Tooltip";
  */
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "outline" | "danger" | "prompt" | "glass" | "glassProminent" | "tinted";
 
-const surfaces: Record<ButtonVariant, string> = {
-  // A filled commit: AppKit's accent button, white on a saturated blue in both appearances.
-  primary: "bg-primary-solid hover:bg-primary-solid-hover active:bg-primary-solid-active",
-  secondary: "bg-well hover:bg-well-hover active:bg-well-active disabled:bg-well",
-  ghost: "bg-transparent hover:bg-hover active:bg-pressed disabled:bg-transparent",
-  outline: "border border-border bg-transparent hover:bg-hover active:bg-pressed disabled:bg-transparent",
-  danger: "bg-destructive-wash hover:bg-destructive/15 active:bg-destructive/25 disabled:bg-destructive-wash",
-  prompt: "justify-start bg-transparent hover:bg-hover active:bg-pressed disabled:bg-transparent",
-  glass: `rounded-full ${glassFill} ${liquidGlass ? "" : "hover:bg-hover active:bg-pressed"}`,
-  glassProminent: `rounded-full ${glassProminentFill} ${liquidGlass ? "" : "active:opacity-90"}`,
+/** On the system's glass the material answers the finger: the button adds no wash of its own. */
+const bare = "bg-transparent hover:bg-transparent active:bg-transparent aria-expanded:bg-transparent";
+
+/** Each variant as nsh-ui draws it, what the app adds to it, and the tint of its icon. */
+const looks: Record<ButtonVariant, { variant: NonNullable<NshButtonProps["variant"]>; class: string; label: string; icon: IconTone }> = {
+  primary: { variant: "default", class: "", label: "", icon: "onPrimary" },
+  secondary: { variant: "secondary", class: "", label: "", icon: "default" },
+  ghost: { variant: "ghost", class: "", label: "", icon: "muted" },
+  outline: { variant: "outline", class: "", label: "", icon: "default" },
+  danger: { variant: "destructive", class: "", label: "", icon: "destructive" },
+  prompt: { variant: "ghost", class: "justify-start", label: "font-normal text-muted-foreground", icon: "muted" },
+  glass: { variant: "ghost", class: liquidGlass ? bare : `${glassFill} hover:bg-hover active:bg-pressed`, label: "text-foreground", icon: "default" },
+  glassProminent: { variant: "default", class: liquidGlass ? bare : glassProminentFill, label: "", icon: "onPrimary" },
   // A suggestion to take (a date written out): the tag chips' wash and ink, quieter than a commit.
-  tinted: "bg-primary-wash hover:bg-primary-wash-strong active:bg-primary-wash-strong disabled:bg-primary-wash",
+  tinted: { variant: "ghost", class: "bg-primary-wash hover:bg-primary-wash-strong active:bg-primary-wash-strong", label: "text-primary", icon: "primary" },
 };
 
-/** The material of the glass variants (none for the others), with continuous (squircle) corners where the outline is a
- * rounded rectangle; a circle or a capsule is exact as it is. */
-function surfaceStyle(variant: ButtonVariant, round = false, glassKind: GlassKind = "regular") {
-  if (variant === "glass") return glass(glassKind, undefined, true);
-  if (variant === "glassProminent") return glass(glassKind, "primary-solid", true);
-  return round ? undefined : continuous;
+const isGlass = (variant: ButtonVariant) => variant === "glass" || variant === "glassProminent";
+
+/** The material of the glass variants (none for the others). */
+function material(variant: ButtonVariant, kind: GlassKind = "regular") {
+  if (variant === "glass") return glass(kind, undefined, true);
+  if (variant === "glassProminent") return glass(kind, "primary", true);
+  return undefined;
 }
-
-const continuous = { borderCurve: "continuous" } as const;
-
-/** The disabled look: a filled commit stays legible (it dims less, its fill and label intact); the rest fade back. */
-function disabledLook(variant: ButtonVariant, icon = false) {
-  if (variant === "glassProminent") return "disabled:opacity-60";
-  // A commit with nothing to commit steps back to a neutral well (`Button` greys its label), rather than a dimmed blue.
-  if (variant === "primary") return icon ? "disabled:bg-well/55" : "";
-  return icon ? "disabled:opacity-40" : "disabled:opacity-50";
-}
-
-const labels: Record<ButtonVariant, string> = {
-  primary: "text-primary-solid-foreground",
-  secondary: "text-foreground",
-  ghost: "text-foreground",
-  outline: "text-foreground",
-  danger: "text-destructive",
-  prompt: "text-muted-foreground font-normal",
-  glass: "text-foreground",
-  glassProminent: "text-primary-solid-foreground",
-  tinted: "text-primary",
-};
-
-const iconTones: Record<ButtonVariant, IconTone> = {
-  primary: "onSolid",
-  secondary: "default",
-  ghost: "muted",
-  outline: "default",
-  danger: "destructive",
-  prompt: "muted",
-  glass: "default",
-  glassProminent: "onSolid",
-  tinted: "primary",
-};
-
-const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 /** The shape of an icon button: `square` (the app's control radius) or `round`, where the button sits in something
  * round itself (a glass capsule, a pane's rounded corner), so its wash keeps the curve around it. */
@@ -105,39 +71,33 @@ export interface ButtonProps {
   onPress?: () => void;
 }
 
-/** The app's button: one press feedback, one focus ring and one disabled look everywhere. */
+/** nsh-ui's button in the app's variants, with an icon of the app's set. */
 export function Button(props: ButtonProps) {
   const variant = () => props.variant ?? "secondary";
-  const dims = () => dimensions(props.size);
-  /** A disabled commit (Save with nothing to save, not while saving): a neutral well with a quiet label. */
-  const idle = () => variant() === "primary" && !!props.disabled && !props.loading;
+  const look = () => looks[variant()];
   return (
-    <BaseButton
-      onPress={() => {
-        if (!props.loading) props.onPress?.();
-      }}
-      disabled={props.disabled}
-      busy={props.loading}
-      selected={props.selected}
-      expanded={props.expanded}
-      hasPopup={props.hasPopup}
+    <NshButton
+      variant={look().variant}
+      size={controlSize(props.size)}
+      shape={isGlass(variant()) ? "round" : "square"}
+      onPress={() => props.onPress?.()}
+      loading={props.loading ?? false}
+      disabled={props.disabled ?? false}
+      selected={props.selected ?? false}
+      expanded={props.expanded ?? false}
+      hasPopup={props.hasPopup ?? false}
       accessibilityLabel={props.accessibilityLabel ?? props.label}
       accessibilityHint={props.accessibilityHint}
       testID={props.testID}
-      hitSlop={props.size === "sm" ? touchSlop : undefined}
-      style={surfaceStyle(variant(), !pointer || variant() === "glass" || variant() === "glassProminent", props.glassKind)}
-      class={`flex-row items-center justify-center ${pointer ? "rounded-(--radius)" : "rounded-full"} ${dims().box} ${idle() ? "bg-well/55" : surfaces[variant()]} ${transition.press} active:scale-97 motion-reduce:active:scale-100 ${disabledLook(variant())} ${focusRing} ${props.selected ? "bg-primary-wash" : ""} ${props.class ?? ""}`}
+      style={material(variant(), props.glassKind)}
+      class={`${look().class} ${props.selected ? "bg-primary-wash" : ""} ${props.class ?? ""}`}
+      labelClass={`shrink truncate ${props.disabled ? "" : props.selected ? "text-primary" : look().label}`}
     >
-      {/* A disabled commit's glyph recedes with its label: white on the faint well would vanish. */}
-      <If when={props.loading} else={props.icon ? <Icon name={props.icon} size={dims().icon} tone={idle() ? "faint" : iconTones[variant()]} /> : null}>
-        <Spinner size={dims().icon} tone={iconTones[variant()]} label={props.label} />
+      <If when={props.icon && !props.loading}>
+        <Icon name={props.icon!} size={dimensions(props.size).icon} tone={props.disabled ? "faint" : props.selected ? "primary" : look().icon} />
       </If>
-      <Text
-        class={`truncate ${dims().text} font-medium ${idle() ? "text-faint/80" : props.selected ? "text-primary" : labels[variant()]}`}
-      >
-        {props.label}
-      </Text>
-    </BaseButton>
+      {props.label}
+    </NshButton>
   );
 }
 
@@ -145,7 +105,7 @@ export interface IconButtonProps {
   icon: IconName;
   /** What it does, for screen readers and its tooltip. */
   label: string;
-  variant?: Exclude<ButtonVariant, "danger"> | "danger";
+  variant?: ButtonVariant;
   /** Glass translucency for `glass` / `glassProminent`: `clear` over rich media/pictures. */
   glassKind?: GlassKind;
   size?: Size;
@@ -168,41 +128,70 @@ export interface IconButtonProps {
   onPress?: () => void;
 }
 
-/** A square (or round) button showing one icon, with a tooltip on the desktops. */
+/** nsh-ui's icon-only button, with a tooltip on the desktops. */
 export function IconButton(props: IconButtonProps) {
   // A prominent commit with nothing to commit steps back to plain glass with a faint glyph: never a blue that reads
   // as ready.
   const receded = () => props.variant === "glassProminent" && !!props.disabled && !props.loading;
   const variant = () => (receded() ? "glass" : (props.variant ?? "ghost"));
-  const dims = () => dimensions(props.size);
   const surfaceShape = IconButtonShapeContext();
-  const radius = () => ((props.shape ?? surfaceShape) === "round" ? "rounded-full" : "rounded-(--radius)");
   return (
-    <BaseButton
-      onPress={() => {
-        if (!props.loading) props.onPress?.();
-      }}
-      disabled={props.disabled}
-      busy={props.loading}
-      selected={props.selected}
-      expanded={props.expanded}
-      hasPopup={props.hasPopup}
+    <NshButton
+      iconOnly
+      variant={looks[variant()].variant}
+      size={controlSize(props.size)}
+      shape={isGlass(variant()) || (props.shape ?? surfaceShape) === "round" ? "round" : "square"}
+      onPress={() => props.onPress?.()}
+      loading={props.loading ?? false}
+      disabled={props.disabled ?? false}
+      selected={props.selected ?? false}
+      expanded={props.expanded ?? false}
+      hasPopup={props.hasPopup ?? false}
       accessibilityLabel={props.label}
       focusable={props.focusable}
       testID={props.testID}
       hitSlop={touchSlop}
       tooltip={pointer && props.tooltip !== false ? <Hint text={props.label} shortcut={props.shortcut} /> : undefined}
-      style={surfaceStyle(variant(), (props.shape ?? surfaceShape) === "round" || variant() === "glass" || variant() === "glassProminent", props.glassKind)}
-      class={`items-center justify-center ${radius()} ${dims().square} ${surfaces[variant()]} ${transition.press} active:scale-95 motion-reduce:active:scale-100 ${receded() ? "" : disabledLook(variant(), true)} ${focusRing} ${props.selected || props.expanded ? "bg-pressed" : ""} ${props.class ?? ""}`}
+      style={material(variant(), props.glassKind)}
+      class={`${looks[variant()].class} ${props.class ?? ""}`}
     >
-      <If when={props.loading} else={<Icon name={props.icon} size={dims().icon} tone={props.tone ?? (props.selected ? "primary" : receded() ? "faint" : variant() === "primary" && props.disabled ? "faint" : iconTones[variant()])} />}>
-        <Spinner size={dims().icon} tone={props.tone ?? iconTones[variant()]} label={props.label} />
-      </If>
-    </BaseButton>
+      <Icon name={props.icon} size={dimensions(props.size).icon} tone={props.disabled ? "faint" : (props.tone ?? (props.selected ? "primary" : looks[variant()].icon))} />
+    </NshButton>
+  );
+}
+
+/** Content that is pressed as a whole (a card, a row, a picture): nsh-ui's ghost button, its press, focus ring and
+ * states, around the app's own layout. `class` lays it out and gives it its surface; it has no height, padding or type
+ * of its own. */
+export function Pressable(props: {
+  children?: JSX.Element;
+  onPress?: () => void;
+  selected?: boolean;
+  hasPopup?: boolean;
+  accessibilityLabel?: string;
+  hitSlop?: number;
+  testID?: string;
+  style?: NshButtonProps["style"];
+  class?: string;
+}) {
+  return (
+    <NshButton
+      variant="ghost"
+      onPress={() => props.onPress?.()}
+      selected={props.selected ?? false}
+      hasPopup={props.hasPopup ?? false}
+      accessibilityLabel={props.accessibilityLabel}
+      hitSlop={props.hitSlop}
+      testID={props.testID}
+      style={props.style}
+      class={`h-auto p-0 font-normal whitespace-normal ${props.class ?? ""}`}
+    >
+      {props.children}
+    </NshButton>
   );
 }
 
 /** A row of buttons that belong together (a dialog's footer). */
-export function ButtonRow(props: { children: import("nsh").JSX.Element; class?: string }) {
+export function ButtonRow(props: { children: JSX.Element; class?: string }) {
   return <View class={`flex-row items-center justify-end gap-2 ${props.class ?? ""}`}>{props.children}</View>;
 }

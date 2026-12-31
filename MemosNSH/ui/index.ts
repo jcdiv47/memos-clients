@@ -1,21 +1,18 @@
-// The app's styled components. Features import from here, never from `nsh/base`.
+// The app's components: nsh-ui's in the app's words, and what nsh-ui has no component for. Features import from here,
+// never from `nsh/base` or `nsh-ui`.
 export { Button, ButtonRow, IconButton, type ButtonVariant } from "./Button";
 export { Select, Switch, type SelectOption } from "./controls";
-export { confirm, Dialog, FormSheet, PageSheet } from "./Dialog";
+export { confirm, ConfirmHost, Dialog, FormSheet, PageSheet } from "./Dialog";
 export { Arrive, Banner, Empty, Skeleton, Spinner } from "./feedback";
-export { Field, SearchField, TextArea } from "./Field";
+export { Field, type InputRef, SearchField, TextArea, type TextareaRef } from "./Field";
 export { Icon, type IconName, type IconTone } from "./Icon";
-export { ContextMenu, Menu, MenuItem, MenuLabel, MenuSeparator, Popover, popupSurface, SystemMenu, TitleMenu } from "./Menu";
+export { ContextMenu, Menu, MenuItem, MenuLabel, MenuSeparator, Popover, type PopupPlacement, SystemMenu, TitleMenu } from "./Menu";
 export {
   distance,
   duration,
   glideNextLayout,
-  popupMotion,
-  popupStartingFor,
-  type PopupPlacement,
   scale,
   spring,
-  tooltipMotion,
   transition,
   waveDelay,
 } from "./motion";

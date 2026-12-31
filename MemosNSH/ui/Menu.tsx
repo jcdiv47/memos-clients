@@ -1,36 +1,25 @@
-// Menus: one popup surface and one row geometry for `Menu` (a trigger's drop-down) and `ContextMenu` (the object
-// under the pointer or a held finger). Phones show both as sheets, by `nsh/base`.
+// Menus, nsh-ui's: `Menu` (a trigger's drop-down) and `ContextMenu` (the object under the pointer), one kind of row in
+// both. Phones show them as sheets; where iOS has a menu of its own (`UIMenu`), `SystemMenu`, `TitleMenu` and
+// `ContextMenu`'s `items` open that one, through `nsh/base`.
 
-import { type JSX, Text, View } from "nsh";
+import { type JSX, signal, Text, View, type ViewRef } from "nsh";
+import { ContextMenu as SystemContextMenu, MenuButton as BaseMenuButton, type MenuButtonItem } from "nsh/base";
 import {
-  ContextMenu as BaseContextMenu,
-  Menu as BaseMenu,
-  MenuButton as BaseMenuButton,
-  type MenuButtonItem,
-  MenuItem as BaseMenuItem,
-  MenuSeparator as BaseMenuSeparator,
-  Popover as BasePopover,
-} from "nsh/base";
+  ContextMenu as NshContextMenu,
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuShortcut,
+  Popover as NshPopover,
+} from "nsh-ui";
 import { Icon, type IconName } from "./Icon";
-import { glass, liquidGlass } from "./glass";
 import { haptics } from "./haptics";
-import { popupMotion, type PopupPlacement, popupStartingFor } from "./motion";
 import { dimensions, pointer } from "./size";
 
-/** The surface every popup shares (menus, selects, popovers): Liquid Glass floating over the window, a solid popover
- * card where the system draws no glass. */
-// Over Liquid Glass it keeps nearly all of a popover's fill and a hairline edge: the clear material alone lets the
-// text under a menu show through its items, and a dark popup over a dark card needs its edge drawn.
-export const popupSurface = `min-w-48 rounded-(--radius-inner) p-1.5 ${liquidGlass ? "border border-popover-border bg-popover/95 shadow-lg shadow-shadow/60" : "border border-popover-border bg-popover shadow-lg shadow-shadow"} ${popupMotion.base}`;
-/** The surface of a popup shown as a sheet on phones: glass rounded at its top, clear of the home indicator. */
-export const sheetSurface = `rounded-t-(--radius-panel) px-2 pt-3 pb-[env(safe-area-inset-bottom)] ${liquidGlass ? "" : "bg-popover"}`;
-/** The material of popups and sheets: Liquid Glass where the system draws it, with continuous (squircle) corners. */
-export const popupMaterial = liquidGlass ? [{ borderCurve: "continuous" as const }, glass()] : { borderCurve: "continuous" as const };
-const popupProps = {
-  popupStartingClass: popupMotion.starting,
-  popupEndingClass: popupMotion.ending,
-  backdropClass: "bg-scrim",
-} as const;
+/** The side of its trigger a popup opens on. */
+export type PopupPlacement = "top" | "bottom" | "left" | "right";
 
 /** A drop-down of commands under its trigger (an `IconButton` or `Button` with `hasPopup`). */
 export function Menu(props: {
@@ -40,61 +29,68 @@ export function Menu(props: {
   align?: "start" | "center" | "end";
   /** Layout only: the popup's width (a menu as wide as its trigger, the sidebar's Space switcher). */
   popupWidth?: string;
+  /** Layout only: the box around the trigger (`w-full` for one as wide as its column). */
+  class?: string;
   onOpenChange?: (open: boolean) => void;
 }) {
   return (
-    <BaseMenu
+    <DropdownMenu
       trigger={props.trigger}
       placement={props.placement}
       align={props.align ?? "end"}
-      offset={4}
-      popupClass={pointer ? `${popupSurface} ${props.popupWidth ?? ""}` : sheetSurface}
-      popupStyle={popupMaterial}
+      class={props.class}
+      contentClass={props.popupWidth}
       onOpenChange={({ open }) => props.onOpenChange?.(open)}
-      {...popupProps}
-      // It emerges from its trigger: a menu that opens upward rises out of it rather than dropping.
-      popupStartingClass={popupStartingFor(props.placement ?? "bottom")}
     >
       {props.children}
-    </BaseMenu>
+    </DropdownMenu>
   );
 }
 
-/** Content anchored to a trigger: a compact floating surface over the page, Liquid Glass where the system draws it,
- * flipping to the other side when only that one has room. */
+/** Content anchored to a trigger: a compact floating surface over the page, flipping to the other side when only that
+ * one has room. `trigger` draws the button, given what its press does where that isn't the popover's own to hear. */
 export function Popover(props: {
-  trigger: JSX.Element;
+  trigger: (toggle?: () => void) => JSX.Element;
   children: JSX.Element;
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   placement?: PopupPlacement;
   align?: "start" | "center" | "end";
-  offset?: number;
-  margin?: number;
   /** Extra classes for the floating box (padding, corner radius). */
   popupClass?: string;
 }) {
-  const placement = () => props.placement ?? "bottom";
-  return (
-    <BasePopover
+  const anchor = signal<ViewRef | null>(null);
+  // A press on an open popover's button is a press outside first, which closes it: the button's own must not reopen it.
+  let closedAt = 0;
+  const change = (open: boolean) => {
+    if (!open) closedAt = Date.now();
+    props.onOpenChange(open);
+  };
+  const popover = (trigger?: JSX.Element) => (
+    <NshPopover
       open={props.open}
-      onOpenChange={({ open }) => props.onOpenChange?.(open)}
-      trigger={props.trigger}
-      placement={placement()}
+      onOpenChange={({ open }) => change(open)}
+      trigger={trigger}
+      anchor={trigger ? undefined : anchor()}
+      placement={props.placement ?? "bottom"}
       align={props.align ?? "start"}
-      offset={props.offset ?? 6}
-      margin={props.margin ?? 12}
-      popupClass={`rounded-(--radius-panel) p-1.5 ${
-        liquidGlass
-          ? "border border-popover-border bg-popover/95 shadow-lg shadow-shadow/60"
-          : "border border-popover-border bg-popover shadow-lg shadow-shadow"
-      } ${popupMotion.base} ${props.popupClass ?? ""}`}
-      popupStyle={popupMaterial}
-      popupStartingClass={popupStartingFor(placement())}
-      popupEndingClass={popupMotion.ending}
+      class={`w-auto ${props.popupClass ?? ""}`}
     >
       {props.children}
-    </BasePopover>
+    </NshPopover>
+  );
+  if (pointer) return popover(props.trigger());
+  // Phones: beside the popover rather than in its slot, whose box iOS reads out in the button's place, without a name.
+  return (
+    <>
+      <View ref={(view) => anchor.set(view)}>
+        {props.trigger(() => {
+          if (!props.open && Date.now() - closedAt < 300) return;
+          change(!props.open);
+        })}
+      </View>
+      {popover()}
+    </>
   );
 }
 
@@ -108,20 +104,24 @@ export function ContextMenu(props: {
   items?: MenuButtonItem[];
   onSelect?: (id: string) => void;
 }) {
+  if (!pointer && props.items) {
+    return (
+      <SystemContextMenu
+        trigger={props.trigger}
+        disabled={props.disabled}
+        items={props.items}
+        onSelect={(e: { id?: string }) => {
+          if (e.id) props.onSelect?.(e.id);
+        }}
+      >
+        {props.children}
+      </SystemContextMenu>
+    );
+  }
   return (
-    <BaseContextMenu
-      trigger={props.trigger}
-      disabled={props.disabled}
-      items={pointer ? undefined : props.items}
-      onSelect={(e: { id?: string }) => {
-        if (e.id) props.onSelect?.(e.id);
-      }}
-      popupClass={pointer ? popupSurface : sheetSurface}
-      popupStyle={popupMaterial}
-      {...popupProps}
-    >
+    <NshContextMenu trigger={props.trigger} disabled={props.disabled ?? false}>
       {props.children}
-    </BaseContextMenu>
+    </NshContextMenu>
   );
 }
 
@@ -139,53 +139,47 @@ export function MenuItem(props: {
   onSelect: () => void;
   testID?: string;
 }) {
+  const iconSize = pointer ? 14 : 20;
+  // In a box of its own: nsh-ui takes a row's first text for its label, and a Space's emoji is a text.
+  const leading = () => (props.leading ? <View class="items-center justify-center">{props.leading}</View> : null);
+  const shortcut = () => (pointer && props.shortcut ? <DropdownMenuShortcut>{props.shortcut}</DropdownMenuShortcut> : null);
+  if (props.checked !== undefined)
+    return (
+      <DropdownMenuCheckboxItem
+        checked={props.checked}
+        onChange={() => props.onSelect()}
+        disabled={props.disabled ?? false}
+        accessibilityLabel={props.label}
+        testID={props.testID}
+      >
+        {leading()}
+        {props.label}
+        {shortcut()}
+      </DropdownMenuCheckboxItem>
+    );
   return (
-    <BaseMenuItem
-      onSelect={props.onSelect}
-      destructive={props.destructive}
-      disabled={props.disabled}
-      checked={props.checked}
+    <DropdownMenuItem
+      variant={props.destructive ? "destructive" : "default"}
+      onSelect={() => props.onSelect()}
+      disabled={props.disabled ?? false}
       accessibilityLabel={props.label}
       testID={props.testID}
-      class={`group flex-row items-center gap-2 rounded-(--radius-tight) outline-none ${pointer ? "min-h-7 px-2" : "min-h-12 px-3"} hover:bg-hover focus-visible:bg-hover active:bg-pressed data-destructive:hover:bg-destructive-wash data-destructive:focus-visible:bg-destructive-wash disabled:opacity-50 transition-colors duration-120 motion-reduce:transition-none`}
     >
-      <View class={`items-center justify-center ${pointer ? "w-4" : "w-6"}`}>
-        <If
-          when={props.checked !== undefined && !props.leading}
-          else={props.leading ?? (props.icon ? <Icon name={props.icon} size={pointer ? 14 : 20} tone={props.destructive ? "destructive" : "muted"} /> : null)}
-        >
-          <If when={props.checked}>
-            <Icon name="check" size={pointer ? 14 : 20} tone="primary" />
-          </If>
-        </If>
-      </View>
-      <Text class={`flex-1 truncate ${pointer ? "text-[13px]" : "text-base"} ${props.destructive ? "text-destructive" : "text-popover-foreground"}`}>{props.label}</Text>
-      <If when={props.leading && props.checked !== undefined}>
-        <View class={`items-center justify-center ${pointer ? "w-4" : "w-6"}`}>
-          <If when={props.checked}>
-            <Icon name="check" size={pointer ? 14 : 20} tone="primary" />
-          </If>
-        </View>
-      </If>
-      <If when={pointer && props.shortcut}>
-        <Text class="text-xs text-faint">{props.shortcut}</Text>
-      </If>
-    </BaseMenuItem>
+      {leading() ?? (props.icon ? <Icon name={props.icon} size={iconSize} tone={props.destructive ? "destructive" : "muted"} /> : null)}
+      {props.label}
+      {shortcut()}
+    </DropdownMenuItem>
   );
 }
 
 /** A line between groups of a menu. */
 export function MenuSeparator() {
-  return <BaseMenuSeparator class="mx-1.5 my-1 h-px bg-popover-border" />;
+  return <DropdownMenuSeparator />;
 }
 
 /** A title over a flat group of a menu's items; not an item itself. */
 export function MenuLabel(props: { label: string }) {
-  return (
-    <Text role="header" class={`px-2 pt-1.5 pb-1 text-xs font-medium text-muted-foreground ${pointer ? "" : "px-3"}`}>
-      {props.label}
-    </Text>
-  );
+  return <DropdownMenuLabel>{props.label}</DropdownMenuLabel>;
 }
 
 /** A button that opens the system's own menu: on iOS a `UIMenu` in Liquid Glass, with the system's motion, checks,

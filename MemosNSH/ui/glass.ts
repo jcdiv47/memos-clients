@@ -14,7 +14,7 @@ export const liquidGlass = (platform.os === "ios" || platform.os === "macos") &&
 export type GlassKind = "regular" | "clear";
 
 /** Semantic tokens that may tint a Liquid Glass surface (primary commits, destructive actions). */
-export type GlassTint = "primary-solid" | "destructive";
+export type GlassTint = "primary" | "destructive";
 
 /** The style of a glass surface: the system's material, or a blur under the fallback fill (`glassFill`). `tint`
  * colors the material (a prominent button's solid accent, or a destructive action's red, white glyph on it in both
@@ -30,7 +30,7 @@ export function glass(kind: GlassKind = "regular", tint?: GlassTint, interactive
 export const glassFill = liquidGlass ? "" : "border border-border/60 bg-card/80 shadow-lg shadow-shadow";
 
 /** As `glassFill`, for a prominent (primary-tinted) glass control. */
-export const glassProminentFill = liquidGlass ? "" : "bg-primary-solid";
+export const glassProminentFill = liquidGlass ? "" : "bg-primary";
 
 /** As `glassFill`, for a destructive (danger-tinted) glass control. */
 export const glassDestructiveFill = liquidGlass ? "" : "bg-destructive";

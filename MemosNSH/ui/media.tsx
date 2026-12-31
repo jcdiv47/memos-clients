@@ -3,8 +3,8 @@
 // remove button.
 
 import { createMotion, effect, Image, type JSX, keymap, platform, signal, Text, untracked, View, WebView } from "nsh";
-import { Button as BaseButton, Dialog as BaseDialog } from "nsh/base";
-import { IconButton } from "./Button";
+import { Dialog as BaseDialog } from "nsh/base";
+import { IconButton, Pressable } from "./Button";
 import { Skeleton, Spinner } from "./feedback";
 import { Icon, type IconName } from "./Icon";
 import { liquidGlass } from "./glass";
@@ -31,11 +31,11 @@ export function Thumbnail(props: {
 }) {
   const size = props.size === "sm" ? (pointer ? "size-16" : "size-18") : pointer ? "size-28" : "size-24";
   const tile = (
-    <BaseButton
+    <Pressable
       onPress={props.onPress}
       accessibilityLabel={props.label}
       testID={props.testID}
-      class={`${size} overflow-hidden rounded-(--radius-inner) border border-border bg-well ${transition.press} hover:opacity-90 active:scale-97 motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring`}
+      class={`${size} overflow-hidden rounded-(--radius-inner) border border-border bg-well hover:opacity-90`}
     >
       <If
         when={props.src}
@@ -54,7 +54,7 @@ export function Thumbnail(props: {
           <Spinner label={`Uploading ${props.label}`} />
         </View>
       </If>
-    </BaseButton>
+    </Pressable>
   );
   if (!props.onRemove) return tile;
   return (
@@ -74,14 +74,14 @@ function StepKeys(props: { onStep: (by: -1 | 1) => void }) {
 /** The small round × on a tile's or a chip's corner. */
 function RemoveButton(props: { label: string; onPress: () => void }) {
   return (
-    <BaseButton
+    <Pressable
       onPress={props.onPress}
       accessibilityLabel={props.label}
       hitSlop={pointer ? 4 : 10}
-      class={`absolute -top-1.5 -right-1.5 size-5 items-center justify-center rounded-full border border-card bg-foreground ${transition.press} active:scale-90 motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-ring`}
+      class={`absolute -top-1.5 -right-1.5 size-5 items-center justify-center rounded-full border border-card bg-foreground active:scale-90 motion-reduce:active:scale-100`}
     >
       <Icon name="x" size={12} tone="inverseInk" />
-    </BaseButton>
+    </Pressable>
   );
 }
 
@@ -112,14 +112,14 @@ export function FileChip(props: {
         <Text class="text-xs text-muted-foreground tabular-nums">{props.size}</Text>
       </If>
       <If when={props.onRemove}>
-        <BaseButton
+        <Pressable
           onPress={() => props.onRemove?.()}
           accessibilityLabel={`Remove ${props.name}`}
           hitSlop={pointer ? 4 : 10}
-          class={`-mr-1 size-5 items-center justify-center rounded-full hover:bg-hover active:bg-pressed ${transition.wash} focus-visible:outline-2 focus-visible:outline-ring`}
+          class={`-mr-1 size-5 items-center justify-center rounded-full hover:bg-hover active:bg-pressed`}
         >
           <Icon name="x" size={12} tone="muted" />
-        </BaseButton>
+        </Pressable>
       </If>
     </>
   );
@@ -131,14 +131,14 @@ export function FileChip(props: {
     );
   }
   return (
-    <BaseButton
+    <Pressable
       onPress={props.onPress}
       accessibilityLabel={label()}
       testID={props.testID}
-      class={`${box()} ${transition.press} hover:bg-well-hover active:scale-97 motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring`}
+      class={`${box()} hover:bg-well-hover`}
     >
       {content()}
-    </BaseButton>
+    </Pressable>
   );
 }
 
@@ -156,14 +156,14 @@ export function PlaceChip(props: { name: string; busy?: boolean; onRemove?: () =
       </If>
       <Text class="shrink truncate text-sm text-foreground">{props.name}</Text>
       <If when={props.onRemove}>
-        <BaseButton
+        <Pressable
           onPress={() => props.onRemove?.()}
           accessibilityLabel="Remove the location"
           hitSlop={pointer ? 4 : 10}
-          class={`-mr-1 size-5 items-center justify-center rounded-full hover:bg-hover active:bg-pressed ${transition.wash} focus-visible:outline-2 focus-visible:outline-ring`}
+          class={`-mr-1 size-5 items-center justify-center rounded-full hover:bg-hover active:bg-pressed`}
         >
           <Icon name="x" size={12} tone="muted" />
-        </BaseButton>
+        </Pressable>
       </If>
     </View>
   );

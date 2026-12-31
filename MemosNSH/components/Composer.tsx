@@ -1,7 +1,7 @@
 // Writing a memo: a growing Markdown editor, who can see it, and Save (⌘↩ / Ctrl+Enter). Inline on top of the desktop
 // timeline, on its own page on phones, and where a memo is open on the desktop when editing.
 
-import { batch, cleanup, effect, type InputRef, keyboardFrame, keymap, Scroll, signal, Storage, Text, untracked, View } from "nsh";
+import { batch, cleanup, effect, keyboardFrame, keymap, Scroll, signal, Storage, Text, untracked, View } from "nsh";
 import type { Memo, MemoLocation, Visibility } from "../api/types";
 import { CaptureError, currentPlace } from "../lib/capture";
 import { areTagsLoaded, createMemo, describe, refreshTags, setAttachments, tags, updateMemo } from "../store/memos";
@@ -9,7 +9,7 @@ import { AttachButton, createUploads, fromFile, UploadTray } from "./Uploads";
 import { account, accountKey } from "../store/session";
 import { defaultVisibility } from "../store/settings";
 import { takeComposeText } from "../nav";
-import { Badge, Button, Chip, GlassBar, glideNextLayout, haptics, Icon, IconButton, PlaceChip, pointer, Select, type SelectOption, TextArea, toastError } from "../ui";
+import { Badge, Button, Chip, GlassBar, glideNextLayout, haptics, Icon, IconButton, PlaceChip, pointer, Select, type SelectOption, TextArea, type TextareaRef, toastError } from "../ui";
 import { selectedSpace, spaceByName, spaceLabel, spaces } from "../store/spaces";
 import { datePhraseBefore, formatFullDate, writeOutDate } from "../lib/datePhrases";
 import { listEditAfterReturn } from "../lib/lists";
@@ -92,7 +92,7 @@ export function Composer(props: ComposerProps) {
       locating.set(false);
     }
   };
-  let input: InputRef | undefined;
+  let input: TextareaRef | undefined;
 
   // Where the user is in the text; null until the editor says, which is the end of it.
   const selection = signal<{ start: number; end: number } | null>(null);
@@ -116,7 +116,7 @@ export function Composer(props: ComposerProps) {
       selection.set({ start: at, end: at });
     });
     keepDraft(text);
-    input?.setSelection(at);
+    input?.setSelection(at, at);
   };
 
   // A new memo's text survives quitting the app.
@@ -494,7 +494,7 @@ export function Composer(props: ComposerProps) {
         maxHeight={props.maxHeight}
         // A pasted picture (a screenshot) becomes a file of the memo; pasted text goes in as text.
         onPaste={(e) => {
-          if (server() && e.files.length > 0) uploads.add(e.files.map(fromFile));
+          if (server() && e.files.length > 0) uploads.add(e.files.map((f) => fromFile(new File([f.data as BlobPart], f.name, { type: f.type }))));
         }}
         // Inline at rest it is a line or two; it opens up once focused or holding a draft.
         // The card's 16-point inset holds the text itself: the editor's own 4 points are pulled back out.

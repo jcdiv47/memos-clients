@@ -1,5 +1,5 @@
-// The app's motion tokens: every transition, motion and layout animation takes its
-// duration, curve, distance and scale from here.
+// The app's motion tokens: every transition, motion and layout animation of the app's own takes its
+// duration, curve, distance and scale from here. nsh-ui's components bring theirs (the theme's `duration`).
 //
 // The curves (nsh.json's `tailwind.ease`, as `ease-<name>` classes):
 // - `settle` [0.22, 1, 0.36, 1]: a strong ease-out, for presses and a control's state.
@@ -24,7 +24,7 @@ export const duration = {
 } as const;
 
 /** Distances, points. */
-export const distance = { label: 4, popup: 6, item: 16 } as const;
+export const distance = { label: 4, item: 16 } as const;
 
 /** Scales. */
 export const scale = { press: 0.97, iconPress: 0.95, cardPress: 0.98, enter: 0.97 } as const;
@@ -49,32 +49,6 @@ export const transition = {
   press: "transition duration-180 ease-settle motion-reduce:transition-none",
   /** Opacity changes between two states. */
   fade: "transition-opacity duration-240 ease-move motion-reduce:transition-none",
-} as const;
-
-/** Where a popup sits against its trigger. */
-export type PopupPlacement = "top" | "bottom" | "left" | "right";
-
-/** The entrance and exit of every anchored popup (menus, selects): it opens over `fast` on the crisp `enter` curve,
- * growing from 0.97 and sliding 6 points out of its trigger (`popupStartingFor`), and leaves quicker and quieter on
- * `exit`. Opacity and transform only; never from scale 0. */
-export const popupMotion = {
-  base: "transition duration-180 ease-enter motion-reduce:transition-none",
-  /** For a popup below its trigger (the default placement). */
-  starting: "opacity-0 scale-97 -translate-y-1.5",
-  ending: "opacity-0 scale-97 duration-120 ease-exit",
-} as const;
-
-/** The starting look of a popup placed `placement` of its trigger: it emerges from the trigger's side. */
-export function popupStartingFor(placement: PopupPlacement = "bottom"): string {
-  const from = { top: "translate-y-1.5", bottom: "-translate-y-1.5", left: "translate-x-1.5", right: "-translate-x-1.5" }[placement];
-  return `opacity-0 scale-97 ${from}`;
-}
-
-/** A tooltip's entrance and exit: instant and crisp (`instant` on `enter`), barely growing. */
-export const tooltipMotion = {
-  base: "transition duration-120 ease-enter motion-reduce:transition-none",
-  starting: "opacity-0 scale-97",
-  ending: "opacity-0 duration-100 ease-exit",
 } as const;
 
 /** The decelerating stagger of a list's first wave: each row starts a little sooner after the last than the one

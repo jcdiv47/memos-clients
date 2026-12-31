@@ -1,7 +1,7 @@
 // The desktop workspace: sidebar · timeline, the window's own title bar, the menu bar and the keyboard. A memo opens over
 // the timeline, and closes back to it.
 
-import { cleanup, computed, effect, type InputRef, keymap, type JSX, Scroll, signal, Text, untracked, View } from "nsh";
+import { cleanup, computed, effect, keymap, type JSX, Scroll, signal, Text, untracked, View } from "nsh";
 import { currentWindow, Menu as AppMenu } from "nsh/desktop";
 import { Composer } from "../components/Composer";
 import { SearchHighlight } from "../components/MemoContent";
@@ -30,7 +30,7 @@ import { viewByName, viewEmoji, viewsSupported, viewTitle } from "../store/views
 import { deleteViewPrompt, renameViewPrompt, saveAsView } from "../components/SavedViews";
 import { suggestedTitle, viewFilter } from "../lib/viewFilter";
 import { selectedSpace, spaceByName, spaceLabel } from "../store/spaces";
-import { Button, Chip, Empty, GlassBar, IconButton, Menu, MenuItem, MenuSeparator, SearchField } from "../ui";
+import { Button, Chip, Empty, GlassBar, IconButton, type InputRef, Menu, MenuItem, MenuSeparator, SearchField } from "../ui";
 import { MemoPageContent, MemoSheet, type SheetDepth } from "./MemoSheet";
 import { Sidebar } from "./Sidebar";
 import { InboxContent } from "../components/Inbox";

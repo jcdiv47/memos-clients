@@ -1,50 +1,52 @@
 // Waiting, nothing to show, things gone wrong and things arriving: `Spinner`, `Skeleton`, `Empty`, `Banner`, `Arrive`.
 
-import { createMotion, type JSX, reduceMotion, Text, View } from "nsh";
-import { Icon, type IconName, type IconTone } from "./Icon";
+import { createMotion, type JSX, reduceMotion, View } from "nsh";
+import {
+  Alert,
+  AlertAction,
+  AlertDescription,
+  AlertTitle,
+  Empty as NshEmpty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  Skeleton as NshSkeleton,
+  Spinner as NshSpinner,
+} from "nsh-ui";
+import { Icon, type IconName } from "./Icon";
 import { distance, duration } from "./motion";
 
-/** Work in progress whose length is unknown: a turning ring. It turns with reduced motion too, since it is progress,
- * not decoration. */
-export function Spinner(props: { size?: number; tone?: IconTone; label?: string }) {
-  const spin = createMotion();
-  void spin.play({ keyframes: { rotate: [0, 360] }, duration: 750, iterations: Infinity, easing: "linear", ignoreReduceMotion: true });
-  return (
-    <View
-      role="progressbar"
-      accessibilityLabel={props.label ?? "Loading"}
-      accessibilityState={{ busy: true }}
-      style={{ width: props.size ?? 16, height: props.size ?? 16, ...spin.style }}
-    >
-      <Icon name="loader-circle" size={props.size ?? 16} tone={props.tone ?? "muted"} />
-    </View>
-  );
+/** Work in progress whose length is unknown: a turning ring. */
+export function Spinner(props: { size?: number; label?: string }) {
+  return <NshSpinner accessibilityLabel={props.label ?? "Loading"} class="text-muted-foreground" style={{ width: props.size ?? 16, height: props.size ?? 16 }} />;
 }
 
-/** Where content will be once it loads: a block that breathes slowly (resting at 0.7 with reduced motion). */
+/** Where content will be once it loads: a block that breathes slowly. */
 export function Skeleton(props: { class?: string }) {
-  const still = reduceMotion();
-  // With reduced motion the loop does not run: the block rests at its middle opacity rather than full.
-  const pulse = createMotion(still ? { initial: { opacity: 0.7 } } : undefined);
-  if (!still) void pulse.play({ keyframes: { opacity: [0.85, 0.45, 0.85] }, duration: 1300, iterations: Infinity, easing: "easeInOut" });
-  return <View accessibilityElementsHidden class={`rounded-(--radius-tight) bg-muted ${props.class ?? ""}`} style={pulse.style} />;
+  return <NshSkeleton class={props.class} />;
 }
 
 /** Nothing to show, and what to do about it. */
 export function Empty(props: { icon: IconName; title: string; description?: string; action?: JSX.Element; class?: string }) {
   const enter = createMotion({ enter: { keyframes: { opacity: [0, 1], translateY: [8, 0] }, duration: duration.base, easing: "easeOut" } });
   return (
-    <View class={`items-center justify-center gap-3 px-6 py-8 ${props.class ?? ""}`} style={enter.style}>
-      <View class="size-12 items-center justify-center rounded-full bg-muted">
-        <Icon name={props.icon} size={22} tone="muted" />
-      </View>
-      <View class="items-center gap-1">
-        <Text role="header" class="text-center text-base font-semibold text-foreground">{props.title}</Text>
-        <If when={props.description}>
-          <Text class="max-w-96 text-center text-sm text-muted-foreground">{props.description}</Text>
+    <View class={`items-center justify-center py-2 ${props.class ?? ""}`} style={enter.style}>
+      <NshEmpty class="flex-none">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <Icon name={props.icon} size={20} tone="muted" />
+          </EmptyMedia>
+          <EmptyTitle>{props.title}</EmptyTitle>
+          <If when={props.description}>
+            <EmptyDescription>{props.description!}</EmptyDescription>
+          </If>
+        </EmptyHeader>
+        <If when={props.action}>
+          <EmptyContent>{props.action}</EmptyContent>
         </If>
-      </View>
-      {props.action}
+      </NshEmpty>
     </View>
   );
 }
@@ -60,20 +62,16 @@ export function Banner(props: {
   const error = () => (props.tone ?? "error") === "error";
   const enter = createMotion({ enter: { keyframes: { opacity: [0, 1], translateY: [4, 0] }, duration: duration.fast, easing: "easeOut" } });
   return (
-    <View
-      role="alert"
-      class={`flex-row items-center gap-3 rounded-(--radius-inner) px-4 py-3 ${props.class ?? ""}`}
-      classList={{ "bg-destructive-wash": error(), "bg-primary-wash": !error() }}
-      style={enter.style}
-    >
-      <Icon name={error() ? "circle-alert" : "cloud-off"} tone={error() ? "destructive" : "primary"} />
-      <View class="flex-1 gap-0.5">
-        <Text class="text-sm font-medium text-foreground">{props.title}</Text>
+    <View class={props.class} style={enter.style}>
+      <Alert variant={error() ? "destructive" : "info"} icon={error() ? "triangle-alert" : "info"}>
+        <AlertTitle>{props.title}</AlertTitle>
         <If when={props.description}>
-          <Text class="text-xs text-muted-foreground">{props.description}</Text>
+          <AlertDescription>{props.description!}</AlertDescription>
         </If>
-      </View>
-      {props.action}
+        <If when={props.action}>
+          <AlertAction>{props.action}</AlertAction>
+        </If>
+      </Alert>
     </View>
   );
 }

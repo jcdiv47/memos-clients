@@ -20,5 +20,6 @@ changes, phone and Mac. When a check rejects something you believe is right, cha
   whatever covers it.
 - Every server field is read and written in both dialects (Memos 26.x `memos.api`, 0.31 `memos.api.v1`); the
   translation lives in `api/client.ts`.
+- Controls are nsh-ui's, composed in `ui/` and restyled by tokens in `theme.json`.
 - Reuse what is there before adding to it: a memo command belongs in `components/memoCommands.tsx` (every menu, the
   context menu and the shortcuts read it), a control in `ui/`, a token in `theme.json` or `ui/motion.ts`.

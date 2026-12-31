@@ -514,7 +514,7 @@ function SearchPage(props: { query?: string }) {
             {(filter) => (
               <Pill
                 label={filter().label}
-                leading={<Icon name={filter().icon} size={14} tone={filters().includes(filter().id) ? "onSolid" : "muted"} />}
+                leading={<Icon name={filter().icon} size={14} tone={filters().includes(filter().id) ? "onPrimary" : "muted"} />}
                 selected={filters().includes(filter().id)}
                 onPress={() => toggleFilter(filter().id)}
                 testID={`filter-${filter().id}`}

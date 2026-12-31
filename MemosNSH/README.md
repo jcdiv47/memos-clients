@@ -4,7 +4,9 @@ A second client for self-hosted [Memos](https://github.com/usememos/memos), writ
 [Native Shell](https://nsh.dev) **0.12** and rendered with each platform's own views: two columns on macOS (sidebar
 and timeline, a memo sliding in over the timeline and going back with a two-finger swipe),
 a navigation stack with the system header and a Liquid Glass capture bar on iOS. It follows the SwiftUI app (now on the
-[`swift-ios`](https://github.com/jcdiv47/memos-clients/tree/swift-ios) branch) and shares its look (`theme.json` is the iOS app's asset colors) and its server support.
+[`swift-ios`](https://github.com/jcdiv47/memos-clients/tree/swift-ios) branch) and shares its server support. Its controls are [nsh-ui](https://github.com/native-shell/nsh-ui)'s, in the
+library's Paper look: `theme.json` is its `paper` colors over its `editorial` style, with the app's own tokens and a
+Mac's and a phone's sizes on top.
 
 ## What it does
 
@@ -68,8 +70,13 @@ a navigation stack with the system header and a Liquid Glass capture bar on iOS.
 
 ## Run
 
-The app has a little Rust of its own (`ext/memos-native`: the trackpad's gesture phases for the Mac's swipe back), so
-it builds with the Rust toolchain (`rustup`, plus `rustup target add aarch64-apple-ios aarch64-apple-ios-sim` for iOS).
+nsh-ui's components are Rust, and the app has a little of its own (`ext/memos-native`: the trackpad's gesture phases for
+the Mac's swipe back), so it builds with the Rust toolchain (`rustup`, plus `rustup target add aarch64-apple-ios
+aarch64-apple-ios-sim` for iOS, and `wasm32-unknown-unknown` with LLVM's `clang` and `llvm-ar` for the web).
+
+nsh-ui has a release line for each NSH line ([its table](https://github.com/native-shell/nsh-ui#nsh-versions)). The one
+for this NSH, `0.3.x`, is not released yet: `nsh.json` asks for `0.2.x`, which nsh builds on its own core and the tests
+pass with. Move to `0.3.x` when it is out.
 
 ```sh
 cd MemosNSH
@@ -94,11 +101,11 @@ To try it against a local server, follow "Running Against a Local Memos Server" 
 | `nav.ts` | Where the user is, and the intents pages call (`openMemo`, `openTag`, `compose`, …) |
 | `api/` | The Connect JSON client (both dialects, token refresh) and the API's types |
 | `store/` | Session, settings, and the memo store (one memo map, feeds per query, optimistic edits) |
-| `ui/` | The app's styled components over `nsh/base`; features import only from here |
+| `ui/` | The app's components: nsh-ui's in the app's words, and what nsh-ui has none for (glass, swipes, the heatmap); features import only from here |
 | `components/` | Memo card, content, detail, composer, timeline, tags, settings |
 | `shell/` | `DesktopShell` (sidebar · timeline) and `MobileShell` (stack), loaded by `App.tsx` through `SignedIn` |
 | `xcode/` | A thin Xcode project around `nsh package`, for Xcode Cloud: it signs the app and uploads it to TestFlight |
-| `web/` | What stands in for the Rust modules in a browser: `nsh.json` leaves them out there, for a smaller download |
+| `web/` | What stands in for `memos-native` and `nsh-extra` in a browser: `nsh.json` leaves them out there, for a smaller download |
 | `pages/` | Sign in, the component gallery |
 
 ## Not yet

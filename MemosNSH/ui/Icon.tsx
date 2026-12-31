@@ -4,7 +4,7 @@ import { icons, type IconName } from "./icons";
 export type { IconName };
 
 /** What an icon's color means. */
-export type IconTone = "default" | "muted" | "faint" | "primary" | "destructive" | "onPrimary" | "onSolid" | "onDestructive" | "inverse" | "inverseInk";
+export type IconTone = "default" | "muted" | "faint" | "primary" | "destructive" | "onPrimary" | "onPrimary" | "onDestructive" | "inverse" | "inverseInk";
 
 const tints: Record<IconTone, string> = {
   default: "tint-foreground",
@@ -12,9 +12,8 @@ const tints: Record<IconTone, string> = {
   faint: "tint-faint",
   primary: "tint-primary",
   destructive: "tint-destructive",
+  /** On a filled commit (`primary`). */
   onPrimary: "tint-primary-foreground",
-  /** On a filled commit (`primary-solid`): white in both appearances, as AppKit's accent buttons. */
-  onSolid: "tint-primary-solid-foreground",
   onDestructive: "tint-destructive-foreground",
   /** On the lightbox's dark ground, in either appearance. */
   inverse: "tint-lightbox-foreground",

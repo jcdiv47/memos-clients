@@ -177,3 +177,21 @@ test("mac: a closed window comes back from the Dock as it was, and from the menu
   await app.keyboard.press("mod+,");
   await app.waitUntil(visible);
 });
+
+test("mac: deleting asks in the app's own dialog, and only Delete deletes", async () => {
+  const server = fakeServer({ memos: SEED });
+  const app = await open("./App.tsx", { ...desktop, network: server.routes, storage: server.signedInStorage() });
+  await app.press("id:memo-card-memos/seed2");
+  await app.press("id:open-memo-more");
+  await app.press("Delete…");
+  await app.waitFor("Delete “A quote I liked.”?");
+  await app.press("id:confirm-cancel");
+  await app.waitFor("id:confirm", { state: "gone" });
+  expect(server.memos.some((m) => m.name === "memos/seed2")).toBe(true);
+  await app.press("id:open-memo-more");
+  await app.press("Delete…");
+  await app.press("id:confirm-action");
+  await app.waitFor("id:confirm", { state: "gone" });
+  await app.waitFor("id:memo-card-memos/seed2", { state: "gone" });
+  expect(server.memos.some((m) => m.name === "memos/seed2")).toBe(false);
+});
