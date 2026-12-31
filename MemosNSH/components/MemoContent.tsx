@@ -2,7 +2,7 @@
 // check off in place.
 
 import { context, Text, token, View } from "nsh";
-import { type MarkdownExtension, TextView } from "nsh/base";
+import { type MarkdownExtension, type MarkdownOptions, TextView } from "nsh/base";
 import { TAG_PATTERN_RUST, taskProgress } from "../lib/markdown";
 import { openTag } from "../nav";
 import type { Memo } from "../api/types";
@@ -13,6 +13,9 @@ import { Chip, haptics, pointer, toastError } from "../ui";
 // The space before a tag goes with the tag (drawn as the chip's own margin), so a struck-through task's line ends at its
 // last word rather than running on under the gap before the chip.
 const extensions: MarkdownExtension[] = [{ name: "tag", pattern: `[ \t]?${TAG_PATTERN_RUST}[ \t]?` }];
+
+/** A return in a memo is a line break, as on Memos' web page. */
+const options: MarkdownOptions = { preserveLineBreaks: true };
 
 /** What the user searched for: memos under it mark where their text matches (the search page provides it). */
 export const SearchHighlight = context<string>("");
@@ -57,7 +60,7 @@ const classes = {
   link: "text-primary",
   // A marker's wash under the match: the text keeps its own color, so a match inside a link stays a link.
   highlight: "rounded-[3px] bg-highlight px-0.5",
-  table: "rounded-(--radius-inner) border border-border",
+  table: "overflow-hidden rounded-(--radius-inner) border border-border",
   tableHead: "bg-well",
   tableCell: "px-3 py-1.5",
   rule: "border-t border-border my-1",
@@ -117,6 +120,7 @@ export function MemoContent(props: {
       // Under a search, the words that matched are marked as a highlighter would (the theme's `highlight`).
       markdown={query ? markMatches(props.content, query) : props.content}
       extensions={extensions}
+      options={options}
       links="open"
       // Fenced code is colored by its language and `$…$` typeset by the text view itself. A long line scrolls
       // sideways without a bar, as the SwiftUI app's code does.
